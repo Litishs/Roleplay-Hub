@@ -20,16 +20,17 @@
 // - The moved code is byte-identical to the app.mjs original except for
 //   the deps destructuring at the top.
 
-import { nextTick, reactive } from 'vue';
+import { nextTick } from 'vue';
 import { RPHRequestDiagnostics } from '../modules/request-diagnostics.mjs';
-import { RPHRuntimePolicy, resolveRequestTimeouts } from '../modules/runtime-policy.mjs';
+import { resolveRequestTimeouts } from '../modules/runtime-policy.mjs';
 import { create as createChatRequestGuard } from '../modules/chat-request-guard.mjs';
-import { generateUUID, yieldToUi } from '../modules/utils.mjs';
+import { yieldToUi } from '../modules/utils.mjs';
 import { filterBlockedStyleText } from '../modules/style-filter.mjs';
 import { stripMemoryCitations } from '../modules/memory-citation.mjs';
 import { buildWorldInfoScan } from './send-pipeline/world-info-scan.mjs';
 import { buildBaseMessages, applyMessageInjections, buildApiMessages } from './send-pipeline/message-assembly.mjs';
 import { buildContextViewerSnapshot as buildContextViewerSnapshotStage } from './send-pipeline/context-viewer-snapshot.mjs';
+import { createAssistantStreamSink } from './send-pipeline/assistant-stream-sink.mjs';
 
 export function useMessageSender(deps) {
     const {
@@ -396,132 +397,21 @@ export function useMessageSender(deps) {
             let generatedAssistantMessageId = null;
             let assistantMessage = null;
             let continuingAssistantMessage = continuationTargetMessage;
-            let continuationToolCall = null;
-            let continuationContentStarted = false;
-            let continuationReasoningStarted = false;
             let responseUsage = null;
 
-            if (continuingAssistantMessage && continuationToolCallId && Array.isArray(continuingAssistantMessage.toolCalls)) {
-                continuationToolCall = continuingAssistantMessage.toolCalls.find(call => call && call.id === continuationToolCallId) || null;
-                if (continuationToolCall && typeof continuationToolCall.reasoning !== 'string') continuationToolCall.reasoning = '';
-            }
-
-            const prepareAssistantMessageForAppend = (message) => {
-                if (!message) return null;
-                if (!message.id) message.id = generateUUID();
-                if (typeof message.content !== 'string') message.content = '';
-                if (typeof message.reasoning !== 'string') message.reasoning = '';
-                if (message.isCotOpen === undefined) message.isCotOpen = false;
-                if (message.isReasoningOpen === undefined) message.isReasoningOpen = true;
-                if (message.isReasoningUserToggled === undefined) message.isReasoningUserToggled = false;
-                if (message.isReasoningAutoCollapsed === undefined) message.isReasoningAutoCollapsed = false;
-                message.shouldAnimate = !continuingAssistantMessage;
-                return message;
-            };
-
-            const pendingStreamAppends = new Map();
-            let streamAppendTimer = null;
-
-            const commitAssistantText = (message, field, text) => {
-                if (!message || !text) return;
-                const isContinuation = continuingAssistantMessage && message.id === continuingAssistantMessage.id;
-                const startedKey = field === 'reasoning' ? 'continuationReasoningStarted' : 'continuationContentStarted';
-                const hasStarted = field === 'reasoning' ? continuationReasoningStarted : continuationContentStarted;
-
-                if (field === 'content' && message._activeToolCaptureActive) {
-                    message._activeToolPendingText = `${message._activeToolPendingText || ''}${text}`;
-                    promoteActiveToolCallsFromAssistant(message);
-                    if (isContinuation) {
-                        if (!hasStarted) continuationContentStarted = true;
-                        activeToolContinuationHasResponse.value = true;
-                    }
-                    return;
-                }
-
-                const existing = String(message[field] || '');
-
-                if (isContinuation && !hasStarted && existing.trim()) {
-                    message[field] = existing.replace(/\s+$/, '') + '\n\n' + text;
-                } else {
-                    message[field] = existing + text;
-                }
-
-                if (isContinuation && !hasStarted) {
-                    if (startedKey === 'continuationReasoningStarted') continuationReasoningStarted = true;
-                    else continuationContentStarted = true;
-                }
-                if (field === 'content') {
-                    promoteActiveToolCallsFromAssistant(message);
-                }
-                if (isContinuation) activeToolContinuationHasResponse.value = true;
-            };
-
-            const flushStreamAppends = () => {
-                if (streamAppendTimer) clearTimeout(streamAppendTimer);
-                streamAppendTimer = null;
-                const pending = [...pendingStreamAppends.values()];
-                pendingStreamAppends.clear();
-                pending.forEach(({ message, field, text }) => commitAssistantText(message, field, text));
-            };
-
-            const appendAssistantText = (message, field, text) => {
-                if (!message || !text) return;
-                if (!settings.stream || !isReceiving.value) {
-                    commitAssistantText(message, field, text);
-                    return;
-                }
-                const key = `${message.id || 'pending'}:${field}`;
-                const pending = pendingStreamAppends.get(key);
-                if (pending) pending.text += text;
-                else pendingStreamAppends.set(key, { message, field, text });
-                if (!streamAppendTimer) streamAppendTimer = setTimeout(
-                    flushStreamAppends,
-                    RPHRuntimePolicy?.limits?.streamFlushMs || 50
-                );
-            };
-
-            const appendAssistantReasoning = (message, text) => {
-                if (!message || !text) return;
-                if (continuationToolCall && continuingAssistantMessage && message.id === continuingAssistantMessage.id) {
-                    appendAssistantText(message, 'reasoning', text);
-                    return;
-                }
-                appendAssistantText(message, 'reasoning', text);
-            };
-
-            const createAssistantMessage = (content = '', reasoning = '') => reactive({
-                role: 'assistant',
-                name: currentCharacter.value.name,
-                content: content || '',
-                reasoning: reasoning || '',
-                id: generateUUID(),
-                shouldAnimate: true,
-                isCotOpen: false,
-                isReasoningOpen: true,
-                isReasoningUserToggled: false,
-                isReasoningAutoCollapsed: false,
-                storageStatus: 'draft'
+            // Assistant stream sink: message creation + streamed append
+            // machinery (batching, continuation join, active-tool capture).
+            const sink = createAssistantStreamSink({
+                settings,
+                isReceiving,
+                chatHistory,
+                currentCharacter,
+                activeToolContinuationHasResponse,
+                promoteActiveToolCallsFromAssistant,
+                startDraftPersistence,
+                continuingAssistantMessage,
+                continuationToolCallId
             });
-
-            const ensureAssistantMessage = (content = '', reasoning = '') => {
-                if (assistantMessage) return assistantMessage;
-                if (continuingAssistantMessage) {
-                    assistantMessage = prepareAssistantMessageForAppend(continuingAssistantMessage);
-                    assistantMessage.storageStatus = 'draft';
-                    if (reasoning) appendAssistantReasoning(assistantMessage, reasoning);
-                    if (content) appendAssistantText(assistantMessage, 'content', content);
-                    isReceiving.value = true;
-                    startDraftPersistence(assistantMessage);
-                    return assistantMessage;
-                }
-
-                assistantMessage = createAssistantMessage(content, reasoning);
-                promoteActiveToolCallsFromAssistant(assistantMessage);
-                chatHistory.value.push(assistantMessage);
-                isReceiving.value = true;
-                startDraftPersistence(assistantMessage);
-                return assistantMessage;
-            };
 
             try {
                         // 2026-08-28: guard against an empty chat-provider key. Servers
@@ -704,7 +594,7 @@ export function useMessageSender(deps) {
                             let nativeReasoningFlushRaf = null;
                             const applyPendingNativeReasoning = () => {
                                 if (!assistantMessage || !pendingNativeReasoning) return;
-                                appendAssistantReasoning(assistantMessage, pendingNativeReasoning);
+                                sink.appendAssistantReasoning(assistantMessage, pendingNativeReasoning);
                                 pendingNativeReasoning = '';
                             };
                             const scheduleNativeReasoningFlush = () => {
@@ -778,7 +668,7 @@ export function useMessageSender(deps) {
                                                     if (reasoning) {
                                                         isThinking.value = true;
                                                     }
-                                                    assistantMessage = ensureAssistantMessage(content, reasoning);
+                                                    assistantMessage = sink.ensureAssistantMessage(content, reasoning);
                                                     seededContent = !!content;
                                                     seededReasoning = !!reasoning;
                                                     if (seededContent && !reasoning) {
@@ -796,7 +686,7 @@ export function useMessageSender(deps) {
 
                                                 if (content && !seededContent) {
                                                     flushNativeReasoning();
-                                                    appendAssistantText(assistantMessage, 'content', content);
+                                                    sink.appendAssistantText(assistantMessage, 'content', content);
                                                     isThinking.value = false;
                                                     collapseNativeReasoning(assistantMessage);
                                                 }
@@ -852,7 +742,7 @@ export function useMessageSender(deps) {
                                 }
 
                                 if (content || reasoning) {
-                                    assistantMessage = ensureAssistantMessage(content, reasoning);
+                                    assistantMessage = sink.ensureAssistantMessage(content, reasoning);
                                     if (!continuingAssistantMessage) {
                                         assistantMessage.isReasoningOpen = !(reasoning && content);
                                         assistantMessage.isReasoningAutoCollapsed = !!(reasoning && content);
@@ -903,7 +793,7 @@ export function useMessageSender(deps) {
                                 }
 
                                 if (content || finalReasoning) {
-                                    assistantMessage = ensureAssistantMessage(content, finalReasoning);
+                                    assistantMessage = sink.ensureAssistantMessage(content, finalReasoning);
                                     if (!continuingAssistantMessage) {
                                         assistantMessage.isReasoningOpen = !(finalReasoning && content);
                                         assistantMessage.isReasoningAutoCollapsed = !!(finalReasoning && content);
@@ -918,7 +808,7 @@ export function useMessageSender(deps) {
                             }
                         }
 
-                        flushStreamAppends();
+                        sink.flushStreamAppends();
 
                         // Style filter (upstream STA1N parity): strip blocked-style
                         // fragments from the finalized assistant body before the
@@ -1056,13 +946,11 @@ export function useMessageSender(deps) {
                     showToast('生成失败', 'error', 5000, buildDiagnosticsToastAction?.());
                 }
             } finally {
-                flushStreamAppends();
+                sink.flushStreamAppends();
                 scheduleChatStatsRecompute(0);
                 stopDraftPersistence();
                 if (assistantMessage) assistantMessage.storageStatus = 'final';
-                if (continuationToolCall && continuationToolCall.status === 'continuing') {
-                    continuationToolCall.status = 'done';
-                }
+                sink.finalizeContinuation();
                 collapseActiveNativeReasoning();
                 // 存储写入可能被原生事务长期挂起，不能让它继续占住生成锁和读秒 UI。
                 // saveChatHistoryNow 自身按队列保证顺序，后续保存仍会排在本次最终快照之后。

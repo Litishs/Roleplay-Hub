@@ -25,6 +25,7 @@ const settingsStateSource = (await readFile(new URL('../src/composables/useSetti
 const apiConfigSource = (await readFile(new URL('../src/composables/useApiConfig.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const chatStateSource = (await readFile(new URL('../src/composables/useChatState.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const senderSource = (await readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+const sourceOf = async (relative) => (await readFile(new URL(`../${relative}`, import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const rendererSource = (await readFile(new URL('../src/composables/useTemplateRenderer.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const cardOpsSource = (await readFile(new URL('../src/composables/useCardOperations.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const _dataIoSource = (await readFile(new URL('../src/composables/useDataIO.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
@@ -605,7 +606,11 @@ test('useChatState returns live reactive state (runtime)', async () => {
 // --- useMessageSender (Phase 2, roadmap 2.2): chat generation pipeline ---
 
 test('useMessageSender composable holds the chat generation pipeline', () => {
-    assert.ok(senderSource.includes("import { nextTick, reactive } from 'vue';"), 'imports vue');
+    // 2026-11-28 (audit #7): reactive message creation moved into the
+    // assistant-stream-sink stage; the composable only needs nextTick.
+    const sinkSource = sourceOf('src/composables/send-pipeline/assistant-stream-sink.mjs');
+    assert.ok(senderSource.includes("import { nextTick } from 'vue';"), 'imports vue');
+    assert.ok(sinkSource.includes("import { reactive } from 'vue';"), 'reactive message creation lives in the stream sink');
     assert.ok(senderSource.includes("import { create as createChatRequestGuard } from '../modules/chat-request-guard.mjs';"), 'imports the chat request guard');
     assert.ok(senderSource.includes('export function useMessageSender(deps)'), 'deps-injecting factory export');
     assert.ok(senderSource.includes('const generateResponseCore = async (startTime = null, options = {}) => {'), 'owns generateResponseCore');
