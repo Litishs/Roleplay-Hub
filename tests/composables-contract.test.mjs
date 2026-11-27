@@ -605,10 +605,10 @@ test('useChatState returns live reactive state (runtime)', async () => {
 
 // --- useMessageSender (Phase 2, roadmap 2.2): chat generation pipeline ---
 
-test('useMessageSender composable holds the chat generation pipeline', () => {
+test('useMessageSender composable holds the chat generation pipeline', async () => {
     // 2026-11-28 (audit #7): reactive message creation moved into the
     // assistant-stream-sink stage; the composable only needs nextTick.
-    const sinkSource = sourceOf('src/composables/send-pipeline/assistant-stream-sink.mjs');
+    const sinkSource = await sourceOf('src/composables/send-pipeline/assistant-stream-sink.mjs');
     assert.ok(senderSource.includes("import { nextTick } from 'vue';"), 'imports vue');
     assert.ok(sinkSource.includes("import { reactive } from 'vue';"), 'reactive message creation lives in the stream sink');
     assert.ok(senderSource.includes("import { create as createChatRequestGuard } from '../modules/chat-request-guard.mjs';"), 'imports the chat request guard');
