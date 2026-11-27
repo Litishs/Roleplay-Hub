@@ -137,10 +137,13 @@ test('injection carries refs in TOC, recall and tool results', async () => {
 });
 
 test('system prompt and CoT only ask for citations when refs exist', async () => {
+    // 2026-11-28 (audit #7): prompt assembly lives in the send-pipeline stage
+    const assembly = await read('src/composables/send-pipeline/message-assembly.mjs');
     const sender = await read('src/composables/useMessageSender.mjs');
-    assert.match(sender, /timelineDigestText\.includes\('\[M'\)/);
-    assert.match(sender, /systemPromptParts\.push\(MEMORY_CITATION_INSTRUCTION\)/);
-    assert.match(sender, /stripMemoryCitations\(stripUiTemplateUpdateBlock/);
+    assert.match(assembly, /timelineDigestText\.includes\('\[M'\)/);
+    assert.match(assembly, /systemPromptParts\.push\(MEMORY_CITATION_INSTRUCTION\)/);
+    assert.match(assembly, /stripMemoryCitations\(stripUiTemplateUpdateBlock/);
+    assert.match(sender, /stripMemoryCitations\s*$/m, 'the sender wires the citation stripper into the assembly stage');
     assert.ok(MEMORY_CITATION_INSTRUCTION.includes('[M12]'));
     assert.match(MEMORY_CITATION_INSTRUCTION, /只引用上下文中实际出现过的编号/);
 

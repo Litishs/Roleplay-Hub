@@ -14,6 +14,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8').then(t => t.replace(/\r\n/g, '\n'));
 
@@ -103,11 +104,15 @@ test('useDataLoader restores preset_groups and the applied version', () => {
 });
 
 test('useMessageSender consumes only the enabled group\u2019s enabled presets', () => {
+    // 2026-11-28 (audit #7): the grouped consumption moved into the assembly stage
+    const assembly = readFileSync(new URL('../src/composables/send-pipeline/message-assembly.mjs', import.meta.url), 'utf8');
     assert.ok(sender.includes('presetGroups,'), '发送器接收分组依赖');
-    assert.ok(sender.includes("const activeGroupId = presetGroups.value.find(g => g.enabled)?.id || 'default';"), '定位启用分组');
+    assert.ok(sender.includes('buildBaseMessages({'), '发送器把组装交给阶段模块');
+    assert.ok(sender.includes('presets,'), '发送器接收预设依赖');
+    assert.ok(assembly.includes("const activeGroupId = presetGroups.value.find(g => g.enabled)?.id || 'default';"), '定位启用分组');
     // 双内置组后，功能预设（systemManaged/COT）优先取启用分组内同名条目，其余分组副本不重复注入
-    assert.match(sender, /const activeGroupPresetNames = new Set\(\s*presets\.value\.filter\(p => p\.group === activeGroupId\)\.map\(p => p\.name\)\s*\);/, '收集启用分组内预设名单');
-    assert.match(sender, /p\.group === activeGroupId\s*\|\| \(\(p\.systemManaged \|\| p\.name === 'COT'\) && !activeGroupPresetNames\.has\(p\.name\)\)/, '功能预设启用组优先、跨组去重回退');
+    assert.match(assembly, /const activeGroupPresetNames = new Set\(\s*presets\.value\.filter\(p => p\.group === activeGroupId\)\.map\(p => p\.name\)\s*\);/, '收集启用分组内预设名单');
+    assert.match(assembly, /p\.group === activeGroupId\s*\|\| \(\(p\.systemManaged \|\| p\.name === 'COT'\) && !activeGroupPresetNames\.has\(p\.name\)\)/, '功能预设启用组优先、跨组去重回退');
 });
 
 test('PresetsPanel renders groups as accordions with a group-level toggle', () => {

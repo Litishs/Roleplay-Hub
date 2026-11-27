@@ -6,20 +6,23 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [sender, app, messageList, worldInfoPanel, memoryPanel, regexPanel] = await Promise.all([
+const [sender, app, messageList, worldInfoPanel, memoryPanel, regexPanel, messageAssembly] = await Promise.all([
     readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/chat/MessageList.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/views/WorldInfoPanel.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/views/MemoryPanel.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../src/components/views/RegexPanel.vue', import.meta.url), 'utf8')
+    readFile(new URL('../src/components/views/RegexPanel.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/composables/send-pipeline/message-assembly.mjs', import.meta.url), 'utf8')
 ]);
 
 test('story director: character field injects [Story Direction] every turn', () => {
-    // The injection point sits inside the [Character] definition block (after the example dialogue)
-    assert.match(sender, /const storyDirector = String\(currentCharacter\?\.value\?\.storyDirector \|\| ''\)\.trim\(\);/);
-    assert.match(sender, /charDefinitionParts\.push\(`\[Story Direction\]\\n\$\{storyDirector\}`\);/);
-    assert.ok(sender.indexOf('[Story Direction]') > sender.indexOf('[Character]'), 'injected after the character definition');
+    // 2026-11-28 (audit #7): the injection point lives in the assembly stage.
+    // It sits inside the [Character] definition block (after the example dialogue)
+    assert.match(sender, /buildBaseMessages\(\{/, 'the sender hands assembly to the stage module');
+    assert.match(messageAssembly, /const storyDirector = String\(currentCharacter\?\.value\?\.storyDirector \|\| ''\)\.trim\(\);/);
+    assert.match(messageAssembly, /charDefinitionParts\.push\(`\[Story Direction\]\\n\$\{storyDirector\}`\);/);
+    assert.ok(messageAssembly.indexOf('[Story Direction]') > messageAssembly.indexOf('[Character]'), 'injected after the character definition');
 });
 
 test('story recap: MessageList top card reads rolling summaries and collapses', () => {

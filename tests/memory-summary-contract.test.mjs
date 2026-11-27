@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as memorySummary from '../src/modules/memory-summary.mjs';
 
@@ -203,11 +204,14 @@ test('滚动摘要:链内使用快照且切换角色/分支/清空重建时中�
     assert.ok(summaryModule.includes('pruneCoveredFailedBatches'));
 });
 
-// 2026-08-29 (Phase 2.2): timeline digest injection moved to useMessageSender
+// 2026-08-29 (Phase 2.2): timeline digest injection moved to useMessageSender;
+// 2026-11-28 (audit #7): the assembly itself lives in the send-pipeline stage
 test('记忆摘要固定注入前缀且不参与楼层裁剪', () => {
-    assert.ok(sender.includes("const timelineDigestText = memorySettings.enabled"));
-    assert.ok(sender.includes("content: timelineDigestText"));
-    assert.ok(sender.includes('safeTargetLimit += 1;'));
+    const assembly = readFileSync(new URL('../src/composables/send-pipeline/message-assembly.mjs', import.meta.url), 'utf8');
+    assert.ok(assembly.includes("const timelineDigestText = memorySettings.enabled"));
+    assert.ok(assembly.includes("content: timelineDigestText"));
+    assert.ok(assembly.includes('safeTargetLimit += 1;'));
+    assert.ok(sender.includes('buildBaseMessages({'), 'the sender hands assembly to the stage module');
     assert.ok(!app.includes('时间线摘要注入（摘要为主，P4）'));
 });
 

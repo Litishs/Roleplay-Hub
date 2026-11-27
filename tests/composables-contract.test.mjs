@@ -644,7 +644,7 @@ test('useMessageSender returns callable generateResponse (runtime smoke)', async
     assert.notEqual(sender.generateResponse, other.generateResponse, 'independent closures per call');
 });
 
-test('useMessageSender sends max_tokens and guards reasoning-only replies without content', () => {
+test('useMessageSender sends max_tokens and guards reasoning-only replies without content', async () => {
     // 2026-08-31 regression: the main chat request never sent max_tokens, so a
     // thinking model could exhaust its default output budget inside the reasoning
     // phase and return only thinking with an empty body (then variable analysis
@@ -666,10 +666,13 @@ test('useMessageSender sends max_tokens and guards reasoning-only replies withou
     // a thinking-heavy model actually writes a body after thinking.  It must run
     // on apiMessages (the fresh {role,name,content} map), never on the persisted
     // chatHistory, and must skip injected active-tool results.
-    assert.ok(senderSource.includes('const appendDegeneratePreventionReminder = '), 'scheme-2 reminder helper is declared');
-    assert.ok(senderSource.includes("不要在思考之后只输出思考") || senderSource.includes('请在思考之后输出角色的正文回复'), 'reminder uses the anti-degenerate Chinese nudge');
-    assert.ok(senderSource.includes('appendDegeneratePreventionReminder(apiMessages);'), 'reminder is applied to the request copy');
-    assert.ok(senderSource.includes("!content.includes('<active_tool_results>')"), 'reminder skips active-tool result payloads');
+    // 2026-11-28 (audit #7): the helper lives in the assembly stage module; the
+    // sender imports it and applies it to the request copy.
+    const assemblySource = (await readFile(new URL('../src/composables/send-pipeline/message-assembly.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+    assert.ok(assemblySource.includes('const appendDegeneratePreventionReminder = '), 'scheme-2 reminder helper is declared in the assembly stage');
+    assert.ok(assemblySource.includes("不要在思考之后只输出思考") || assemblySource.includes('请在思考之后输出角色的正文回复'), 'reminder uses the anti-degenerate Chinese nudge');
+    assert.ok(senderSource.includes('appendDegeneratePreventionReminder(apiMessages);') || assemblySource.includes('appendDegeneratePreventionReminder(apiMessages);'), 'reminder is applied to the request copy');
+    assert.ok(assemblySource.includes("!content.includes('<active_tool_results>')"), 'reminder skips active-tool result payloads');
 });
 
 test('useMessageSender does NOT auto-retry reasoning-only degenerate replies', () => {
