@@ -298,8 +298,10 @@ function createHarness(options = {}) {
             calls.fetches.push({ url, init });
             const next = fetchQueue.shift();
             if (!next) throw new TypeError('fetch mock queue is empty');
+            // Entries may be a response, a thrown Error (network failure) or a
+            // (url, init) => response factory (needed to reach init.signal).
             if (next instanceof Error) throw next;
-            return await next;
+            return await (typeof next === 'function' ? next(url, init) : next);
         };
     };
 
@@ -737,5 +739,199 @@ test('exhausted network failures surface the friendly network message', async ()
         const history = state.chatHistory.value;
         const errorBubble = history[history.length - 1];
         assert.equal(errorBubble.content, 'Failed to fetch', 'friendlyNetworkErrorMessage output reaches the bubble');
+    });
+});
+
+// --- balance guard ----------------------------------------------------------
+
+test('the account-balance guard runs once per user turn and blocking it prevents the fetch', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            balanceAllows: false,
+            fetchResponses: [OK_STREAM()]
+        });
+        const { calls, state } = await harness.run();
+        assert.deepEqual(calls.balanceChecks, [['prov-1', '聊天供应商']]);
+        assert.equal(calls.fetches.length, 0, 'a blocked balance reading stops the send');
+        assert.equal(state.isGenerating.value, false);
+    });
+});
+
+test('an empty chat provider API key fails fast with a configuration message', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            apiKey: '',
+            fetchResponses: [OK_STREAM()]
+        });
+        const { calls, state } = await harness.run();
+        assert.equal(calls.fetches.length, 0, 'no request leaves the device without a key');
+        const history = state.chatHistory.value;
+        const errorBubble = history[history.length - 1];
+        assert.ok(errorBubble.content.includes('未配置 API Key'), 'configuration guidance instead of a misleading network error');
+    });
+});
+
+// --- tool continuation --------------------------------------------------------
+
+test('tool continuation appends into the existing message and skips the balance guard', async () => {
+    await withFastTimers(async () => {
+        const toolCall = { id: 'tc-1', name: 'roll_dice', status: 'continuing' };
+        const continuingMessage = {
+            id: 'assistant-1', role: 'assistant', name: CHARACTER.name,
+            content: '她握紧了剑。', reasoning: '', toolCalls: [toolCall]
+        };
+        const harness = createHarness({
+            chatHistory: [
+                assistantMsg(CHARACTER.first_mes, 'greet-1'),
+                userMsg('掷个骰子', 'u-1'),
+                continuingMessage
+            ],
+            fetchResponses: [sseResponse([sseFrame({ choices: [{ delta: { content: '骰子停在了六点。' } }] }), DONE_FRAME])]
+        });
+        const { calls, state } = await harness.run({
+            continueAssistantMessageId: 'assistant-1',
+            continuationToolCallId: 'tc-1',
+            activeToolDepth: 1
+        });
+
+        assert.equal(calls.fetches.length, 1);
+        assert.deepEqual(calls.balanceChecks, [], 'the user already paid for the turn in flight');
+
+        // no new bubble: the reply is appended into the existing message
+        assert.equal(state.chatHistory.value.length, 3);
+        assert.equal(continuingMessage.content, '她握紧了剑。\n\n骰子停在了六点。');
+        assert.equal(continuingMessage.shouldAnimate, false, 'the old bubble must not re-animate');
+        assert.equal(continuingMessage.storageStatus, 'final');
+
+        // usage accounting labels it as a continuation
+        assert.deepEqual(calls.recordApiUsage[0].meta, { type: 'tool_continuation', model: 'test-model', detail: '第 1 次续写' });
+
+        // the active-tool hook ran with the continued message and depth 1;
+        // because it returns false the result context is reset
+        assert.deepEqual(calls.handleActiveTool, [{ messageId: 'assistant-1', depth: 1 }]);
+        assert.equal(toolCall.status, 'done', 'the continuing tool call is finalized');
+        assert.equal(calls.resetActiveTool, 1);
+        assert.equal(state.activeToolContinuationMessageId.value, null, 'continuation state cleared in finally');
+        assert.equal(state.activeToolContinuationToolCallId.value, null);
+    });
+});
+
+test('a continued tool run returning true suppresses post-generation turns', async () => {
+    await withFastTimers(async () => {
+        const toolCall = { id: 'tc-1', name: 'roll_dice', status: 'continuing' };
+        const continuingMessage = {
+            id: 'assistant-1', role: 'assistant', name: CHARACTER.name,
+            content: '', reasoning: '', toolCalls: [toolCall]
+        };
+        const harness = createHarness({
+            chatHistory: [assistantMsg(CHARACTER.first_mes, 'greet-1'), userMsg('掷个骰子', 'u-1'), continuingMessage],
+            settings: { uiTemplateEnabled: true, uiTemplateMainModelAnalysis: false },
+            memorySettings: { enabled: true },
+            activeToolContinued: true,
+            finalTurns: [{ indexes: [0, 1] }],
+            fetchResponses: [sseResponse([sseFrame({ choices: [{ delta: { content: '续写内容' } }] }), DONE_FRAME])]
+        });
+        const { calls } = await harness.run({
+            continueAssistantMessageId: 'assistant-1',
+            continuationToolCallId: 'tc-1',
+            activeToolDepth: 1
+        });
+        assert.deepEqual(calls.handleActiveTool, [{ messageId: 'assistant-1', depth: 1 }]);
+        assert.deepEqual(calls.updateUiTemplates, [], 'no UI-template fallback while the tool chain continues');
+        assert.equal(calls.extractMemory, 0, 'no memory extraction while the tool chain continues');
+        assert.equal(calls.resetActiveTool, 0, 'result context stays for the next continuation hop');
+    });
+});
+
+test('a failing continuation attaches the error to the continuing message instead of a new bubble', async () => {
+    await withFastTimers(async () => {
+        const toolCall = { id: 'tc-1', name: 'roll_dice', status: 'continuing' };
+        const continuingMessage = {
+            id: 'assistant-1', role: 'assistant', name: CHARACTER.name,
+            content: '她握紧了剑。', reasoning: '', toolCalls: [toolCall]
+        };
+        const harness = createHarness({
+            chatHistory: [assistantMsg(CHARACTER.first_mes, 'greet-1'), userMsg('掷个骰子', 'u-1'), continuingMessage],
+            fetchResponses: [new TypeError('Failed to fetch'), new TypeError('Failed to fetch'), new TypeError('Failed to fetch')]
+        });
+        const { calls, state } = await harness.run({
+            continueAssistantMessageId: 'assistant-1',
+            continuationToolCallId: 'tc-1',
+            activeToolDepth: 1
+        });
+        assert.equal(state.chatHistory.value.length, 3, 'no extra error bubble');
+        assert.equal(continuingMessage.responseError, 'Failed to fetch');
+        assert.deepEqual(calls.toasts, [{ message: '生成失败', type: 'error' }]);
+    });
+});
+
+// --- abort / timeout ---------------------------------------------------------
+
+test('a user abort mid-stream keeps the partial content with the interrupt label and stays silent', async () => {
+    await withFastTimers(async () => {
+        const frames = [
+            sseFrame({ choices: [{ delta: { content: '我看见' } }] }),
+            sseFrame({ choices: [{ delta: { content: '了雪原。' } }] })
+        ];
+        const harness = createHarness({
+            fetchResponses: [
+                (url, init) => ({
+                    ok: true,
+                    status: 200,
+                    headers: { get: () => 'text/event-stream' },
+                    text: async () => '',
+                    body: {
+                        getReader: () => {
+                            let i = 0;
+                            const signal = init.signal;
+                            return {
+                                read: () => {
+                                    if (i < frames.length) {
+                                        const value = frames[i++];
+                                        return Promise.resolve({ done: false, value });
+                                    }
+                                    // Simulate the user tapping stop one macrotask
+                                    // after the stream goes quiet.
+                                    return new Promise((_, reject) => {
+                                        const abortHandler = () => reject(signal.reason);
+                                        if (signal.aborted) abortHandler();
+                                        else signal.addEventListener('abort', abortHandler, { once: true });
+                                        realSetTimeout(() => {
+                                            harness.deps.abortController.value?.abort(new DOMException('生成已中止', 'AbortError'));
+                                        }, 1);
+                                    });
+                                },
+                                cancel: async () => { }
+                            };
+                        }
+                    }
+                })
+            ]
+        });
+        const { calls, state } = await harness.run();
+
+        const assistant = lastAssistant(state);
+        assert.ok(assistant.content.startsWith('我看见了雪原。'), 'partial content is kept');
+        assert.ok(assistant.content.includes('*-- 生成已中止 --*'), 'interrupt label appended');
+        assert.equal(assistant.shouldAnimate, false);
+        assert.deepEqual(calls.toasts, [], 'user aborts stay silent (no timeout toast)');
+        assert.equal(state.isGenerating.value, false);
+        assert.equal(calls.extractMemory, 0, 'cancelled turns do not extract memory');
+    });
+});
+
+test('a first-byte timeout produces the timeout toast and the timeout error bubble', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            fetchResponses: [new Promise(() => { })]
+        });
+        const { calls, state } = await harness.run();
+
+        const history = state.chatHistory.value;
+        const errorBubble = history[history.length - 1];
+        assert.equal(errorBubble.isError, true);
+        assert.ok(errorBubble.content.includes('*-- 生成超时 --*'));
+        assert.deepEqual(calls.toasts, [{ message: '生成超时', type: 'error' }]);
+        assert.equal(state.isGenerating.value, false);
     });
 });
