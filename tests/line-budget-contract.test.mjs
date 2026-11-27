@@ -10,7 +10,10 @@ import test from 'node:test';
 
 const countLines = async (path) => {
     const source = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
-    return source.split(/\r?\n/).length;
+    // Same convention as `wc -l`: count newline-terminated lines (a trailing
+    // newline does not start a new line).
+    const withoutTrailingNewline = source.replace(/\r?\n$/, '');
+    return withoutTrailingNewline === '' ? 0 : withoutTrailingNewline.split(/\r?\n/).length;
 };
 
 const BUDGETS = [
