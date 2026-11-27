@@ -1,9 +1,14 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { copyWithoutSourceMap } from './lib/strip-source-map.mjs';
 
 const root = process.cwd();
 const target = path.join(root, 'assets', 'vendor');
+// Start from a clean output directory: this script owns assets/vendor and
+// regenerates it wholesale. Without the wipe, files left behind by removed
+// features (components.js, localforage.min.js — ~70KB of dead weight) survive
+// every rebuild and keep shipping into dist/ and local APKs.
+await rm(target, { recursive: true, force: true });
 await mkdir(path.join(target, 'fonts'), { recursive: true });
 
 const files = [
