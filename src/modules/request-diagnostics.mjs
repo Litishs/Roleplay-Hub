@@ -67,8 +67,6 @@ const storageRemoveSession = (key) => {
 // drop the oldest half and retry until either it fits or only one record
 // remains.  The silent-failure contract of the journal means we never throw
 // back into caller code.
-// eslint-disable-next-line no-unused-vars -- written-only debounce handle (never read); removing its writes belongs to the dead-store cleanup pass
-let persistCooldownTimer = null;
 let persistScheduled = false;
 // Reactive-observer bridge: the journal's backing array is a plain module
 // array (not a Vue ref), so a Vue `computed` reading `getAll()` has no
@@ -157,12 +155,11 @@ const persist = () => {
     persistScheduled = true;
     const flush = () => {
         persistScheduled = false;
-        persistCooldownTimer = null;
         persistImmediate();
         bumpRevision(); // Published writes update any reactive observers (UI counters, etc.)
     };
     if (typeof globalThis.setTimeout === 'function') {
-        persistCooldownTimer = setTimeout(flush, 40);
+        setTimeout(flush, 40);
     } else {
         flush();
     }

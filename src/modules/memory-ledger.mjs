@@ -20,8 +20,8 @@
 import { HASH_VERSION } from './content-hash.mjs';
 
 export const LEDGER_VERSION = 1;
-export const ENTRY_KINDS = Object.freeze(['digest', 'fact', 'pin']);
-export const FOLDED_ENTRY_LIMIT = 200;
+const ENTRY_KINDS = Object.freeze(['digest', 'fact', 'pin']);
+const FOLDED_ENTRY_LIMIT = 200;
 export const FACT_KIND_CHARACTER = 'character';
 export const FACT_KIND_PLOT = 'plot';
 // v5 M2 UX limits: the pin layer is user-authored content, so it is bounded
@@ -178,7 +178,7 @@ export const findEntry = (ledger, entryId) => (Array.isArray(ledger?.entries)
     ? ledger.entries.find(entry => entry.id === entryId) || null
     : null);
 
-export const factGroupKey = (factKind, factKey) => `${factKind}:${String(factKey || '').trim()}`;
+const factGroupKey = (factKind, factKey) => `${factKind}:${String(factKey || '').trim()}`;
 
 const isSameFactGroup = (entry, factKind, factKey) => (
     entry.kind === 'fact'
@@ -199,7 +199,7 @@ export const foldFactsForKey = (ledger, factKind, factKey) => {
     return changed;
 };
 
-export const hasLiveManualFact = (ledger, factKind, factKey) => ledger.entries.some(entry => (
+const hasLiveManualFact = (ledger, factKind, factKey) => ledger.entries.some(entry => (
     !entry.meta.folded
     && !entry.meta.stale
     && entry.meta.manual === true
@@ -328,7 +328,7 @@ export const nextEntryRef = (ledger) => (Array.isArray(ledger?.entries)
 // Legacy ledgers (pre-citation) have no refs. Assign them in entry order once;
 // survivors keep their numbers from then on because appendEntry only ever
 // allocates max+1.
-export const backfillEntryRefs = (ledger) => {
+const backfillEntryRefs = (ledger) => {
     if (!ledger || !Array.isArray(ledger.entries)) return 0;
     let next = nextEntryRef(ledger);
     let changed = 0;
@@ -355,7 +355,7 @@ export const appendEntry = (ledger, rawEntry) => {
 
 // --- Staleness -------------------------------------------------------------
 
-export const coverBroken = (cover, liveIndex) => !liveIndex.has(cover.id)
+const coverBroken = (cover, liveIndex) => !liveIndex.has(cover.id)
     || String(liveIndex.get(cover.id)) !== cover.h;
 
 // Reconcile step 1: pure local invalidation, no network. covers:[] is the

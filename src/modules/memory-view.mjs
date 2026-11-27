@@ -28,7 +28,7 @@ export const VIEW_DEFAULTS = Object.freeze({
 // the head of the previous assistant reply. Ranking is deliberately the v4
 // fallback idea — hit count first, then recency — applied to distilled
 // digest text instead of raw fragments.
-export const RECALL_DEFAULTS = Object.freeze({
+const RECALL_DEFAULTS = Object.freeze({
     recallLimit: 3,
     recallBudget: 1400
 });

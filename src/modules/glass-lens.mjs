@@ -407,22 +407,16 @@ const initGlassLens = (options = {}) => {
 };
 
 const RPHGlassLens = {
-    MATERIAL_TIERS,
     LENS_DEFS_ID,
     detectMaterialTier,
-    applyMaterialTier,
-    applyMaterialEffects,
     refreshLenses,
     resetLenses,
     initGlassLens
 };
 
 export {
-    MATERIAL_TIERS,
     LENS_DEFS_ID,
     detectMaterialTier,
-    applyMaterialTier,
-    applyMaterialEffects,
     refreshLenses,
     resetLenses,
     initGlassLens

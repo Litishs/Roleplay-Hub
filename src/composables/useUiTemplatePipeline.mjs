@@ -206,8 +206,6 @@ export function useUiTemplatePipeline(deps) {
                 const turn = getAssistantTurnAtIndex(targetMessageIndex);
                 let hasChanges = false;
                 let changedFieldCount = 0;
-                // eslint-disable-next-line no-unused-vars -- counted but never read, pending deletion (audit 2026-11-27 §7)
-                let changedTemplateCount = 0;
                 let failedTemplateCount = 0;
                 let rejectedFieldCount = 0;
                 let firstFailureMessage = '';
@@ -272,7 +270,6 @@ export function useUiTemplatePipeline(deps) {
                     updates.forEach(update => {
                         const result = applyUiTemplateUpdateListToTemplate(template, [update], { model, turn, matchName: false });
                         if (result.changed) {
-                            changedTemplateCount += 1;
                             changedFieldCount += result.fieldCount;
                             hasChanges = true;
                         }
