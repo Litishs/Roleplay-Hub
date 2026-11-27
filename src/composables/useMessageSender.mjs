@@ -26,8 +26,8 @@ import { RPHRuntimePolicy, resolveRequestTimeouts } from '../modules/runtime-pol
 import { create as createChatRequestGuard } from '../modules/chat-request-guard.mjs';
 import { generateUUID, parseCot, yieldToUi } from '../modules/utils.mjs';
 import { filterBlockedStyleText } from '../modules/style-filter.mjs';
-import { createWorldInfoScanCache } from '../modules/world-info-cache.mjs';
 import { MEMORY_CITATION_INSTRUCTION, stripMemoryCitations } from '../modules/memory-citation.mjs';
+import { buildWorldInfoScan } from './send-pipeline/world-info-scan.mjs';
 
 export function useMessageSender(deps) {
     const {
@@ -308,180 +308,21 @@ export function useMessageSender(deps) {
             // main thread.
             await yieldToUi();
 
-            // One cache per generation: the history snapshot is fixed here, so
-            // repeated depths / keys / patterns can be reused instead of
-            // rebuilt for every entry.
-            const worldInfoScanCache = createWorldInfoScanCache();
-
-            const evaluatedProbability = new Map(); // Store rolled probabilities to prevent re-rolls
-
-            const toNonNegativeNumber = (value, fallback = 0) => {
-                const number = Number(value);
-                return Number.isFinite(number) ? Math.max(0, number) : fallback;
-            };
-
-            const worldInfoKeyMatchesText = (entry, key, text) => {
-                const rawKey = String(key || '').trim();
-                const rawText = String(text || '');
-                if (!rawKey || !rawText) return false;
-
-                if (entry.useRegex) {
-                    const compiled = worldInfoScanCache.regex(rawKey);
-                    if (!compiled) {
-                        console.warn(`Invalid world info regex: ${rawKey}`);
-                        return false;
-                    }
-                    return compiled.test(rawText);
-                }
-
-                return worldInfoScanCache.lower(rawText).includes(worldInfoScanCache.lower(rawKey));
-            };
-
-            const passesWorldInfoProbability = (entry) => {
-                const probability = Math.min(100, toNonNegativeNumber(entry.probability, 100));
-                if (entry.useProbability !== false && probability < 100) {
-                    if (!evaluatedProbability.has(entry)) {
-                        evaluatedProbability.set(entry, probability > 0 && (Math.random() * 100) < probability);
-                    }
-                    return !!evaluatedProbability.get(entry);
-                }
-                return true;
-            };
-
-            // Helper function to check a single entry against a text block
-            const checkEntryTrigger = (entry, text) => {
-                // Probability Check (do this early, rolled once per entry per generation)
-                if (!passesWorldInfoProbability(entry)) return { triggered: false };
-
-                let primaryMatches = 0;
-                let matchedKeys = [];
-
-                const checkKeys = (keys) => {
-                    let matchCount = 0;
-                    if (!keys || keys.length === 0 || keys.every(k => !k)) return 0;
-
-                    keys.forEach(key => {
-                        const rawKey = String(key || '').trim();
-                        if (!rawKey) return;
-                        if (worldInfoKeyMatchesText(entry, rawKey, text)) {
-                            matchCount++;
-                            if (!matchedKeys.includes(rawKey)) matchedKeys.push(rawKey);
-                        }
-                    });
-                    return matchCount;
-                };
-
-                primaryMatches = checkKeys(entry.keys);
-                if (primaryMatches === 0) return { triggered: false };
-
-                return { triggered: true, score: primaryMatches, matchedKeys };
-            };
-
-            let triggeredEntries = new Map(); // Use Map to store entries and their scores
-            const activeWorldInfo = worldInfo.value.filter(e => e.enabled !== false);
             const postprocessedChatHistory = getPostprocessedChatMessages(chatHistory.value, { includeSystem: false });
             // Contents are immutable for this generation, so the per-depth join
             // can be shared by every entry that uses the same scan depth.
             const postprocessedChatContents = postprocessedChatHistory.map(m => m.content);
 
-            // 1. Initial Scan (Chat History)
-            activeWorldInfo.forEach(entry => {
-                if (entry.constant) {
-                    triggeredEntries.set(entry, { score: Infinity, matchedKeys: ['常驻 (Constant)'] }); // Constants get highest score
-                    return;
-                }
-
-                const rawScanDepth = toNonNegativeNumber(entry.scanDepth ?? worldInfoSettings.scanDepth, 0);
-                const maxScanDepth = toNonNegativeNumber(worldInfoSettings.maxDepth, 0);
-                const entryScanDepth = maxScanDepth > 0 ? Math.min(rawScanDepth, maxScanDepth) : rawScanDepth;
-                if (entryScanDepth === 0 || !entry.keys || entry.keys.length === 0) return;
-
-                const scanText = worldInfoScanCache.scanText(entryScanDepth, postprocessedChatContents);
-
-                if (entry.keys && entry.keys.length > 0) {
-                    const result = checkEntryTrigger(entry, scanText);
-                    if (result.triggered) {
-                        triggeredEntries.set(entry, { score: result.score, matchedKeys: result.matchedKeys });
-                    }
-                }
+            // World info scan stage: trigger matching, probability rolls, budget
+            // selection, position grouping and the metadata-only trigger log.
+            const worldInfoStage = buildWorldInfoScan({
+                entries: worldInfo.value.filter(e => e.enabled !== false),
+                worldInfoSettings,
+                postprocessedChatContents,
+                getWorldInfoTokenBudget,
+                estimateTokens
             });
-            let finalEntries = Array.from(triggeredEntries.keys());
-
-            // Sort by constant, then order
-            finalEntries.sort((a, b) => {
-                if (a.constant && !b.constant) return -1;
-                if (!a.constant && b.constant) return 1;
-                // Sort descending by order for budget priority (higher order = more important/inserted later = kept if budget tight?)
-                // Docs: "Then entries with higher order numbers." implying they are prioritized after constants.
-                return (b.order || 0) - (a.order || 0);
-            });
-
-            // P4 世界书预算治理：先与角色卡去重，再按 token 预算裁剪
-            // （常驻优先；保底保留最高优先常驻 + 最高优先触发各 1 条，避免预算把关键设定全砍）
-            const worldInfoBudgetTokens = getWorldInfoTokenBudget();
-            const dedupedEntries = [];
-            finalEntries.forEach(entry => {
-                const text = String(entry.content || '').trim();
-                if (!text) return;
-                dedupedEntries.push(entry);
-            });
-
-            let budgetedEntries = dedupedEntries;
-            if (worldInfoBudgetTokens > 0 && dedupedEntries.length > 0) {
-                const forced = [];
-                [dedupedEntries.find(e => e.constant), dedupedEntries.find(e => !e.constant)].forEach(entry => {
-                    if (entry && !forced.includes(entry)) forced.push(entry);
-                });
-                const selected = [];
-                let used = 0;
-                forced.forEach(entry => {
-                    selected.push(entry);
-                    used += estimateTokens(entry.content || '');
-                });
-                dedupedEntries.forEach(entry => {
-                    if (forced.includes(entry)) return;
-                    const tokens = estimateTokens(entry.content || '');
-                    if (used + tokens <= worldInfoBudgetTokens) {
-                        selected.push(entry);
-                        used += tokens;
-                    }
-                });
-                budgetedEntries = selected;
-            }
-
-            // --- Output Trigger Log ---
-            console.groupCollapsed('📚 World Info Trigger Log');
-            if (budgetedEntries.length === 0) {
-                console.log('No World Info entries triggered for this request.');
-            } else {
-                budgetedEntries.forEach(entry => {
-                    const data = triggeredEntries.get(entry);
-                    const keysStr = data && data.matchedKeys ? data.matchedKeys.join(', ') : 'Unknown';
-                    console.log(`[${entry.comment || 'Unnamed'}] (Pos: ${entry.position || 'at_depth'}, Order: ${entry.order || 0})`);
-                    console.log(`  ↪ Matched Keys: ${keysStr}`);
-                });
-            }
-            console.groupEnd();
-
-            // 5. Group by Position
-            const wiGroups = {
-                system_top: [], global_note: [], before_char: [], after_char: [],
-                user_top: [], assistant_top: [], at_depth: []
-            };
-
-            budgetedEntries.forEach(entry => {
-                const pos = entry.position || 'at_depth';
-                if (Object.prototype.hasOwnProperty.call(wiGroups, pos)) {
-                    wiGroups[pos].push(entry);
-                } else {
-                    wiGroups.at_depth.push(entry);
-                }
-            });
-
-            // Fix: Sort entries within each group by Order (Ascending)
-            Object.keys(wiGroups).forEach(key => {
-                wiGroups[key].sort((a, b) => (a.order || 0) - (b.order || 0));
-            });
+            const { budgetedEntries, wiGroups } = worldInfoStage;
 
             // Construct Prompt Parts
             // 分组消费（D5.4）：组级开关是总闸，组内预设开关是分闸——只合并「已启用分组」内
@@ -842,43 +683,9 @@ export function useMessageSender(deps) {
                     .replace(/'/g, "&#039;");
             };
 
-            // Pre-calculate trigger keyword floors (only within actual scan depth range)
-            const floorInfo = new Map();
-            const scanDepthForDisplay = toNonNegativeNumber(worldInfoSettings.scanDepth, 2);
-            const maxScanDepthForDisplay = toNonNegativeNumber(worldInfoSettings.maxDepth, 0);
-
-            triggeredEntries.forEach((data, entry) => {
-                if (!data.matchedKeys) return;
-                const rawEntryScanDepth = toNonNegativeNumber(entry.scanDepth ?? scanDepthForDisplay, 0);
-                const entryScanDepth = maxScanDepthForDisplay > 0 ? Math.min(rawEntryScanDepth, maxScanDepthForDisplay) : rawEntryScanDepth;
-                const entryStart = Math.max(0, postprocessedChatHistory.length - entryScanDepth);
-
-                data.matchedKeys.forEach(k => {
-                    if (k === '常驻 (Constant)') return;
-
-                    for (let i = entryStart; i < postprocessedChatHistory.length; i++) {
-                        const text = postprocessedChatHistory[i].content;
-                        if (worldInfoKeyMatchesText(entry, k, text)) {
-                            if (!floorInfo.has(k)) floorInfo.set(k, new Set());
-                            floorInfo.get(k).add(i + 1);
-                        }
-                    }
-                });
-            });
-
-            const getWorldInfoTriggerText = (entry) => {
-                const entryData = triggeredEntries.get(entry);
-                if (!entryData || !entryData.matchedKeys) return '关联触发';
-
-                return entryData.matchedKeys.map(k => {
-                    if (k === '常驻 (Constant)') return '常驻';
-                    const floors = floorInfo.get(k);
-                    if (floors && floors.size > 0) {
-                        return `${k} (${Array.from(floors).map(f => 'F' + f).join(', ')})`;
-                    }
-                    return k;
-                }).join(', ');
-            };
+            // Pre-calculate trigger keyword floors via the scan stage
+            const floorInfo = worldInfoStage.buildFloorInfo({ postprocessedChatHistory });
+            const getWorldInfoTriggerText = (entry) => worldInfoStage.getWorldInfoTriggerText(entry, floorInfo);
 
             // Compute message-level World Info injections for Context Viewer.
             // Deferred one tick: it walks every message and runs highlight

@@ -12,10 +12,22 @@
 // name / position / order / matched keys), stream parse warnings, and
 // error-path console.error calls — none of them carry message bodies.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 
 const read = (relative) => readFile(new URL(relative, import.meta.url), 'utf8');
+
+// 2026-11-28: the pipeline's stage modules live in send-pipeline/ and are
+// part of the same privacy surface as the composable itself.
+const SEND_PIPELINE_SOURCES = async () => {
+    const stageDir = new URL('../src/composables/send-pipeline/', import.meta.url);
+    const stageFiles = (await readdir(stageDir)).filter((name) => name.endsWith('.mjs'));
+    const sources = [['useMessageSender.mjs', await read('../src/composables/useMessageSender.mjs')]];
+    for (const name of stageFiles) {
+        sources.push([`send-pipeline/${name}`, await read(`../src/composables/send-pipeline/${name}`)]);
+    }
+    return sources;
+};
 
 test('the send pipeline no longer prints the AI reply or reasoning', async () => {
     const source = await read('../src/composables/useMessageSender.mjs');
@@ -48,9 +60,9 @@ test('the request logger that printed the system prompt is gone', async () => {
 });
 
 test('the send pipeline keeps only content-free console output', async () => {
-    const source = await read('../src/composables/useMessageSender.mjs');
-    // Every remaining console.* call must be one of the audited content-free
-    // sites: status messages, warnings with error objects, and error paths.
+    // Every remaining console.* call in the composable AND its stage modules
+    // must be one of the audited content-free sites: status messages,
+    // warnings with error objects, and error paths.
     const allowed = [
         "console.warn(`Invalid world info regex:",
         "console.log('No World Info entries triggered for this request.');",
@@ -63,10 +75,12 @@ test('the send pipeline keeps only content-free console output', async () => {
         "console.error('Unhandled generation failure:', error);",
         "console.error('Recovery chat save failed:', saveError);"
     ];
-    const calls = source.match(/^\s*console\.(log|warn|error)\b.*$/gm) || [];
-    for (const call of calls) {
-        const trimmed = call.trim();
-        assert.ok(allowed.some(a => trimmed.startsWith(a)),
-            `unexpected console call in the send pipeline: "${trimmed}" — it must stay free of message content or be removed`);
+    for (const [label, source] of await SEND_PIPELINE_SOURCES()) {
+        const calls = source.match(/^\s*console\.(log|warn|error)\b.*$/gm) || [];
+        for (const call of calls) {
+            const trimmed = call.trim();
+            assert.ok(allowed.some(a => trimmed.startsWith(a)),
+                `unexpected console call in the send pipeline (${label}): "${trimmed}" — it must stay free of message content or be removed`);
+        }
     }
 });

@@ -134,8 +134,10 @@ test('avatar resolver: malformed payload falls back to the original string', () 
 test('send path yields to the UI and defers the context-viewer snapshot', async () => {
     const sender = await read('src/composables/useMessageSender.mjs');
     assert.match(sender, /import \{[^}]*yieldToUi[^}]*\} from '\.\.\/modules\/utils\.mjs'/);
-    assert.match(sender, /await yieldToUi\(\);\s*\n[\s\S]{0,600}createWorldInfoScanCache\(\)/,
-        'yieldToUi must run before the world-info scan');
+    // 2026-11-28: the scan itself moved to send-pipeline/world-info-scan.mjs;
+    // the seam contract is now "yieldToUi before the scan stage call".
+    assert.match(sender, /await yieldToUi\(\);\s*\n[\s\S]{0,600}buildWorldInfoScan\(\{/,
+        'yieldToUi must run before the world-info scan stage');
     assert.match(sender, /const buildContextViewerSnapshot = \(\) => \{/);
     assert.match(sender, /setTimeout\(buildContextViewerSnapshot, 0\)/);
     assert.match(sender, /const buildContextViewerSnapshot = \(\) => \{[\s\S]{0,400}lastContextMessages\.value = messages\.map/,
@@ -143,12 +145,17 @@ test('send path yields to the UI and defers the context-viewer snapshot', async 
 });
 
 test('world-info scan uses the shared caches', async () => {
+    // 2026-11-28: scan logic lives in the send-pipeline stage module; the
+    // sender only calls the stage with the per-generation inputs.
+    const stage = await read('src/composables/send-pipeline/world-info-scan.mjs');
     const sender = await read('src/composables/useMessageSender.mjs');
-    assert.match(sender, /worldInfoScanCache\.scanText\(entryScanDepth, postprocessedChatContents\)/);
-    assert.match(sender, /worldInfoScanCache\.lower\(rawText\)\.includes\(worldInfoScanCache\.lower\(rawKey\)\)/);
-    assert.match(sender, /worldInfoScanCache\.regex\(rawKey\)/);
-    assert.doesNotMatch(sender, /const createWorldInfoRegex = \(pattern\)/,
+    assert.match(stage, /worldInfoScanCache\.scanText\(entryScanDepth, postprocessedChatContents\)/);
+    assert.match(stage, /worldInfoScanCache\.lower\(rawText\)\.includes\(worldInfoScanCache\.lower\(rawKey\)\)/);
+    assert.match(stage, /worldInfoScanCache\.regex\(rawKey\)/);
+    assert.doesNotMatch(stage, /const createWorldInfoRegex = \(pattern\)/,
         'the regex compiler now lives in the cache module');
+    assert.match(sender, /entries: worldInfo\.value\.filter\(e => e\.enabled !== false\)/,
+        'the sender filters enabled entries and hands them to the scan stage');
 });
 
 test('regex scripts use test-before-replace on both branches', async () => {

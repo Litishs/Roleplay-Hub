@@ -1,0 +1,872 @@
+✔ API Key input explicitly synchronizes WebView password and paste events
+✔ API Key input supports show/hide visibility toggle and paste from clipboard
+✔ API URL normalization is unified and handles trailing slashes
+✔ API actions read the live input before validation or iframe sync
+✔ Android IME input cannot leave the setup action permanently disabled
+✔ Android NativeStoragePlugin exposes clipboardRead
+✔ Android ThemeBridge plugin and values-night fallback exist
+✔ Android cold-start dark background uses the charcoal color
+✔ Android content respects status bar, cutout, keyboard, and navigation bar insets
+✔ Android explicitly requests keyboard resize behavior
+✔ Android exports use the system create-document picker
+✔ Android full backup picker suggests a .rphub-backup.zip filename
+✔ Android hides the notch area in landscape
+✔ AndroidManifest declares the network security config
+✔ ApiConfig.vue adds the vision model selector and renames the accordion to 生图设置
+✔ ApiConfig.vue collapses the three preset slots into one quickModels selector
+✔ ApiConfig.vue no longer renders the duplicate binding summary card
+✔ ApiConfig.vue renders a balance row per queried provider
+✔ ApiConfig.vue renders the image-gen card from live status and quota
+✔ ApiConfig.vue renders the 生图版本 card above 生图风格
+✔ CI derives monotonic versionCode from three-segment release tags
+✔ CoT blocks are stripped from history floors sent to the model
+✔ ConfirmDialog falls back to default labels and wires the callbacks
+✔ ConfirmDialog renders nothing while hidden
+✔ ConfirmDialog shows title, message and configurable button labels
+✔ Continuous output cannot exceed total timeout
+✔ First byte wait has independent deadline
+✔ HTML card detection covers common block tags in fenced code blocks
+✔ HTML card lifecycle keeps at most three iframes active
+✔ HTML cards get a light baseline because they cannot see the app theme
+✔ HarmonyOS compat layer is opted out of the auto EMUI title bar
+✔ LoadingSpinner renders a spinning indicator sized by prop
+✔ LoadingSpinner stays standalone with a size prop
+✔ M0 memory writer: the newest keepFloors turns are never digested (swipe-safe)
+✔ M2 acrylic surfaces are opted in, per-message ones only on wide screens
+✔ M2: the context viewer highlights citation markers
+✔ M2: the memory panel shows refs and opens the full entry text
+✔ MessageInput hosts the inline quick-settings panel bound to existing settings
+✔ MessageInput panel hosts the stage-2 controls and usage bar
+✔ MessageInput.vue hosts the send-image button and pending strip
+✔ MessageList.vue renders user message image thumbnails
+✔ MessageList.vue: candidate bar anchored above the bubble + bubble swipe gesture (M3)
+✔ MessageList.vue: left swipe past the last candidate triggers regeneration
+✔ MessageList.vue: swipe switcher wired with arrows, counter, render conditions and regenerate title
+✔ ModalDialog.vue supports the slot-batch mode next to single-model mode
+✔ NativeStoragePlugin still exposes clipboardRead for the paste fix
+✔ Only meaningful content or reasoning can refresh stream idle
+✔ Phase 3.0 device-caught dep regressions stay locked
+✔ PresetsPanel adds in-group create/delete entry buttons (blue)
+✔ PresetsPanel create-group modal uses the app overlay pattern (not daisyUI dialog)
+✔ PresetsPanel renders groups as accordions with a group-level toggle
+✔ PresetsPanel top bar is group-level and uses white buttons
+✔ SSE empty heartbeat cannot extend first token deadline
+✔ SSE 网络心跳不会刷新有效 token 活跃时间
+✔ STA1N is the default API provider and the image-gen section recommends it
+✔ SecretInput actions reveal on focus or hover only
+✔ SecretInput never logs and copies via the clipboard with a fallback
+✔ SettingsPageHeader leads detail pages with a Back arrow and can drop it on roots
+✔ SettingsPanel.vue renders TTS play/stop action and settings section
+✔ SideNav collapse width is controlled only by the dynamic class
+✔ SideNav renders every destination as a flat, sectioned list
+✔ SideNav user profile click opens the user setup modal
+✔ TTS engines record failures into the journal without the spoken text
+✔ TtsSettings.vue renders TTS engine, prefs and test voice UI
+✔ TtsSettings.vue renders the cloud engine card and config form
+✔ UI template analysis is concurrency-throttled
+✔ UI template blocks render via <ui-template-frame> instead of raw v-html
+✔ UpdateChecker.vue shows an inline update card with dismiss + release page, plus version footer
+✔ W1: the numbered edit protocol replaces the FIND/REPLACE patches
+✔ W1: the plan prompt lists the local schema additions
+✔ W1: the workshop regex apply path tests before replacing (P-d)
+✔ W2: the confirm modal renders folded LCS segments
+✔ W3: card-utils carries a self-contained parseCot for the workshop
+✔ W3: the thinking panel merges native reasoning with inline <think>
+✔ W4: the jailbreak preamble and default gender are gone
+✔ WorldInfoPanel stays a synchronous import (always-mounted shared modals host)
+✔ a block still asks once instead of refusing outright
+✔ a cached entry carries what a refresh needs to survive a catalogue gap
+✔ a corrupt chat blocks incremental changes, replacement, and deletion
+✔ a custom provider pointed at a known host still resolves a profile
+✔ a failed read keeps all persistence blocked
+✔ a focused text field on a tab-root page hides the tab bar
+✔ a held press peeks at one row and does not open the chat
+✔ a lateral jump from an unrelated page restarts from the real origin
+✔ a stale reading says so instead of posing as live
+✔ activateCandidate: lazy-capture four-piece + whole-segment swap + timing + rollback
+✔ activity journal ring buffer keeps 30 records and uses localStorage key
+✔ all range sliders use the touch-range class with track styling in styles.css
+✔ all three pages link tokens.css before their own theme styles
+✔ an existing data-slash is never overwritten by a handler
+✔ analyzeUiTemplateScriptRisk / hasUiTemplateScripts
+✔ app.js defines card press state and exposes handlers
+✔ app.js falls back to in-memory history when fork target is missing from storage
+✔ app.js keeps branch scope ids in the outer function scope (no try-block leakage)
+✔ app.js offers a per-day dismiss that persists the date
+✔ app.js registers UiTemplateFrame from window.RPHUiTemplateFrame
+✔ app.js renders release notes inline for the settings-footer card
+✔ app.js reuses engine functions instead of redefining them
+✔ app.js scopes chat and memory persistence by branch
+✔ app.js startup auto-check is silent (no modal) and restores today's dismiss flag
+✔ app.js tracks card iframe/shadow focus without IME proxy
+✔ app.js wires TTS defaults, engine, actions and auto-play
+✔ app.js wires branch state and actions into setup return
+✔ app.js: B1 appends UI template instruction at end of messages
+✔ app.js: D1 batch mode / C1 json mode / D2 model required markers
+✔ app.js: UI模板变量分析请求不使用未声明的裸 apiKey
+✔ app.js: applyMainModelUiTemplateUpdates renders panel before early returns and marks needsFallback
+✔ app.mjs activates the executable-iframe lifecycle limiter (active iframes ≤ 3)
+✔ app.mjs createPreset accepts a target group
+✔ app.mjs defines and exposes chatModelSlots and selectChatModelSlot
+✔ app.mjs defines the reasoning slider and latest-main-usage computed
+✔ app.mjs does not import settings sub-panels directly (SettingsPanel.vue owns them)
+✔ app.mjs exports/imports preset groups as a whole structure
+✔ app.mjs exposes preset group management
+✔ app.mjs exposes selectQuickModels and commits all three slots
+✔ app.mjs fetchQuota restores the real getUser request and error handling
+✔ app.mjs force-syncs the default group on definition version bump
+✔ app.mjs imports and registers the mounted common components in both casing forms
+✔ app.mjs imports the global error handler and installs it before mount
+✔ app.mjs maintains the Back stack through one watcher on currentView
+✔ app.mjs no longer declares API config state inline
+✔ app.mjs no longer declares UI shell state inline
+✔ app.mjs no longer declares character state inline
+✔ app.mjs no longer declares chat state inline
+✔ app.mjs no longer declares memory state inline
+✔ app.mjs no longer declares settings state inline
+✔ app.mjs no longer declares the generation pipeline inline
+✔ app.mjs no longer declares the rendering pipeline inline
+✔ app.mjs no longer declares world info state inline
+✔ app.mjs owns balance fetch, persistence and the guard decision
+✔ app.mjs owns the chat image attachment pipeline
+✔ app.mjs probes the image-gen service and folds it into checkAllStatuses
+✔ app.mjs registers async wrappers under the original panel names
+✔ app.mjs seeds presets into groups and migrates legacy presets
+✔ app.mjs seeds the 默认预设2 group without touching 默认预设1
+✔ app.mjs syncs COT content dynamically and watches its drivers
+✔ app.mjs vision target does not rebind the chat provider
+✔ app.mjs wires the cloud engine with fallback to system voice
+✔ app.mjs wires useActiveToolPipeline with a late-bound bridge into useMessageSender
+✔ app.mjs wires useApiConfig with single call and site destructuring
+✔ app.mjs wires useBackupRestore after its last dep
+✔ app.mjs wires useCardOperations with the guard bridge in place
+✔ app.mjs wires useCharacterState with single call and site destructuring
+✔ app.mjs wires useChatState with single call and site destructuring
+✔ app.mjs wires useDataLoader after its last dep
+✔ app.mjs wires useMemorySystem with single call and site destructuring
+✔ app.mjs wires useMessageSender with a single deps call
+✔ app.mjs wires useSettingsState with single call and site destructuring
+✔ app.mjs wires useSpecialRules at the original declaration site
+✔ app.mjs wires useStoryBranching after its last dep
+✔ app.mjs wires useTemplateRenderer and keeps the cache-clear watcher
+✔ app.mjs wires useUiState with single call and site destructuring
+✔ app.mjs wires useUiTemplatePipeline after its last dep
+✔ app.mjs wires useWorldInfo with single call and site destructuring
+✔ appStateChange background and resume both run the flush
+✔ application theme and MainActivity prevent the title bar from showing on OEM skins
+✔ applyUiTemplateUpdateListToTemplate: dedupe by JSON, changeLog cap 50, unknown key rejected
+✔ assets/js UMD shims stay in sync with their ESM sources
+✔ author-notice check runs after session restore (non-blocking for chat paint)
+✔ avatar resolver: malformed payload falls back to the original string
+✔ avatar resolver: oversized data URLs become blob URLs and are revoked on change
+✔ avatar resolver: small and non-data sources pass through
+✔ backup contract includes hashes and clears secrets only after integrity validation
+✔ behavior: all style-pack regexes pass the ReDoS guard
+✔ both halves of every compensation rule skip material surfaces
+✔ both recipes are variable sets with a light and a dark value
+✔ branch switch abandons the pending swipe merge
+✔ breadcrumb sources are wired: view switch, provider switch, generation start
+✔ breadcrumbs: ring capped at 8, meta sanitized to identifier-safe strings
+✔ build type (release/debug) is bridged from native to the version footer
+✔ buildAnalysisTagInstruction switches tag, language and optional sections
+✔ buildBranchTree lays out nodes and links
+✔ buildBranchTree lays out nodes and links for a simple tree
+✔ buildConversationEntry picks the newest speakable line
+✔ buildConversationEntry returns null when there is nothing to preview
+✔ buildConversationEntry truncates long lines
+✔ buildCotPresetContent default body uses thinking_protocol with cot tag
+✔ buildCotPresetContent prefill phases wrap or strip the base content
+✔ buildCotPresetContent toggles memory and UI-template sections
+✔ buildExportPayload includes schemaVersion/exportedAt/appVersion/buildType/records
+✔ buildExportPayload summary: category/severity distribution, topErrors, suppressedCount
+✔ buildKeywordToolSnippet keeps short text and slices long text around the first match
+✔ buildMemoryCitationItems flags entries that no longer exist
+✔ buildShortSummary: at most 10 lines, version header, error lines or clean notice
+✔ built-in presets ship one file per theme
+✔ burst inside the dedup window still records once and never floods the buffer
+✔ capacitor config allows mixed content so HTTPS origin can fetch HTTP LAN endpoints
+✔ card export writes preserved fields and foreign extensions back
+✔ card frames are cross-origin: the sandbox withholds same-origin and navigation escapes
+✔ card-error bridge exists in BOTH card-utils flavors and is same-origin only
+✔ card-utils.js and app.js no longer persist updateMode
+✔ character workshop page keeps loading UMD Vue (not Vite-built)
+✔ chat avatars render through the resolver-backed computed
+✔ chat diagnostics record the pinned provider to spot mismatch with connection test
+✔ chat errors get friendly network hints and are truncated
+✔ chat errors render as character replies and are excluded from model context
+✔ chat fullscreen exit branch is keyed on UI state, not the native element
+✔ chat header and composer controls carry hit expansion
+✔ chat import and import preview modals exist in main template
+✔ chat import dialog is exposed to the template with overwrite/append/cancel handlers
+✔ chat input Enter inserts newline, Ctrl/Cmd+Enter sends
+✔ chat input reads textarea value, pastes plain text, and auto-resizes
+✔ chat input uses a textarea with IME-safe handlers
+✔ chat jsonl import validates messages and asks before overwrite/append
+✔ chat model falls back to configured presets when legacy Web storage lacks settings.model
+✔ chat parameter rows put label, slider and value on one line
+✔ chat payload carries reasoning_effort only when set
+✔ chat repository applies per-row upserts and deletes
+✔ chat request retries transient failures (429/5xx/network) with backoff
+✔ chat window never mounts more than 40 of 1000 messages
+✔ chat → character manager → chat keeps a walkable history
+✔ classic memory mutations mark the scope dirty only after a completed load
+✔ classic memory saves clear the dirty flag up front and re-mark it on failure
+✔ cloud engine never logs prompt text or the api key
+✔ cloud engine posts the OpenAI-compatible speech contract
+✔ cloud tts settings exist and the api key is secret-bearing
+✔ collapseNativeReasoning only auto-closes unseen assistant reasoning
+✔ collectSubtreeIds cascades to children
+✔ collectSubtreeIds walks a branch subtree including the root
+✔ compareVersions orders SemVer three-segment releases
+✔ compileWorldInfoRegex keeps the historical flag normalization
+✔ content hash: FNV-1a is synchronous, stable and 32-bit hex
+✔ content hash: UI-template strip regexes match the app.mjs copies
+✔ content hash: canonical definition is setting-independent
+✔ content hash: canonical text keeps main + sys and drops CoT
+✔ content hash: canonical text strips deterministic UI-template blocks
+✔ content hash: message hash cache returns identical values
+✔ content hash: summarize input is built from canonical text
+✔ controlled frames retain the app sandbox and lifecycle class
+✔ corrupt JSON is preserved and cannot be overwritten after a failed read
+✔ cot-builder.mjs exports the dynamic builder and is wired into app.mjs
+✔ createId yields unique non-empty branch ids
+✔ createMainBranch and defaultBranchName provide stable defaults
+✔ dark mode theme state machine is wired in app.js
+✔ dark rules contain no hard-coded palette neutrals
+✔ dark theme remaps semantic pale tints globally
+✔ dark tokens reproduce the values of the existing styles.css overrides
+✔ data-entry overlays must not close on backdrop clicks
+✔ debounce coalesces bursts into a single trailing call
+✔ debounce flush runs a pending invocation immediately and no-ops when idle
+✔ decorateMemoryCitations handles multiple refs and skips code
+✔ decorateMemoryCitations turns markers into chips
+✔ default preset definitions are a well-formed, versioned set
+✔ default preset v2 definitions are a well-formed, versioned set
+✔ default-presets.js seeds 时间戳 preset
+✔ default-presets.mjs aligns to upstream and exposes a definition version
+✔ definePlugin: valid manifest passes frozen, invalid fields rejected one by one
+✔ degenerate reasoning-only reply flags manual retry and skips post-generation hooks
+✔ deleteFragments keeps the write-block guard parity with deleteChat
+✔ deleting a middle message updates shifted row positions
+✔ destructive and diagnostic buttons meet the 44px touch target
+✔ detail page headers lead with the shared Back helper
+✔ detail titles match the navigation names
+✔ diagnostics scope sanitization drops character display names and non-identifier keys (P0#1)
+✔ different errors are not deduplicated against each other
+✔ display regexes cannot mangle protected markers
+✔ display-only network probes run after the restore chain
+✔ draft recovery marks interrupted output final without duplicating its marker
+✔ each provider builds its documented balance request
+✔ editMessage save retires the candidate set
+✔ editing one message updates only that row
+✔ empty stream without meaningful output fails with the empty-stream error bubble
+✔ engine loads and exposes RPHUiTemplateEngine
+✔ error-retry: an isError floor is replaced destructively, never captured as a candidate
+✔ evaluateBalanceGuard is inert when the mode is off (the default)
+✔ evaluateBalanceGuard separates warn from block thresholds
+✔ every component palette variable is actually referenced by a dark rule
+✔ every floating control uses acrylic, not liquid glass
+✔ every forced-light mobile surface has a dark counterpart
+✔ every inline event handler is removed from the markup
+✔ every key field goes through SecretInput
+✔ every long explanation lives behind a help popover, not in the card body
+✔ every mobile compensation rule skips material surfaces
+✔ every other paid call site consults the same guard
+✔ every outward-facing surface strips citations
+✔ every showVueConfirmModal call site declares its own button labels
+✔ every token is an "R G B" triplet and both themes define the same names
+✔ every token referenced by the config exists in tokens.css
+✔ every token the markdown rules use is defined for both themes
+✔ every view belongs to exactly one of the four tabs
+✔ export success messages wait for a confirmed save result
+✔ extractVectorQueryTerms builds de-duplicated han grams and latin tokens
+✔ extractVectorQueryTerms keeps 2-grams on long CJK runs (recall regression)
+✔ extracted SFCs read the shared appContext and are exported from index.js
+✔ factPreviewText renders a label per fact kind
+✔ fail() populates error.stage and error.message (truncated)
+✔ failed analysis shows an inline error with a manual retry in the message list
+✔ failed branch reads do not read or save a different conversation
+✔ failed chat reads preserve the current character, history, and branch while pending and after rejection
+✔ failure toasts carry the diagnostics export action
+✔ fallback: chats land in localStorage, replace/delete semantics preserved
+✔ fallback: corrupt and non-array chats reject edits without mutating the source
+✔ fallback: corrupt stored JSON cannot become an empty replacement
+✔ fallback: incremental writes read persisted history before applying changes
+✔ fallback: kv writes land in localStorage and read back
+✔ fallback: pre-seeded localStorage data is readable (cross-session restore)
+✔ fallback: storage access errors are not treated as missing records
+✔ fetchModels has a 15s timeout
+✔ file content carries no machine traits (user-directory absolute paths)
+✔ flushAllPendingWrites orchestrates every pending persistence queue
+✔ formatBalance renders each status without inventing numbers
+✔ formatLatestTokenCount renders compact k values
+✔ formatWordCount renders k/W abbreviations
+✔ fullscreenchange listeners keep native and UI state in sync and are removed on unmount
+✔ generateUUID produces canonical v4-shaped ids
+✔ getChat falls back to row-by-row reads when a row exceeds the CursorWindow limit
+✔ getClassicMemoryKey prefers joined ids and falls back to the turn number
+✔ getLatest returns null and getAll returns [] when journal is empty
+✔ getScopeId keeps main unscoped and scopes branch ids
+✔ getTimelineCharCount counts code points, not utf-16 units
+✔ glass highlights use the overlay token instead of bg-white
+✔ glass-lens detects the three tiers and publishes the result
+✔ handleUiTemplateClick walks composedPath for data-slash inside shadow DOM
+✔ hasUnreadConversation compares the newest line against the read stamp
+✔ heuristic: harmless patterns are not killed
+✔ heuristic: matches classic nested-quantifier ReDoS shapes
+✔ hit-expansion utilities and shared-class expansions exist in styles.css
+✔ home screen wiring: landing view, dual pane, back navigation and persistence
+✔ host app answers the novel storage bridge with a strict whitelist
+✔ host validates every card frame message against a real frame window
+✔ hub panels register the page header they use locally
+✔ icons share one stroke weight and header icon buttons one treatment
+✔ identical errors inside the dedup window are suppressed
+✔ iframe export bridge is mirrored to the UMD card-utils loaded by character/index.html
+✔ iframe exports delegate to the parent frame via postMessage to dodge the ActivityCallback dead-end (ESM)
+✔ immersive-mode toggle re-reveals bubbles whose reveal class was wiped
+✔ index.html buffers early errors and app.mjs replays them before mount
+✔ index.html has head anti-flicker script and settings dropdown
+✔ index.html hosts the refraction filter definitions
+✔ index.html loads Vite module entry point
+✔ index.html mounts the extracted common components
+✔ index.html mounts the user setup modal via ModalDialog
+✔ index.html uses Vite module entry point
+✔ index.html uses Vite module entry point
+✔ index.html wires press animation handlers on both character card grids
+✔ index.html wraps the views in one box and mounts the tab shell
+✔ injection carries refs in TOC, recall and tool results
+✔ inline handlers doing anything other than triggerSlash are dropped outright
+✔ installApk stays dormant until the native update path is rebuilt
+✔ installGlobalErrorHandlers tolerates a bare app object without config
+✔ installGlobalErrorHandlers wires Vue errorHandler + window listeners and disposes cleanly
+✔ insufficient balance is translated instead of surfacing raw provider text
+✔ isAllowedUiTemplateKey: state/schema keys and subpaths allowed, unknown rejected, empty known allow
+✔ isBalanceStale refuses to trust old readings
+✔ journal failures never break the tracker
+✔ journal records server-reported reasoning tokens for effort verification
+✔ journal summary carries the reasoning effort tag for diagnostics exports
+✔ landing on a tab root clears the stack and a no-op change keeps it
+✔ layout fullscreen is committed before the native request and survives its failure
+✔ ledger compaction: a stale parent releases its folded children
+✔ ledger compaction: apply appends the parent, unions covers and folds sources
+✔ ledger compaction: branch filtering releases folds whose parent was cut
+✔ ledger compaction: duplicated covers are unioned without repeats
+✔ ledger compaction: group order follows story position, not append order
+✔ ledger compaction: over-full level folds the oldest fanout group
+✔ ledger compaction: stale / folded / text-less / uncovered entries never count
+✔ ledger entry: normalize fills the schema and drops malformed data
+✔ ledger facts: a blank character status is not treated as an update
+✔ ledger facts: legacy profile adopts as unlocked covers:[] rows
+✔ ledger facts: makeFactEntry keeps the dedup key and manual flag
+✔ ledger facts: manual lock skips automatic merges for the key
+✔ ledger facts: profile delta appends and folds the previous row for a key
+✔ ledger pins: text limits and enabled counting
+✔ ledger refs are append-only and survive GC of earlier entries
+✔ ledger: GC removes stale entries only after their turns were rewritten
+✔ ledger: adopted union entries never paint over failed holes
+✔ ledger: adoption does not duplicate short text already inside long
+✔ ledger: adoption keeps long/short text when no coverage resolves
+✔ ledger: append never rewrites an existing entry
+✔ ledger: branch filter keeps only entries whose covers all survived
+✔ ledger: covered ranges project from live turn numbers and skip stale entries
+✔ ledger: covers invalidation is exact (missing message / hash change)
+✔ ledger: covers:[] is never invalidated (pin semantics)
+✔ ledger: folded entries are capped by age
+✔ ledger: hashVersion mismatch is a controlled full invalidation
+✔ ledger: legacy adoption resolves done ranges into coverage entries
+✔ ledger: legacy vector fragments become legacy digests with resolvable covers
+✔ ledger: profileAdopted survives normalization and branch filtering
+✔ ledger: stale propagates upward through base chains
+✔ legacy ledgers are backfilled in entry order
+✔ legacy onclick="triggerSlash(...)" buttons keep working as data-slash
+✔ legacy preset choices keep resolving after the 2026-11-27 rework
+✔ legacy provider metadata is preserved via start() compat projection
+✔ legacy provider metadata is read from payload-nested fields (P0#2 regression)
+✔ legacy request diagnostics can refresh payload after memory-recall stage
+✔ legacy request diagnostics classifies timeout vs user cancel correctly
+✔ light gradient stops used as panel headers flip in dark mode
+✔ light tokens match the Tailwind palette they will replace
+✔ list panels have empty states and the model selector splits loading from empty
+✔ local data artifacts are not git-tracked (gitignored local build config may exist)
+✔ local tts native plugin stays unregistered and system tts keeps working
+✔ loose text carrying a marker is wrapped into a paragraph
+✔ main index.html defers vendor globals so first paint is not blocked
+✔ main index.html does not load the UMD Vue global
+✔ main index.html still boots the Vite app module after vendor globals
+✔ main interface accepts .json files even when the provider returns an empty MIME
+✔ main interface import preserves external card fields for lossless round-trip
+✔ management item rows stack name above controls on narrow viewports
+✔ management page headers stick to the top of the scroll view
+✔ markConversationRead never moves the stamp backwards
+✔ markdown body data-slash clicks are delegated by the host
+✔ markdown elements inside bubbles use theme tokens instead of light hex
+✔ markup without handlers passes through untouched
+✔ material tier is a measurement, not a policy limit
+✔ memory recall: a long natural CJK query still matches a distilled digest
+✔ memory recall: a query without usable terms selects nothing
+✔ memory recall: entries fully inside the raw window are skipped
+✔ memory recall: hit count first, then recency
+✔ memory recall: recall budget skips an oversized tail entry
+✔ memory recall: stale and vanished entries never match
+✔ memory summary requests keep the shared 60s timeout wrapper
+✔ memory view: a manual (covers:[]) fact wins over newer auto rows
+✔ memory view: budgets hard-truncate long/short/toc
+✔ memory view: card lastSeenTurn re-projects from live turns (no skew)
+✔ memory view: card takes the newest non-stale/folded fact per key
+✔ memory view: cardBudget drops overflow rows, locked and fresher rows win
+✔ memory view: empty ledger folds to an empty view
+✔ memory view: facts whose covers vanished are not projected
+✔ memory view: folded digests never reach injection, their parent does
+✔ memory view: long takes the older layers, short the newest level-0 window (no overlap)
+✔ memory view: module is pure (no I/O, no Vue, no globals)
+✔ memory view: pins exclude disabled rows, keep creation order and cap at 10
+✔ memory view: pins project by kind and never go through digests
+✔ memory view: stale / vanished / text-less entries never reach the prompt
+✔ memory view: tightened L5 defaults are the contract (§17 Q7)
+✔ memory view: turn labels re-project from live data (no persisted skew)
+✔ mergeConversationEntry only stamps readAt when the chat is being read
+✔ mergeOrRestore: failure drops this attempt error bubbles before restoring the snapshot
+✔ message action bar stays on one line and never overflows the phone viewport
+✔ mid-history forks rebuild derived memory layers from the branch timeline
+✔ migration: UI surfaces progress without blocking anything
+✔ migration: adoptScopeLegacy mirrors reconcile step 0 without touching storage
+✔ migration: adoption stats count legacy rows and pins
+✔ migration: app wires the background sweep and the notice gate
+✔ migration: importing a pre-ledger backup adopts it instead of dropping it
+✔ migration: legacy content detection ignores empty blobs
+✔ migration: per-scope status is derived, never stored
+✔ migration: status labels are human-readable and promise exit safety
+✔ migration: the sweep never calls the model and survives interruption
+✔ missing records allow defaults while present empty or wrongly shaped records fail
+✔ motion and surface tokens drive the shared components
+✔ native durability details: atomic media write and synchronous secret commits
+✔ native kvSetMany writes inside a single SQLite transaction
+✔ native last-crash layer: writer, exception handler, WebView client, plugin methods
+✔ native plugin streams large exports in chunks (exportFileStart/Write/End)
+✔ native read errors do not allow callers to replace unread data
+✔ native side registers TTSSpeech plugin and exposes TTS methods
+✔ nav state is declared in useUiState
+✔ network-security-config permits cleartext for LAN-deployed APIs
+✔ new unified API: begin exposes category/action/scope, behaviors append to chain, output records streams/final
+✔ no explanatory paragraph remains inline in the chat params card
+✔ no source file imports the removed plugins
+✔ non-Error rejections longer than 64 chars or multiline are downgraded to len+hash markers
+✔ non-streaming JSON reply creates the assistant message and closes thinking state
+✔ non-streaming body in SSE format falls back to manual SSE parsing
+✔ normalizeBranches creates main and repairs parents
+✔ normalizeBranches repairs stored branch lists
+✔ normalizeKeepFloors clamps and rounds to even numbers
+✔ normalizeStyleFilterHit trims punctuation and bold markers
+✔ normalizeTavilyExtractUrl trims trailing punctuation and rejects non-http schemes
+✔ normalizeUiTemplate: defaults and updateMode dead field removed
+✔ normalizeUiTemplateUpdateList: array / {updates} / {variables,reason} / extra fields dropped
+✔ nothing of the drawer is left in the app sources
+✔ novel build wiring: tailwind config, build:css third pass, build-web copy
+✔ novel library stays non-secret (no keys inside, plain SQLite is fine)
+✔ novel page exists and stays fully offline (no CDN or remote resources)
+✔ novel page keeps the upstream attribution header (D7: sole attribution spot)
+✔ novel page loads vendored dependencies only
+✔ novel page never persists API keys locally (embedded: bridge, standalone: memory-only)
+✔ novel page persists through the NOVEL_STORAGE bridge and whitelisted keys only
+✔ novel view is wired into the host app (panel mount, nav entry, async chunk)
+✔ novel-api-utils exposes the slim upstream transport surface (D9)
+✔ novel_settings rides the secret channel (storage-repository gate)
+✔ novel_settings secrets ride the secret channel (novel workshop bridge)
+✔ numeric and URL inputs declare inputmode for the right soft keyboard
+✔ offline chat flow no longer pops toasts (UI template analysis + auto model fetch)
+✔ onChange/clear publishes a revision so reactive counters recompute
+✔ opaque view shells step aside only while a background is on
+✔ opening a detail view records the page it was opened from
+✔ overlay and accent invariants never invert
+✔ oversized error messages are clamped before reaching the journal
+✔ package.json wires npm run lint to eslint
+✔ parseBalanceResponses dispatches on the profile kind
+✔ parseCot caching does not accumulate streaming prefixes
+✔ parseCot extracts think/cot content and handles unclosed tags
+✔ parseCot volatile slot still serves repeat reads of the same frame
+✔ parseDeepSeekBalance honours an unavailable account
+✔ parseDeepSeekBalance reads the balance_infos array and is_available
+✔ parseMoonshotBalance exposes available/voucher/cash
+✔ parseOpenRouterKey distinguishes an uncapped key from a capped one
+✔ parseRelayBilling converts cents and treats huge limits as unlimited
+✔ parseSiliconFlowUserInfo tolerates alternative field names
+✔ parseUiTemplateUpdateJson: pure JSON, fenced, prefix/suffix, invalid throws
+✔ pasteApiKeyFromClipboard prefers the native clipboard plugin and writes settings.apiKey
+✔ pendingSwipeBase + mergeOrRestoreSwipedGeneration: merge and restore branches exist
+✔ per-character TTS: editor exposes the voice picker bound to the character field
+✔ persistence passthrough: swipes / activeSwipeIndex are NOT runtime-only fields
+✔ persistence trims oversized records to the 8 KiB hard limit with a truncated marker
+✔ persistence: written records survive reload via localStorage, legacy sessionStorage data is migrated
+✔ pipeline composable has no unresolved free identifiers: src/composables/useActiveToolPipeline.mjs
+✔ pipeline composable has no unresolved free identifiers: src/composables/useDataLoader.mjs
+✔ pipeline composable has no unresolved free identifiers: src/composables/useRegexPipeline.mjs
+✔ pipeline composable has no unresolved free identifiers: src/composables/useRollingSummary.mjs
+✔ pipeline composable has no unresolved free identifiers: src/composables/useSpecialRules.mjs
+✔ pipeline composable has no unresolved free identifiers: src/composables/useStoryBranching.mjs
+✔ pipeline composable has no unresolved free identifiers: src/composables/useUiTemplatePipeline.mjs
+✔ plaza theme bridge validates origin and source before replying
+✔ plugin marketplace is a standalone sidebar view
+✔ plugin state changes cannot save defaults while a startup dialog delays loading
+✔ preset/regex/worldbook imports dedupe by content fingerprint and show a preview
+✔ privacyMode is a persisted setting, defaulting to off
+✔ processRegex: dangerous scripts skipped and logged, safe scripts replace normally
+✔ prompt assembly injects <memory_toc> from the ledger view inside <role_memory>
+✔ quick-settings popover closes on a chat-log tap
+✔ quota overflow: writes fall back to memory per key, reads keep working
+✔ readUsageNumber returns the first finite non-negative rounded value
+✔ real storage parsing failures block loader hydration and pending autosaves
+✔ recipes are gated on the opt-in class and fall back to solid
+✔ reconcile compaction: a fold API failure leaves the ledger flat, run still succeeds
+✔ reconcile compaction: an abort during the fold never leaves a half-folded group
+✔ reconcile compaction: an edit unfolds the stale parent children and refills the hole
+✔ reconcile compaction: cascades to the next level when that level fills up
+✔ reconcile compaction: manual trigger folds even when automatic is off
+✔ reconcile compaction: over-full level folds once and persists the fold
+✔ reconcile compaction: the setting switch turns the ledger back to flat
+✔ reconcile: API failure leaves the ledger untouched and reports failure
+✔ reconcile: a completed adoption notifies the UI exactly once (§20)
+✔ reconcile: a manually locked fact is never overwritten by a batch
+✔ reconcile: a send before the sweep reaches the scope still adopts shards
+✔ reconcile: abort discards the pending trigger and stops appending
+✔ reconcile: adopted entries replace a missing ledger only once
+✔ reconcile: disabled memory or missing scope is a no-op
+✔ reconcile: fills holes batch by batch and appends one entry per batch
+✔ reconcile: force fills a partial tail batch that auto mode skips
+✔ reconcile: idempotent — a second run makes no API call and does not touch entries
+✔ reconcile: legacy info card is adopted once as fact entries
+✔ reconcile: legacy summaries are adopted before the first fill
+✔ reconcile: pins in the ledger do not block legacy summary adoption
+✔ reconcile: profile delta becomes fact entries in the same save as the digest
+✔ reconcile: single flight — concurrent triggers run once, pending reruns after
+✔ reconcile: stale ranges are re-filled and pruned afterwards
+✔ records persisted mid-activity from a previous session load as interrupted, not pending
+✔ recurring errors beyond the dedup window are throttled per key (storm cap)
+✔ reduced transparency forces the solid tier
+✔ redundant dark overrides are gone but divergent ones stay
+✔ ref never enters the identity path
+✔ regenerateMessage: swipe order contract (capture before prune) + last-floor guard
+✔ regex escaping and code block stripping
+✔ regex restyle spans keep a dark counterpart
+✔ regex scripts use test-before-replace on both branches
+✔ regex style packs: three packs, global display-only, deduped then persisted
+✔ regex-generated srcdoc frames are rebuilt as controlled executable frames
+✔ registry: flushPersist resolves when idle and after writes have settled
+✔ registry: onChange fires on registration and enable/disable
+✔ registry: per-plugin settings merge defaults and clamp numbers
+✔ registry: persistence failure never blocks in-memory state, duplicate registration rejected
+✔ registry: register, default-on, enable/disable persisted and restored across instances
+✔ registry: tool contributions only from enabled plugins, execution gated after disable
+✔ regular exports no longer write to the app cache or open the share sheet
+✔ relay profiles strip the version segment before billing routes
+✔ release baseline stays clean; debug builds use the 10000+ -debug.N scheme
+✔ release debug flag is disabled in capacitor config
+✔ release notes modal component is fully removed from the app
+✔ releasing a peek re-blurs after 0.35s and never eats a normal tap
+✔ removeActiveToolCallRawsFromText honours explicit indices and falls back to indexOf
+✔ render cache is a true LRU capped at 100 entries
+✔ renderUiTemplateHtml returns plain template HTML, no iframe wrapper
+✔ renderUiTemplateString: #each with else, alias, ../, @index
+✔ renderUiTemplateString: basic replacement and HTML escaping
+✔ rendering protects markers, restores them and decorates after sanitize
+✔ replaceMatched leaves sticky regexes to replace()
+✔ replaceMatched resets lastIndex before testing a global regex
+✔ replaceMatched skips the replacement when nothing matches
+✔ request diagnostics export copies JSON to clipboard
+✔ request diagnostics records hashes and timing without prompt contents (legacy start compat)
+✔ request diagnostics snapshot records the reasoning effort param
+✔ resolveBalanceProfile matches providers by host, not by catalogue id
+✔ resolveRequestTimeouts: defaults, clamping and legal passthrough
+✔ resource load errors are classified separately from script errors
+✔ returning to the entry underneath does not record a second time
+✔ rows are blurred only while the mode is on and not peeked
+✔ rows are driven by cached balances, not by the provider catalogue
+✔ runWithConcurrency keeps result order and respects the worker limit
+✔ runtime error stats are published on globalThis for the export envelope
+✔ runtime limits match the APK performance contract
+✔ runtime policy owns the swipe candidate cap and the module reads it (no hardcoded 5)
+✔ saveData persists preset_groups and the applied definition version
+✔ saveData persists the global kv keys through one setStoredMany batch
+✔ saved ttsService=local migrates back to system on load
+✔ schema v2: every record carries severity and the session context fields
+✔ schemaVersion and storageKey constants are exposed on public API
+✔ scope id round-trips preserve the owner character id
+✔ scope is whitelist-filtered and character-name leaks are stripped (P0#1 regression)
+✔ secret parse failures block public and secret replacement without logging the payload
+✔ secrets never reach localStorage: settings apiKey stays session-only
+✔ semantic tints and component overrides are untouched by phase 2
+✔ semantic tints stay literal until a semantic palette lands
+✔ send path no longer performs vector recall or at-depth fragment injection
+✔ send path yields to the UI and defers the context-viewer snapshot
+✔ send pipeline guards: missing model, missing character and a busy generator short-circuit
+✔ setMany lands all keys in one batched call with secret extraction intact
+✔ setMany refuses duplicates, undefined values and blocked keys before writing anything
+✔ setUiTemplateValue: dot path, bracket path, auto array/object, $root
+✔ settings carry off-by-default guard knobs
+✔ settings collapse constrains its implicit grid column
+✔ settings page: failure list, copy-summary button, and startup crash notice are wired
+✔ settings panel exposes the run-log block (export + clear + help) instead of the usage view
+✔ settings secrets are excluded from SQLite JSON and restored from secure storage
+✔ settings sections are collapsible and local-data sits at the bottom
+✔ settings state declares the vision model
+✔ settings: 用量统计 is a link row in the data group, hidden on wide screens
+✔ setup saves the live input value and description
+✔ severity mapping: runtime=error, cancelled=info, timed_out/failed=warn, explicit override wins
+✔ showToast attaches the message-aware icon; the toast renders it
+✔ sidebar section captions and the single active signal exist in styles.css
+✔ single-model picks record per-slot provider bindings
+✔ slot provider bindings persist in settings state
+✔ sortConversations puts recent conversations first and keeps store order for the rest
+✔ splitSpeechChunks cuts long text at sentence boundaries
+✔ splitSpeechChunks keeps closing quotes attached and hard-splits run-ons
+✔ splitSpeechChunks keeps short text whole and rejects blank
+✔ src/main.js imports story-branch.js
+✔ src/main.js imports tts modules
+✔ stage-2 settings defaults exist with upstream-parity values
+✔ startup initializes plugins only after successful data loading
+✔ storage repository validates the v2 tombstone array key
+✔ story branch modal keeps referencing the head svg sprite in index.html
+✔ story director: character field injects [Story Direction] every turn
+✔ story recap: MessageList top card reads rolling summaries and collapses
+✔ story timeline: MemoryPanel shows summary batches/plot lines/character profiles
+✔ story-branch.js exposes branch API
+✔ streaming SSE reply accumulates reasoning and content into one assistant message
+✔ streaming request payload carries model, sampling params and the anti-degenerate reminder on the last user message
+✔ stringifyErrorDetail and stringifyUiSchema handle primitives and objects
+✔ stripMemoryCitations removes every marker and nothing else
+✔ stripSourceMapComment removes only the trailing map reference
+✔ stripUiTemplateContextInjection removes complete and unterminated state blocks
+✔ style filter never touches quoted dialogue
+✔ style filter passes through standalone rendered content and disabled state
+✔ style filter strips blocked clichés and reports hits
+✔ styles.css has dark override rules driven by data-theme
+✔ styles.css provides press/release animations
+✔ styles: blur hides the row content, keeps the unread dot and tints the toggle
+✔ styles: floating glass capsule with variable colours, dark override and view reservation
+✔ styles: hub cards and status carry the reference layout in both themes
+✔ styles: hub rows keep their description line on phones
+✔ styles: the back arrow is a 44px target and no drawer rule survives
+✔ styles: the embedded Back ball is draggable and phone-only
+✔ sub-model analysis uses its own output budget decoupled from chat
+✔ successful loading permits saving restored values without writing startup persona defaults
+✔ successful selection saves the previous runtime before committing the new branch and history
+✔ swipe data layer: append FIFO-evicts beyond the cap and clamps the index
+✔ swipe data layer: captureActiveCandidate writes the mirror back into the active slot
+✔ swipe data layer: initSwipes lazily wraps a legacy message and keeps the mirror
+✔ swipe data layer: normalizeSwipes repairs pairing violations and restores the mirror
+✔ swipePrev/swipeNext exported from setup and bound in MessageList
+✔ system back button dismisses overlays before navigating or minimizing
+✔ system back walks overlays, fullscreen and detail views before leaving a tab
+✔ system prompt and CoT only ask for citations when refs exist
+✔ system-kill renderer deaths surface as a toast, real crashes keep the modal
+✔ tailwind main config scans src Vue SFCs so their utility classes compile
+✔ tailwind maps each utility family to its own token namespace
+✔ the "获取API" link only shows while the STA1N provider is selected
+✔ the UI verdict reuses the pure guard instead of re-deriving thresholds
+✔ the advanced switches are a two-column grid with the label left of the switch
+✔ the background choice and its URL travel through the app context
+✔ the balance card keeps neutral surfaces (no semantic colour blocks)
+✔ the balance display state lives in useApiConfig like the other status refs
+✔ the balance guard reuses the neutral model-setting-row shell
+✔ the balance row detail explains the reading instead of guessing
+✔ the bubble background is token-driven and not forced light
+✔ the bubble rule is not hiding inside the mobile media block
+✔ the cached balance payload is shape-checked by the storage repository
+✔ the chat dock follows the theme instead of pinning dark
+✔ the chat params card also releases its clip when open
+✔ the custom background is a file, and it travels with the backup
+✔ the custom background is stored verbatim, with no size limit
+✔ the dark block defines the component palette used by the rules
+✔ the declared Capacitor Android range never drops below the advisory fix
+✔ the dependency audit workflow also scans the full tree at high severity
+✔ the dependency audit workflow scans production dependencies only
+✔ the dev server never watches the toolchain, build output or notes
+✔ the dev server still watches the directories that drive HMR
+✔ the dev toolchain keeps the versions that cleared the high advisories
+✔ the effect switch defaults to on and travels through the app context
+✔ the embedded workshop pages use a draggable floating Back ball
+✔ the eye button sits after the import action and reflects the state
+✔ the flat config keeps the correctness-only orientation
+✔ the four tab roots share one title spec
+✔ the four timeout sliders live in a nested accordion, closed by default
+✔ the full app context is not published to window in release builds
+✔ the generated android gradle files no longer wire the removed plugins
+✔ the generation settings section collapses as an in-page accordion
+✔ the guard card only clips while collapsed, so popovers are not cut off
+✔ the guard never awaits the network and skips tool continuations
+✔ the in-app APK download path stays removed
+✔ the indigo switch variant is fully retired in favour of the primary blue
+✔ the installed Capacitor Android is at or above the advisory fix
+✔ the legacy fact layer (schemaLib/RPHMemorySchema) is fully removed
+✔ the light mobile rules and their dark counterparts are balanced
+✔ the management headers are acrylic too
+✔ the material budget is part of the performance contract
+✔ the mobile backdrop-filter kill-switch is an opt-in whitelist
+✔ the packaging step copies the preset images into dist
+✔ the page background layer sits under the views and is theme-aware
+✔ the parameters grid pairs font/theme and compresses the font-size column
+✔ the push/PR workflow runs lint before the tests
+✔ the query toggle is honoured by the refresh path and hides stale rows
+✔ the refraction pass skips hidden surfaces and rebuilds them when shown
+✔ the removed embedding autoload no longer exists on the startup chain
+✔ the removed embedding runtime leaves no build-time dependency behind
+✔ the request logger that printed the system prompt is gone
+✔ the sanitizer config allows no inline handlers and no script tag
+✔ the send pipeline keeps only content-free console output
+✔ the send pipeline no longer prints the AI reply or reasoning
+✔ the settings row offers the reworked presets
+✔ the settings row opens the picker before committing to a custom image
+✔ the sidebar is desktop-only and keeps every desktop destination
+✔ the sprite carries the icons the toast rules use
+✔ the stack is capped so sidebar jumps cannot grow it without bound
+✔ the standalone workshop pages resolve neutral utilities through the shared tokens
+✔ the tab bar shows the four tabs in order, only on tab roots
+✔ the tab shell components are registered synchronously
+✔ the threshold controls mirror the guard modes and default to off
+✔ the tier is written to data-effects and mirrored into runtime policy
+✔ the unused Capacitor plugins are gone from the npm manifests
+✔ the vendor copy script strips the reference while copying
+✔ the vendor script wipes its output directory before copying (2026-11-27 audit P0 #3)
+✔ the version footer only advertises an upgrade when one exists
+✔ the 判断依据 modal is mounted and fed from the ledger
+✔ the 工坊 tab lists the three online workshops as separate cards
+✔ the 扩展 tab lists the six destinations in the chosen order
+✔ throwApiError marks the error as an API error
+✔ toast icons map common messages and stay silent otherwise
+✔ token formatters handle nullish and aggregate input
+✔ tokens.css only declares custom properties (cannot change rendering on its own)
+✔ tokens.css ships with the web build
+✔ tool_memory description teaches the memory_toc turn-range contract
+✔ tool_memory reads ledger entries instead of embedding shards
+✔ trimMemoryText collapses newlines and truncates with an ellipsis
+✔ tts extractSpeakText strips markup and extracts dialogue
+✔ tts-cloud-engine exposes the same facade shape as the system engine
+✔ tts-cloud-engine rejects speak before configuration and after configure guards
+✔ tts-engine.js exposes bridge API and degrades without Capacitor
+✔ tts-text dialogue-only mode keeps quoted lines
+✔ tts-text drops code fences and keeps inline code content
+✔ tts-text drops rich-text cards but keeps surrounding text
+✔ tts-text skipActions removes standalone asterisk action lines
+✔ tts-text strips markdown syntax
+✔ tts-text strips think/cot envelope and system instruction tail
+✔ tts-text truncates at sentence boundary and returns empty for blank
+✔ tts-text.js exposes extractSpeakText
+✔ ui-select imports Vue APIs from the bundler, not the global Vue instance
+✔ ui-template update block tail is excluded from filtering
+✔ ui-template-frame.js cleans up template timers and observers on rebuild/unmount
+✔ ui-template-frame.js provides shadow render utilities
+✔ ui-template-frame.js wires inline event delegation to instance scope
+✔ unchanged chats generate no database writes
+✔ unhandled rejections record the reason, stringifying non-Error values
+✔ unknown hosts resolve to null instead of guessing an endpoint
+✔ update-checker fetches release body for display
+✔ useActiveToolPipeline composable owns the tool queue run
+✔ useActiveToolPipeline returns a callable member (runtime smoke)
+✔ useApiConfig composable exists and is pure state
+✔ useApiConfig exposes tts provider options with a custom escape hatch
+✔ useApiConfig returns live reactive state (runtime)
+✔ useBackupRestore composable holds backup and restore
+✔ useBackupRestore returns callable members (runtime smoke)
+✔ useCardOperations composable holds the card CRUD/selection logic
+✔ useCharacterState composable exists and is pure state
+✔ useCharacterState returns live reactive state (runtime)
+✔ useChatState composable exists and is pure state
+✔ useChatState returns live reactive state (runtime)
+✔ useDataLoader batches all storage reads into a single Promise.all
+✔ useDataLoader composable owns loadData
+✔ useDataLoader flips the failure guard on storage errors (runtime)
+✔ useDataLoader restores data end-to-end with mocked storage (runtime)
+✔ useDataLoader restores preset_groups and the applied version
+✔ useMemorySystem composable exists and is pure state
+✔ useMemorySystem returns live reactive state (runtime)
+✔ useMessageSender composable holds the chat generation pipeline
+✔ useMessageSender consumes only the enabled group’s enabled presets
+✔ useMessageSender does NOT auto-retry reasoning-only degenerate replies
+✔ useMessageSender injects image descriptions at request-build time
+✔ useMessageSender returns callable generateResponse (runtime smoke)
+✔ useMessageSender sends max_tokens and guards reasoning-only replies without content
+✔ useSettingsState composable exists and is pure state
+✔ useSettingsState returns live reactive state (runtime)
+✔ useSpecialRules composable owns enforceSpecialRules
+✔ useStoryBranching owns createStoryBranch with rollback and guards
+✔ useStoryBranching receives flushCurrentBranchState as a dep
+✔ useTemplateRenderer composable holds the rendering pipeline
+✔ useTemplateRenderer returns callable members (runtime smoke)
+✔ useUiState composable exists and is pure state
+✔ useUiState returns live reactive state (runtime)
+✔ useUiTemplatePipeline composable owns the analysis pipeline
+✔ useUiTemplatePipeline returns callable members (runtime smoke)
+✔ useWorldInfo composable exists and is pure state
+✔ useWorldInfo returns live reactive state (runtime)
+✔ user settings keep 角色名 and 叙事视角 side by side on phones
+✔ v1 records hydrate with v2 defaults (severity info, empty session fields)
+✔ v2 COT builder implements upstream restructured thinking protocol
+✔ v2 COT builder prefill phases mirror upstream behavior
+✔ v2 preset package differs from v1 where upstream changed it
+✔ v6 L2: branch memory is a covers ⊆ survivors filter (zero API)
+✔ v6 L2: forks of forks filter recursively (no post-fork leakage)
+✔ v6 L4: <user_pinned> sits above summaries, info card and TOC
+✔ v6 L4: MemoryPanel renders directory/info-card tabs and the manual card
+✔ v6 L4: clear-rebuild deletes digest/fact but preserves pins
+✔ v6 L4: info-card edits append manual facts with covers:[]
+✔ v6 L4: pin CRUD writes ledger entries and enforces the v5 limits
+✔ v6 L4: profileStaleAfter is a bounded, persisted setting
+✔ v6 L4: reconciler adopts the legacy profile once and writes facts atomically
+✔ v6 L5 压实提示词：有界批次组、叙事重写、JSON 输出
+✔ v6 L5: compaction is a persisted switch with a bounded fanout slider
+✔ v6 L5: health panel shows the injection budget block and fold sources
+✔ v6 L5: manual compaction button and manual trigger are wired
+✔ v6 写入链：ledger 为唯一派生存储，投影双写，编辑/删除同步失效
+✔ v6 批次提示词：独立批次 + 一行上下文，不再重写旧 long/short
+✔ v6 批次解析：direct / 包裹 / 纯文本降级
+✔ v6 注入谓词识别 role_memory 块（§12.2 修复）
+✔ v6: branch deletion clears the memory ledger
+✔ v6: character deletion clears the memory ledger
+✔ view panels are defineAsyncComponent dynamic imports in app.mjs
+✔ voice settings section is inside the settings view
+✔ vue component errors are recorded into the journal with component attribution
+✔ web bridge prefers chunked export and falls back to whole-file base64
+✔ web hide signals (visibilitychange/pagehide) also trigger the flush
+✔ webview allows media playback without a user gesture (autoplay tts)
+✔ window error listener is registered in capture phase so resource errors are reachable
+✔ workshop import preserves the same external fields
+✔ world info entries matching the recent floors are injected into the request
+✔ world-info cache: lower() is consistent with String#toLowerCase
+✔ world-info cache: regex objects are compiled once per pattern
+✔ world-info cache: scan text matches the manual slice/join for every depth
+✔ world-info scan uses the shared caches
+✔ 固定信息卡:L4 不再有合并写路径，profile 只做旧数据读取
+✔ 固定信息卡:legacy shape keeps characters/openPlots and drops relations
+✔ 固定信息卡:新鲜度按 covers 投影的 lastSeenTurn 精确判定（v6 §5.4）
+✔ 固定信息卡:注入文本只含动态状态与伏笔，不含关系
+✔ 头像徽标用相机图标，角色名输入框内用铅笔图标
+✔ 总结批次大小可配置
+✔ 本机数据 shows 导出备份 / 导入备份 as one blue two-column row
+✔ 每个可折叠行都保留 aria 与 inert 契约
+✔ 滚动总结循环处理全部待总结批次
+✔ 滚动摘要:MemoryPanel.vue 加载模块并渲染进度提示
+✔ 滚动摘要:app.js 接入注入、触发与存储键
+✔ 滚动摘要:失败批次不阻塞重新触发同一批
+✔ 滚动摘要:失败空洞优先补，不被后续完成批次跨过（v4 真机场景）
+✔ 滚动摘要:已总结批次推进后再触发下一批
+✔ 滚动摘要:强制模式按批推进，不足一批也处理
+✔ 滚动摘要:窗口外攒满一批时返回批次区间
+✔ 滚动摘要:窗口外未攒满一批时不触发
+✔ 滚动摘要:被 done 覆盖的失败记录清理，部分覆盖的保留
+✔ 滚动摘要:解析 direct / 包裹 JSON / 纯文本降级（含 profile）
+✔ 滚动摘要:进度提示文案三种状态
+✔ 滚动摘要:重写式消息包含旧摘要、批次原文与时间锚指令
+✔ 滚动摘要:链内使用快照且切换角色/分支/清空重建时中止（v6 L1）
+✔ 状态用胶囊表达，错误不再与被美化数值同色
+✔ 生图版本 (imageModel) drives the generate URL and the style list
+✔ 用户与 API 设置默认折叠且语音区保持默认折叠
+✔ 立即总结按钮使用强制模式
+✔ 紧凑用户设置保留人设管理和全部编辑能力
+✔ 聊天保存卡顿不会占住生成状态和读秒计时器
+✔ 聊天参数与生图设置卡片提供恢复默认（密钥不参与重置）
+✔ 聊天请求按首包、首有效 token、有效流空闲和总时长超时
+✔ 记忆召回走账本词法路径，发送链路不再调用嵌入接口
+✔ 记忆摘要固定注入前缀且不参与楼层裁剪
+✔ 记忆账本目录可见（v6 L3）
+✔ 记忆重构:单一引擎且旧模式/事实层 UI 已移除
+✔ 设置分组卡片包含窄屏布局和低亮度深色覆盖
+✔ 设置页五个区块按四组排列并保持原有顺序
