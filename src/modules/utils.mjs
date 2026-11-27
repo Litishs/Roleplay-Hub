@@ -137,7 +137,7 @@ export const cleanActiveToolCallReason = (value) => String(value || '')
             .replace(/<\/\s*reason\s*>?\s*$/i, '')
             .trim();
 
-export const escapeRegexText = (value) => String(value || '').replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+export const escapeRegexText = (value) => String(value || '').replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
 
 export const stripCodeBlocksForToolDetection = (text) => String(text || '')
             .replace(/```[\s\S]*?```/g, '')
@@ -293,7 +293,9 @@ export const buildExecutableHtmlDocument = (rawHtml) => {
             const jqueryUrl = typeof location !== 'undefined' && location.href
                 ? new URL('/assets/vendor/jquery.min.js', location.href).href
                 : '/assets/vendor/jquery.min.js';
-            const jqueryScript = `<script src="${jqueryUrl}" defer><\/script>`;
+            // <${'/'}script> below assembles the closing tag so this bundle never
+            // carries a literal, escaped </script> sequence (identical output).
+            const jqueryScript = `<script src="${jqueryUrl}" defer><${'/'}script>`;
             // 卡片文档与宿主之间只有 postMessage 一条通道。iframe 的 sandbox 不含
             // allow-same-origin（见 app.mjs 的 htmlIframeSandbox），所以 window.parent、
             // window.frameElement 在这里都够不到宿主：高度上报、焦点上报、triggerSlash
@@ -395,7 +397,8 @@ export const buildExecutableHtmlDocument = (rawHtml) => {
                         setInterval(updateHeight, 1000);
                     }
                     if (document.readyState === 'complete') updateHeight();
-                <\/script>
+                <${'/'}script>
+
             `;
 
             let content = rawHtml || '';

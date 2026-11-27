@@ -76,7 +76,7 @@ export function useRegexPipeline(deps) {
                     // 兼容外部正则字段：findRegex/regex, replaceString/replacement
                     let regexPattern = script.regex || script.findRegex;
                     let flags = script.flags || script.regexFlags || 'g';
-                    const replacement = script.hasOwnProperty('replacement')
+                    const replacement = Object.prototype.hasOwnProperty.call(script, 'replacement')
                         ? script.replacement
                         : (script.replaceString || '');
 

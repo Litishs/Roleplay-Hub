@@ -173,7 +173,8 @@ export function useCardOperations(deps) {
             if (!char) return;
 
             if (isCharacterFavorite(char)) {
-                const { favoriteAt, ...characterData } = char;
+                // omit the favorite stamp via rest destructuring
+                const { favoriteAt: _favoriteAt, ...characterData } = char;
                 characters.value[index] = characterData;
                 showToast('已取消收藏', 'info');
             } else {

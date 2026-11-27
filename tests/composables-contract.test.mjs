@@ -13,7 +13,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { ref, isRef, isReactive } from 'vue';
+import { isRef, isReactive } from 'vue';
 
 const app = (await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const utilsSource = (await readFile(new URL('../src/modules/utils.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
@@ -27,14 +27,14 @@ const chatStateSource = (await readFile(new URL('../src/composables/useChatState
 const senderSource = (await readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const rendererSource = (await readFile(new URL('../src/composables/useTemplateRenderer.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const cardOpsSource = (await readFile(new URL('../src/composables/useCardOperations.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
-const dataIoSource = (await readFile(new URL('../src/composables/useDataIO.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+const _dataIoSource = (await readFile(new URL('../src/composables/useDataIO.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const backupRestoreSource = (await readFile(new URL('../src/composables/useBackupRestore.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const dataLoaderSource = (await readFile(new URL('../src/composables/useDataLoader.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const pipelineSource = (await readFile(new URL('../src/composables/useUiTemplatePipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const activeToolPipelineSource = (await readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const specialRulesSource = (await readFile(new URL('../src/composables/useSpecialRules.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
-const rollingSummarySource = (await readFile(new URL('../src/composables/useRollingSummary.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
-const regexPipelineSource = (await readFile(new URL('../src/composables/useRegexPipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+const _rollingSummarySource = (await readFile(new URL('../src/composables/useRollingSummary.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+const _regexPipelineSource = (await readFile(new URL('../src/composables/useRegexPipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const branchingSource = (await readFile(new URL('../src/composables/useStoryBranching.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 
 test('useMemorySystem composable exists and is pure state', () => {
@@ -138,7 +138,9 @@ test('app.mjs wires useWorldInfo with single call and site destructuring', () =>
     assert.ok(app.includes('const { showWorldInfoSettings } = worldInfoState;'));
     assert.ok(app.includes('const { worldInfoSettings } = worldInfoState;'));
     assert.ok(app.includes('const { editingWorldInfo, worldInfoKeysText } = worldInfoState;'));
-    assert.ok(app.includes('const { currentHoverWorldInfo } = worldInfoState;'));
+    // currentHoverWorldInfo is no longer destructured in app.mjs — nothing read
+    // it (2026-11-27 audit lint pass); the composable still exposes the ref.
+    assert.ok(!app.includes('const { currentHoverWorldInfo } = worldInfoState;'), 'hover destructure removed as dead');
     // data-IO export type moved to useDataIO (Phase 2.2); chat-context trigger
     // records moved to useChatState (locked in the useChatState wiring test)
     assert.ok(!app.includes('const exportType = ref(null);'), 'exportType moved to useDataIO');
@@ -198,7 +200,7 @@ test('app.mjs wires useCharacterState with single call and site destructuring', 
     assert.ok(app.includes('const { editingCharacter, editorTab, isBatchDeleteMode, selectedCharacterIndices } = characterState;'));
     assert.ok(app.includes('const { showCharacterExportModal, characterToExportIndex } = characterState;'));
     assert.ok(app.includes('const { currentCharacter } = characterState;'));
-    assert.ok(app.includes('const { getCharacterFavoriteTime, isCharacterFavorite, filteredCharacters, displayedCharacters, loadMoreCharacters } = characterState;'));
+    assert.ok(app.includes('const { isCharacterFavorite, filteredCharacters, displayedCharacters, loadMoreCharacters } = characterState;'));
 });
 
 test('app.mjs no longer declares character state inline', () => {
@@ -366,7 +368,7 @@ test('app.mjs wires useSettingsState with single call and site destructuring', (
     assert.ok(app.includes('const { user } = settingsState;'));
     assert.ok(app.includes('const { userProfiles, activeProfileId, showProfileDropdown } = settingsState;'));
     assert.ok(app.includes('const { normalizeFontFamily } = settingsState;'));
-    assert.ok(app.includes('const { THEME_MODES, normalizeThemeMode, themeMedia, resolveTheme } = settingsState;'));
+    assert.ok(app.includes('const { themeMedia, resolveTheme } = settingsState;'));
     assert.ok(app.includes('const { settingsHelpTopic } = settingsState;'));
     assert.ok(app.includes('const { settingsSectionsOpen } = settingsState;'));
     // theme/font DOM application stays in app.mjs; token estimation moved to utils.mjs (Phase 2.3)
@@ -535,7 +537,7 @@ test('app.mjs wires useChatState with single call and site destructuring', () =>
     // destructured at original declaration sites — identifiers keep previous names
     assert.ok(app.includes('const { pendingActiveToolContext, activeToolResultContexts } = chatState;'));
     assert.ok(app.includes('const { lastContextMessages, lastTriggeredWorldInfos, lastContextTotalLength } = chatState;'));
-    assert.ok(app.includes('const { recentGenerationTimes, currentWaitTime, waitHint, longPressTimer, estimatedGenerationTime } = chatState;'));
+    assert.ok(app.includes('const { recentGenerationTimes, currentWaitTime, waitHint, estimatedGenerationTime } = chatState;'));
     // mutable non-reactive guards use let-destructuring
     assert.ok(app.includes('let { activeToolQueueAbortController } = chatState;'));
     assert.ok(app.includes('let { isLoadingEarlierChatMessages, isLoadingLaterChatMessages, isChatTopUnlockArmed } = chatState;'));

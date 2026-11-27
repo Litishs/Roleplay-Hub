@@ -47,7 +47,7 @@
             styles.push(css);
             return '';
         });
-        source = source.replace(/<link\b[^>]*rel\s*=\s*["']stylesheet["'][^>]*>/gi, (match) => {
+        source = source.replace(/<link\b[^>]*rel\s*=\s*["']stylesheet["'][^>]*>/gi, (_match) => {
             console.warn('[UI模板] 忽略外部样式表 <link rel="stylesheet">');
             return '';
         });

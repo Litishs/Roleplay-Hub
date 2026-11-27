@@ -8,7 +8,7 @@ import test from 'node:test';
 import {
     generateUUID, parseCot, formatTokenCount, formatTokenAggregate, getTokenUsageCategory,
     escapeRegexText, normalizeTavilyExtractUrl, stripCodeBlocksForToolDetection,
-    removeActiveToolCallRawsFromText, cleanActiveToolCallReason, stripUiTemplateContextInjection,
+    removeActiveToolCallRawsFromText, stripUiTemplateContextInjection,
     runWithConcurrency, collapseNativeReasoning, throwApiError, stringifyErrorDetail,
     readUsageNumber, debounce, buildKeywordToolSnippet, stringifyUiSchema
 } from '../src/modules/utils.mjs';

@@ -16,8 +16,8 @@ const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplate
     readFile(new URL('../src/modules/request-diagnostics.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8')
 ]);
-    const appJs = readFileSync(new URL("../src/modules/app.mjs", import.meta.url), "utf8");
-const [updateCheckerHtml, usagePanelHtml, settingsPanelHtml, worldInfoHtml] = await Promise.all([
+    const _appJs = readFileSync(new URL("../src/modules/app.mjs", import.meta.url), "utf8");
+const [updateCheckerHtml, usagePanelHtml, settingsPanelHtml, _worldInfoHtml] = await Promise.all([
         readFile(new URL("../src/components/settings/UpdateChecker.vue", import.meta.url), "utf8"),
         readFile(new URL("../src/components/views/UsageStatsPanel.vue", import.meta.url), "utf8"),
         readFile(new URL("../src/components/views/SettingsPanel.vue", import.meta.url), "utf8"),
@@ -231,7 +231,7 @@ test('chat request retries transient failures (429/5xx/network) with backoff', (
 });
 
 test('chat errors get friendly network hints and are truncated', () => {
-    assert.ok(app.includes('const friendlyNetworkErrorMessage = (error, url = \'\') => {'));
+    assert.ok(app.includes("const friendlyNetworkErrorMessage = (error, _url = '') => {"));
     // 2026-09-06: Android now permits cleartext HTTP via
     // network_security_config.xml, so friendlyNetworkErrorMessage must NOT
     // flag http:// endpoints anymore (the old hint misblocked LAN model

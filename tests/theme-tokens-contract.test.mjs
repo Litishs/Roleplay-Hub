@@ -190,7 +190,6 @@ test('the standalone workshop pages resolve neutral utilities through the shared
   // cannot fork again. Both pages are light-only by decision — neither may
   // activate [data-theme='dark'] (on the character page that attribute name
   // would also flip daisyui's own theme).
-  const { pathToFileURL } = await import('node:url');
   const characterConfig = await read('tailwind.character.config.cjs');
   const novelConfig = await read('tailwind.novel.config.cjs');
   const tokens = await read('assets/css/tokens.css');

@@ -22,7 +22,7 @@ const buildContext = (values = new Map()) => {
     clear: () => values.clear()
   };
   const sessionStorage = {
-    getItem: key => null,
+    getItem: _key => null,
     setItem: () => { /* no-op */ },
     removeItem: () => { /* no-op */ },
     clear: () => { /* no-op */ }
@@ -56,7 +56,7 @@ const loadDiagnostics = async (values = new Map()) => {
   return { diagnostics: context.RPHRequestDiagnostics, context, localStorage, sessionStorage };
 };
 
-const flushPersist = async (localStorage) => {
+const _flushPersist = async (localStorage) => {
   for (let i = 0; i < 3; i++) {
     await new Promise(resolve => setTimeout(resolve, 20));
   }

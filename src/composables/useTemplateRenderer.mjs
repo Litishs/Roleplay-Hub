@@ -57,8 +57,6 @@ export function useTemplateRenderer(deps) {
         processRegex,
         createExecutableHtmlIframe,
         isMessageThinkingOrRunning,
-        settings,
-        regexScripts,
         uiTemplateUpdateStatus,
         activeUiTemplates
     } = deps;
@@ -322,7 +320,7 @@ export function useTemplateRenderer(deps) {
                 const scripts = doc.querySelectorAll('script');
                 if (scripts.length > 0) {
                     setTimeout(() => {
-                        scripts.forEach(oldScript => {
+                        scripts.forEach(_oldScript => {
                             // Find the script in the actual DOM after render
                             // Note: This is tricky because we're returning HTML string, not mounting DOM yet.
                             // Vue v-html will mount it. But v-html doesn't run scripts.

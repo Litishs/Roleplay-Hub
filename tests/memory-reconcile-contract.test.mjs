@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HASH_VERSION, canonicalMessageHash } from '../src/modules/content-hash.mjs';
 import { createMemoryReconciler } from '../src/modules/memory-reconcile.mjs';
-import { makeDigestEntry, makePinEntry } from '../src/modules/memory-ledger.mjs';
+import { makePinEntry } from '../src/modules/memory-ledger.mjs';
 
 // Fake live snapshot builder: turnTexts[i] = { user, assistant, userId?, assistantId? }.
 const createLive = (turnTexts) => {

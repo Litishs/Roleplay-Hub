@@ -44,7 +44,6 @@ export function useStoryBranching(deps) {
         selectedStoryBranchId,
         activeStoryBranchId,
         storyBranchSwitching,
-        memorySettings,
         globalUiTemplates,
         // shared guard bridges
         setApplyingCharacterScopedData,

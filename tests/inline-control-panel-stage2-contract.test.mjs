@@ -71,7 +71,7 @@ test('chat payload carries reasoning_effort only when set', async () => {
 
 test('app.mjs defines the reasoning slider and latest-main-usage computed', async () => {
   const source = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
-  assert.match(source, /const reasoningEffortOptions = \[[\s\S]*?value: 'none', label: '关闭'[\s\S]*?value: 'max', label: '最高（max）'[\s\S]*?value: '', label: '默认' \}\n        \];/);
+  assert.match(source, /const reasoningEffortOptions = \[[\s\S]*?value: 'none', label: '关闭'[\s\S]*?value: 'max', label: '最高（max）'[\s\S]*?value: '', label: '默认' \}\n {8}\];/);
   assert.match(source, /const reasoningEffortSlider = computed\(\{\s*get: \(\) => Math\.max\(0, reasoningEffortOptions\.findIndex\(option => option\.value === settings\.reasoningEffort\)\),\s*set: index => \{ settings\.reasoningEffort = reasoningEffortOptions\[index\]\?\.value \|\| ''; \}\s*\}\);/);
   assert.match(source, /const reasoningEffortLabel = computed\(\(\) => reasoningEffortOptions\[reasoningEffortSlider\.value\]\.label\);/);
   assert.match(source, /const latestMainTokenUsage = computed\(\(\) => \(\s*tokenUsageHistory\.value\.find\(entry => entry\.type === 'chat'\) \|\| null\s*\)\);/);

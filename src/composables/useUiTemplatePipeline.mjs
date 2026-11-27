@@ -135,6 +135,7 @@ export function useUiTemplatePipeline(deps) {
 
         const sleepUiTemplateRetry = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
+        // eslint-disable-next-line no-unused-vars -- callers pass manual:true (app.mjs) but the flag is not consumed; kept as documented API surface
         const updateUiTemplatesFromChat = async ({ manual = false, targetMessageId = null, forceSuggestions = false } = {}) => {
             if (!settings.uiTemplateEnabled) {
                 markUiTemplateStatus('skipped', '未开启');
@@ -205,6 +206,7 @@ export function useUiTemplatePipeline(deps) {
                 const turn = getAssistantTurnAtIndex(targetMessageIndex);
                 let hasChanges = false;
                 let changedFieldCount = 0;
+                // eslint-disable-next-line no-unused-vars -- counted but never read, pending deletion (audit 2026-11-27 §7)
                 let changedTemplateCount = 0;
                 let failedTemplateCount = 0;
                 let rejectedFieldCount = 0;

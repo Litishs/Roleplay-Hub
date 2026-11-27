@@ -36,7 +36,7 @@ function addPattern(pat, bound) {
     }
 }
 
-function audit(src, file) {
+function audit(src, _file) {
     const srcNoComments = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     const ast = parser.parse(srcNoComments, { sourceType: 'module' });
     const imports = new Set();

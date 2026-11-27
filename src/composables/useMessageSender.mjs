@@ -100,8 +100,6 @@ export function useMessageSender(deps) {
         collapseActiveNativeReasoning,
         createCharacterErrorReply,
         appendAssistantResponseError,
-        escapeXmlAttribute,
-        indentXmlText,
         toggleSpeakMessage,
         // API request helpers
         getChatProvider,
@@ -421,7 +419,6 @@ export function useMessageSender(deps) {
             // P4 世界书预算治理：先与角色卡去重，再按 token 预算裁剪
             // （常驻优先；保底保留最高优先常驻 + 最高优先触发各 1 条，避免预算把关键设定全砍）
             const worldInfoBudgetTokens = getWorldInfoTokenBudget();
-            const charPromptForDedup = String(getCurrentCharacterPrompt() || '');
             const dedupedEntries = [];
             finalEntries.forEach(entry => {
                 const text = String(entry.content || '').trim();
@@ -474,7 +471,7 @@ export function useMessageSender(deps) {
 
             budgetedEntries.forEach(entry => {
                 const pos = entry.position || 'at_depth';
-                if (wiGroups.hasOwnProperty(pos)) {
+                if (Object.prototype.hasOwnProperty.call(wiGroups, pos)) {
                     wiGroups[pos].push(entry);
                 } else {
                     wiGroups.at_depth.push(entry);
@@ -691,7 +688,7 @@ export function useMessageSender(deps) {
                 }
             }
             messages = messages.concat(budgetedChatHistory
-                .map((m, index) => {
+                .map((m, _index) => {
                     const sourceIndexes = Array.isArray(m._sourceIndexes) ? m._sourceIndexes : [];
                     const sourceMessages = sourceIndexes.length > 0
                         ? sourceIndexes.map(sourceIndex => chatHistory.value[sourceIndex]).filter(source => source && source.role === m.role)
@@ -934,7 +931,7 @@ export function useMessageSender(deps) {
                     const sortedKeys = Array.from(floorInfo.keys()).sort((a, b) => b.length - a.length);
                     sortedKeys.forEach(k => {
                         if (k.length < 1) return;
-                        const escapedK = k.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+                        const escapedK = k.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
                         // Avoid replacing inside html tags like <mark class="...">
                         const safeRegex = new RegExp(`(${escapedK})(?![^<]*>)`, 'gi');
                         renderedContent = renderedContent.replace(safeRegex, '<mark class="bg-yellow-200/80 text-yellow-900 border-b border-yellow-400 font-bold px-0.5 mx-px rounded shadow-sm">$1</mark>');

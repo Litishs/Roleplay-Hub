@@ -85,7 +85,7 @@ test('both halves of every compensation rule skip material surfaces', async () =
     // (its !important beats the recipe's plain declarations), so a surface that
     // opted in would silently stay solid.
     const guarded = [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-        .filter(([, selector, body]) => body.includes('!important') && /background/.test(body))
+        .filter(([, _selector, body]) => body.includes('!important') && /background/.test(body))
         .map(([, selector]) => selector);
     const offenders = guarded.filter((selector) => selector.includes('.rph-glass') === false
         && /\.(toast-item|desc-panel|desc-panel-overlay|desc-close-btn|msg-name-tag|typing-bubble|typing-timer-badge|input-island|input-area-mobile|sinan-hud|wi-footer)/.test(selector));

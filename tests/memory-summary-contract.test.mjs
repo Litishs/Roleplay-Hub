@@ -13,7 +13,7 @@ const [html, app, sender, messageList, memoryState, rollingSummary, reconcileMod
     readFile(new URL('../src/modules/memory-reconcile.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/memory-summary.mjs', import.meta.url), 'utf8')
 ]);
-    const mainJs = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
+    const _mainJs = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 
 test('滚动摘要:窗口外未攒满一批时不触发', () => {
     const pending = memorySummary.computePendingBatch([], 20, { keepFloors: 16, batchSize: 8 });

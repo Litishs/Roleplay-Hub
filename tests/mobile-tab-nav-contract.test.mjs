@@ -230,6 +230,7 @@ test('hub panels register the page header they use locally', async () => {
 test('the tab shell components are registered synchronously', async () => {
   const app = await read('src/modules/app.mjs');
   for (const name of ['BottomTabBar', 'WorkshopHubPanel', 'ExtensionsHubPanel']) {
+    // eslint-disable-next-line no-useless-escape -- the \. escapes are consumed by the RegExp constructor, not by this string
     assert.match(app, new RegExp(`import ${name} from '\.\./components/(common|views)/${name}\.vue';`));
   }
   assert.match(app, /SideNav, BottomTabBar, WorkshopHubPanel, ExtensionsHubPanel, ToastNotification/);

@@ -35,7 +35,7 @@ test('ApiConfig.vue collapses the three preset slots into one quickModels select
 test('ModalDialog.vue supports the slot-batch mode next to single-model mode', () => {
     assert.match(modalDialogHtml, /const isSlotMode = computed\(\(\) => ctx\.modelSelectionTarget && ctx\.modelSelectionTarget\.value === 'quickModels'\)/,
         'slot mode is derived solely from modelSelectionTarget === quickModels');
-    assert.match(modalDialogHtml, /const draftSlotModels = ref\(\[\'', '', ''\]\)/,
+    assert.match(modalDialogHtml, /const draftSlotModels = ref\(\['', '', ''\]\)/,
         'slot drafts preload as three empty strings');
     assert.match(modalDialogHtml, /const chooseSlotModel = \(modelId, providerId = ''\) => \{/,
         'slot drafts record which provider each model came from');
@@ -94,7 +94,7 @@ test('app.mjs probes the image-gen service and folds it into checkAllStatuses', 
 });
 
 test('app.mjs fetchQuota restores the real getUser request and error handling', () => {
-    assert.match(app, /fetch\(\`\$\{IMAGE_GEN_BASE_URL\}\/api\/api\/getUser\`, \{/,
+    assert.match(app, /fetch\(`\$\{IMAGE_GEN_BASE_URL\}\/api\/api\/getUser`, \{/,
         'quota is fetched from the image-gen service');
     assert.match(app, /body: JSON\.stringify\(\{ toUserId: imageGenToken \}\)/,
         'the imageGenKey is sent as toUserId');

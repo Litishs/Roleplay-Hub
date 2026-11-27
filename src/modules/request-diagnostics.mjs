@@ -58,10 +58,6 @@ const storageGet = (key) => {
     try { return globalThis.localStorage?.getItem?.(key) ?? null; }
     catch (_) { return null; }
 };
-const storageRemove = (key) => {
-    try { globalThis.localStorage?.removeItem?.(key); }
-    catch (_) { /* no-op */ }
-};
 const storageRemoveSession = (key) => {
     try { globalThis.sessionStorage?.removeItem?.(key); }
     catch (_) { /* no-op */ }
@@ -71,6 +67,7 @@ const storageRemoveSession = (key) => {
 // drop the oldest half and retry until either it fits or only one record
 // remains.  The silent-failure contract of the journal means we never throw
 // back into caller code.
+// eslint-disable-next-line no-unused-vars -- written-only debounce handle (never read); removing its writes belongs to the dead-store cleanup pass
 let persistCooldownTimer = null;
 let persistScheduled = false;
 // Reactive-observer bridge: the journal's backing array is a plain module
@@ -254,7 +251,7 @@ const clampScopeId = (value, key) => {
     // simply gets removed.  Character names therefore become "", which is the
     // desired outcome.  For legitimate uuids/ids like
     // "8df1dfa5-2445-48d8-a945-c3234eb21451" nothing is stripped.
-    const safe = clipped.replace(/[^A-Za-z0-9_\-]/g, '');
+    const safe = clipped.replace(/[^A-Za-z0-9_-]/g, '');
     return safe;
 };
 const sanitizeScope = (raw) => {
@@ -319,7 +316,7 @@ const sanitizeBreadcrumbMeta = (meta) => {
     if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return null;
     const out = {};
     for (const key of Object.keys(meta)) {
-        const safe = String(meta[key] ?? '').replace(/[^A-Za-z0-9_.\-]/g, '').slice(0, BREADCRUMB_META_MAX);
+        const safe = String(meta[key] ?? '').replace(/[^A-Za-z0-9_.-]/g, '').slice(0, BREADCRUMB_META_MAX);
         if (safe) out[key] = safe;
     }
     return Object.keys(out).length ? out : null;

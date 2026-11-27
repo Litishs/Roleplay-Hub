@@ -20,8 +20,6 @@ const BLOCKED_STYLE_WORD_PATTERN = /极其/g;
 const QUOTED_DIALOGUE_PATTERN = /(“[\s\S]*?”|『[\s\S]*?』|"[\s\S]*?")/g;
 // Whole-message renders (HTML docs, fenced code, top-level elements) pass through.
 const STANDALONE_RENDERED_CONTENT_PATTERN = /^(?:\s|<!--[\s\S]*?-->)*(?:```|<!doctype\b|<\?xml\b|<html\b|<(?:head|body|style|script|template|svg|canvas|iframe|div|section|article|aside|header|footer|main|nav|form|table|ul|ol|pre|p|img)\b)/i;
-// Tail region managed by the UI template engine; never filtered.
-const UI_TEMPLATE_UPDATES_TAIL_PATTERN = /<ui_template_updates\b[^>]*>[\s\S]*$/i;
 
 export const isStandaloneRenderedContent = (text) => (
     STANDALONE_RENDERED_CONTENT_PATTERN.test(String(text || ''))

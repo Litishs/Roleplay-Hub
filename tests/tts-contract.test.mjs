@@ -14,7 +14,7 @@ const [html, app, sender, mainActivity, pluginSource, messageList, ttsHtml, sett
     readFile(new URL('../src/components/settings/TtsSettings.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8')
 ]);
-    const mainJs = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
+    const _mainJs = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 
 test('tts-text.js exposes extractSpeakText', () => {
     assert.equal(typeof ttsText.extractSpeakText, 'function');

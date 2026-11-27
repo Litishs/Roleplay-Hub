@@ -4,14 +4,14 @@ import test from 'node:test';
 import * as storyBranch from '../src/modules/story-branch.mjs';
 import { filterLedgerForBranch, makeDigestEntry } from '../src/modules/memory-ledger.mjs';
 
-const [html, app, presets, cardOps, branching] = await Promise.all([
+const [_html, app, presets, cardOps, branching] = await Promise.all([
     readFile(new URL('../index.html', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/default-presets.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useCardOperations.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useStoryBranching.mjs', import.meta.url), 'utf8')
 ]);
-    const mainJs = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
+    const _mainJs = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 
 test('story-branch.js exposes branch API', () => {
     assert.equal(storyBranch.MAIN_ID, 'main');
