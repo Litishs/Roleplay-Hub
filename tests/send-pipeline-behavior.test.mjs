@@ -69,6 +69,16 @@ function jsonResponse(payload, { status = 200 } = {}) {
     };
 }
 
+// An HTTP error status with an (optional) plain-text body. Empty-body 5xx is
+// retryable; a body carrying a structured API error is terminal (isApiError).
+const errorResponse = (status, bodyText = '') => ({
+    ok: false,
+    status,
+    headers: { get: () => 'application/json' },
+    text: async () => bodyText,
+    body: null
+});
+
 // --- fixtures ------------------------------------------------------------
 
 const CHARACTER = { id: 'char-1', name: '星澜', first_mes: '晚上好，旅行者。', mes_example: '', storyDirector: '' };
@@ -602,5 +612,130 @@ test('world info entries matching the recent floors are injected into the reques
         assert.ok(injected, 'triggered entry content is injected');
         assert.ok(injected.content.includes('[魔剑设定]'), 'entry comment labels the injection');
         assert.ok(!payload.messages.some((m) => String(m.content).includes('不应注入')), 'untriggered entry stays out');
+    });
+});
+
+// --- retry / backoff --------------------------------------------------------
+
+const OK_STREAM = () => sseResponse([sseFrame({ choices: [{ delta: { content: '好' } }] }), DONE_FRAME]);
+
+test('empty-body 5xx is retried and a later success still completes the turn', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            fetchResponses: [errorResponse(502), errorResponse(500), OK_STREAM()]
+        });
+        const { calls, state } = await harness.run();
+        assert.equal(calls.fetches.length, 3, 'three attempts: 502, 500 then success');
+        const assistant = lastAssistant(state);
+        assert.equal(assistant.content, '好');
+        assert.deepEqual(calls.toasts, []);
+        assert.equal(calls.recordApiUsage.length, 1);
+    });
+});
+
+test('a structured API error body throws immediately without consuming retries', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            fetchResponses: [
+                errorResponse(500, JSON.stringify({ error: { message: '上游模型不存在', status: 500 } })),
+                OK_STREAM()
+            ]
+        });
+        const { calls, state } = await harness.run();
+        assert.equal(calls.fetches.length, 1, 'isApiError short-circuits the retry loop');
+        const history = state.chatHistory.value;
+        const errorBubble = history[history.length - 1];
+        assert.equal(errorBubble.isError, true);
+        assert.ok(errorBubble.content.includes('上游模型不存在'), 'the provider error message reaches the user verbatim');
+    });
+});
+
+test('exhausted empty-body 5xx attempts surface the formatted status error', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            fetchResponses: [errorResponse(500), errorResponse(500), errorResponse(500)]
+        });
+        const { calls, state } = await harness.run();
+        assert.equal(calls.fetches.length, 3, 'CHAT_MAX_ATTEMPTS = 3');
+        const history = state.chatHistory.value;
+        const errorBubble = history[history.length - 1];
+        assert.equal(errorBubble.isError, true);
+        assert.ok(errorBubble.content.includes('API Error: 500'), 'formatted status error shown after the last attempt');
+        assert.deepEqual(calls.toasts, [{ message: '生成失败', type: 'error' }]);
+    });
+});
+
+test('429 on the final attempt throws the dedicated rate-limit message', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            fetchResponses: [errorResponse(429), errorResponse(429), errorResponse(429)]
+        });
+        const { calls, state } = await harness.run();
+        assert.equal(calls.fetches.length, 3);
+        const history = state.chatHistory.value;
+        const errorBubble = history[history.length - 1];
+        assert.ok(errorBubble.content.includes('请求过于频繁（429）'), 'friendly 429 banner');
+        assert.ok(errorBubble.content.includes('API Error: 429'), 'the formatted status detail rides along when the body is empty');
+    });
+});
+
+test('402 / insufficient-balance responses are terminal after a single attempt', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            fetchResponses: [errorResponse(402, 'insufficient balance for this account'), OK_STREAM()]
+        });
+        const { calls, state } = await harness.run();
+        assert.equal(calls.fetches.length, 1, 'billing errors do not retry');
+        const history = state.chatHistory.value;
+        const errorBubble = history[history.length - 1];
+        assert.ok(errorBubble.content.includes('当前供应商余额不足'));
+    });
+});
+
+test('a non-402 4xx with a balance keyword in the body is also treated as a billing error', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            fetchResponses: [errorResponse(403, 'quota exceeded for this key'), OK_STREAM()]
+        });
+        const { calls, state } = await harness.run();
+        assert.equal(calls.fetches.length, 1);
+        const history = state.chatHistory.value;
+        assert.ok(history[history.length - 1].content.includes('当前供应商余额不足'));
+    });
+});
+
+test('network-shaped fetch failures retry then succeed; programming errors do not retry', async () => {
+    await withFastTimers(async () => {
+        const network = createHarness({
+            fetchResponses: [new TypeError('Failed to fetch'), OK_STREAM()]
+        });
+        const r1 = await network.run();
+        assert.equal(r1.calls.fetches.length, 2, 'Failed to fetch is retryable');
+        assert.equal(lastAssistant(r1.state).content, '好');
+
+        const programming = createHarness({
+            fetchResponses: [new TypeError('undefined is not a function'), OK_STREAM()]
+        });
+        const r2 = await programming.run();
+        assert.equal(r2.calls.fetches.length, 1, 'non-network TypeError does not retry');
+        const history = r2.state.chatHistory.value;
+        assert.equal(history[history.length - 1].isError, true);
+    });
+});
+
+test('exhausted network failures surface the friendly network message', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            fetchResponses: [
+                new TypeError('Failed to fetch'),
+                new TypeError('Failed to fetch'),
+                new TypeError('Failed to fetch')
+            ]
+        });
+        const { calls, state } = await harness.run();
+        assert.equal(calls.fetches.length, 3);
+        const history = state.chatHistory.value;
+        const errorBubble = history[history.length - 1];
+        assert.equal(errorBubble.content, 'Failed to fetch', 'friendlyNetworkErrorMessage output reaches the bubble');
     });
 });
