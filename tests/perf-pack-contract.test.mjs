@@ -133,15 +133,18 @@ test('avatar resolver: malformed payload falls back to the original string', () 
 
 test('send path yields to the UI and defers the context-viewer snapshot', async () => {
     const sender = await read('src/composables/useMessageSender.mjs');
+    // 2026-11-28: the snapshot builder itself lives in
+    // send-pipeline/context-viewer-snapshot.mjs; the deferral stays in the
+    // sender (setTimeout 0) and the stage writes the two viewer refs.
+    const stage = await read('src/composables/send-pipeline/context-viewer-snapshot.mjs');
     assert.match(sender, /import \{[^}]*yieldToUi[^}]*\} from '\.\.\/modules\/utils\.mjs'/);
-    // 2026-11-28: the scan itself moved to send-pipeline/world-info-scan.mjs;
-    // the seam contract is now "yieldToUi before the scan stage call".
     assert.match(sender, /await yieldToUi\(\);\s*\n[\s\S]{0,600}buildWorldInfoScan\(\{/,
         'yieldToUi must run before the world-info scan stage');
-    assert.match(sender, /const buildContextViewerSnapshot = \(\) => \{/);
-    assert.match(sender, /setTimeout\(buildContextViewerSnapshot, 0\)/);
-    assert.match(sender, /const buildContextViewerSnapshot = \(\) => \{[\s\S]{0,400}lastContextMessages\.value = messages\.map/,
-        'the snapshot must live inside the deferred builder');
+    assert.match(sender, /const buildContextViewerSnapshot = \(\) => buildContextViewerSnapshotStage\(/);
+    assert.match(sender, /setTimeout\(buildContextViewerSnapshot, 0\)/,
+        'the snapshot must stay deferred one tick behind the request');
+    assert.match(stage, /lastContextMessages\.value = messages\.map/,
+        'the snapshot work lives inside the stage module');
 });
 
 test('world-info scan uses the shared caches', async () => {

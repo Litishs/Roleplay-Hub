@@ -203,11 +203,14 @@ test('M2: the memory panel shows refs and opens the full entry text', async () =
 });
 
 test('M2: the context viewer highlights citation markers', async () => {
+    // 2026-11-28 (audit #7): the viewer snapshot lives in its own stage module
+    const stage = await read('src/composables/send-pipeline/context-viewer-snapshot.mjs');
     const sender = await read('src/composables/useMessageSender.mjs');
+    assert.match(sender, /setTimeout\(buildContextViewerSnapshot, 0\)/, 'the snapshot stays deferred in the sender');
     // The highlight runs on the ESCAPED content right after escapeHtml, so the
     // inserted <mark> cannot inherit user content.
-    const escapeAt = sender.indexOf('let renderedContent = escapeHtml(m.content);');
+    const escapeAt = stage.indexOf('let renderedContent = escapeHtml(m.content);');
     assert.ok(escapeAt > 0, 'the viewer escape must exist');
-    const highlight = sender.slice(escapeAt).match(/renderedContent\.replace\(\s*\/\\\[M\\d\{1,6\}\\\]\/g/);
+    const highlight = stage.slice(escapeAt).match(/renderedContent\.replace\(\s*\/\\\[M\\d\{1,6\}\\\]\/g/);
     assert.ok(highlight, 'citation highlighting runs after escaping');
 });

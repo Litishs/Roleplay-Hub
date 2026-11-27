@@ -11,6 +11,7 @@ import { buildMemoryRecall } from '../src/modules/memory-view.mjs';
 
 const appSource = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
 const senderSource = await readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8');
+const viewerStageSource = await readFile(new URL('../src/composables/send-pipeline/context-viewer-snapshot.mjs', import.meta.url), 'utf8');
 
 const digest = (id, text, covers, meta = {}) => ({
     id,
@@ -128,6 +129,7 @@ test('send path no longer performs vector recall or at-depth fragment injection'
     assert.ok(!senderSource.includes('vector_memory_recall'), 'journal event uses the ledger wording');
     assert.ok(senderSource.includes('getLastMemoryRecallStats'), 'sender reports lexical recall stats');
     assert.ok(!senderSource.includes('以下内容是从往期对话记录中按当前输入检索出的相关记忆分片'), 'no fragment block is produced');
-    // The escaped-tag stripper stays: it sanitizes already-saved legacy text.
-    assert.ok(senderSource.includes('role_memory_vector_recall|memory_fragment'), 'legacy display sanitizer is kept');
+    // The escaped-tag sanitizer lives in the context-viewer stage since
+    // audit #7 (2026-11-28): it sanitizes already-saved legacy text.
+    assert.ok(viewerStageSource.includes('role_memory_vector_recall|memory_fragment'), 'legacy display sanitizer is kept');
 });
