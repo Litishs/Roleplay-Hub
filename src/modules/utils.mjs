@@ -185,34 +185,6 @@ export const buildKeywordToolSnippet = (text, matchedTerms) => {
 
 export const yieldToBrowser = () => new Promise(resolve => setTimeout(resolve, 0));
 
-export const printAIRequestLogs = (messages, modelName) => {
-            console.group('%c🚀 AI 请求详情', 'color: #10b981; font-weight: bold; font-size: 14px;');
-            console.log(`%c🤖 模型: %c${modelName}`, 'font-weight: bold;', 'color: #3b82f6;');
-
-            console.log(`%c📦 发送消息列表 (${messages.length} 条):`, 'font-weight: bold;');
-
-            // 单独展示系统提示词
-            const sysMsg = messages.find(m => m.role === 'system');
-            if (sysMsg) {
-                console.groupCollapsed('%c🛠️ 查看系统提示词 (System Prompt)', 'color: #ef4444; font-weight: bold;');
-                console.log(sysMsg.content);
-                console.groupEnd();
-            }
-
-            console.groupCollapsed('%c📝 查看完整消息列表', 'color: #f59e0b; font-weight: bold;');
-            console.table(messages.map(m => ({
-                'Role': m.role,
-                'Name': m.name || (m.role === 'system' ? 'System' : 'Unknown'),
-                'Content': m.content.length > 100 ? m.content.substring(0, 100) + '...' : m.content
-            })));
-            // 打印完整内容以供复制
-            console.log('完整消息对象:', messages);
-            console.groupEnd();
-
-            console.log('%c✅ 请求已发送，等待响应...', 'color: #10b981;');
-            console.groupEnd();
-        };
-
 export const runWithConcurrency = async (items, limit, worker) => {
             const results = new Array(items.length);
             let nextIndex = 0;
@@ -270,13 +242,6 @@ export const stringifyErrorDetail = (detail) => {
             } catch (e) {
                 return String(detail);
             }
-        };
-
-export const formatAIResponseForConsole = (content = '', reasoning = '') => {
-            const reasoningText = String(reasoning || '').trim();
-            const contentText = String(content || '');
-            if (!reasoningText) return contentText;
-            return `<thinking>\n${reasoningText}\n</thinking>${contentText ? `\n\n${contentText}` : ''}`;
         };
 
 export const yieldToUi = () => new Promise(resolve => {

@@ -1,0 +1,72 @@
+// Send-pipeline console-privacy contract: the request/response path must not
+// dump prompt or reply plaintext into the console.
+//
+// The WebView is remotely debuggable (chrome://inspect), so anything printed
+// there leaves the device. The audit (2026-11-27, P0 #2) found the full AI
+// reply + reasoning being logged unconditionally, plus a request logger that
+// printed the whole system prompt and message list. Both are gone; the
+// zero-plaintext diagnostic journal (requestDiagnostic behavior events) is the
+// only sanctioned telemetry channel for this pipeline.
+//
+// Kept on purpose (no content): structural world-info trigger metadata (entry
+// name / position / order / matched keys), stream parse warnings, and
+// error-path console.error calls — none of them carry message bodies.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+const read = (relative) => readFile(new URL(relative, import.meta.url), 'utf8');
+
+test('the send pipeline no longer prints the AI reply or reasoning', async () => {
+    const source = await read('../src/composables/useMessageSender.mjs');
+    // "AI返回的完整内容" / "📬 AI 响应接收完毕" were the unconditional
+    // console.groupCollapsed block logging the full assistant content.
+    assert.ok(!source.includes('AI返回的完整内容'),
+        'the send pipeline must not console.log the full AI reply — use the zero-plaintext requestDiagnostic journal instead');
+    assert.ok(!source.includes('📬 AI 响应接收完毕'),
+        'the AI-response console group was part of the plaintext leak and must not come back');
+    assert.ok(!source.includes('Content Preview'),
+        'the world-info trigger log must not print entry content previews (prompt material)');
+    assert.ok(!source.includes('rawAssistantContentForLog'),
+        'the plaintext log accumulators are dead code once the reply logger is gone');
+    assert.ok(!source.includes('nativeReasoningForLog'),
+        'the plaintext log accumulators are dead code once the reply logger is gone');
+});
+
+test('the request logger that printed the system prompt is gone', async () => {
+    const sender = await read('../src/composables/useMessageSender.mjs');
+    const utils = await read('../src/modules/utils.mjs');
+    const app = await read('../src/modules/app.mjs');
+    for (const [label, source] of [['useMessageSender.mjs', sender], ['utils.mjs', utils], ['app.mjs', app]]) {
+        assert.ok(!source.includes('printAIRequestLogs'),
+            `${label} must not reference printAIRequestLogs — it printed the whole system prompt and message list`);
+        assert.ok(!source.includes('formatAIResponseForConsole'),
+            `${label} must not reference formatAIResponseForConsole — it existed only to feed the reply leak`);
+    }
+    assert.ok(!utils.includes('AI 请求详情'),
+        'utils.mjs must not keep the request-detail console group');
+});
+
+test('the send pipeline keeps only content-free console output', async () => {
+    const source = await read('../src/composables/useMessageSender.mjs');
+    // Every remaining console.* call must be one of the audited content-free
+    // sites: status messages, warnings with error objects, and error paths.
+    const allowed = [
+        "console.warn(`Invalid world info regex:",
+        "console.log('No World Info entries triggered for this request.');",
+        "console.log(`[${entry.comment || 'Unnamed'}] (Pos: ${entry.position || 'at_depth'}, Order: ${entry.order || 0})`);",
+        "console.log(`  ↪ Matched Keys: ${keysStr}`);",
+        "console.warn('Error parsing stream chunk:', e);",
+        "console.log('Non-standard JSON response detected, attempting manual SSE parsing...');",
+        "console.warn('[MessageSender] degenerate reply: reasoning without content, user should retry manually');",
+        "console.error('Final chat save failed:', error);",
+        "console.error('Unhandled generation failure:', error);",
+        "console.error('Recovery chat save failed:', saveError);"
+    ];
+    const calls = source.match(/^\s*console\.(log|warn|error)\b.*$/gm) || [];
+    for (const call of calls) {
+        const trimmed = call.trim();
+        assert.ok(allowed.some(a => trimmed.startsWith(a)),
+            `unexpected console call in the send pipeline: "${trimmed}" — it must stay free of message content or be removed`);
+    }
+});

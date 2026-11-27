@@ -10,7 +10,7 @@ import {
     escapeRegexText, normalizeTavilyExtractUrl, stripCodeBlocksForToolDetection,
     removeActiveToolCallRawsFromText, cleanActiveToolCallReason, stripUiTemplateContextInjection,
     runWithConcurrency, collapseNativeReasoning, throwApiError, stringifyErrorDetail,
-    formatAIResponseForConsole, readUsageNumber, debounce, buildKeywordToolSnippet, stringifyUiSchema
+    readUsageNumber, debounce, buildKeywordToolSnippet, stringifyUiSchema
 } from '../src/modules/utils.mjs';
 
 test('generateUUID produces canonical v4-shaped ids', () => {
@@ -148,11 +148,6 @@ test('stringifyErrorDetail and stringifyUiSchema handle primitives and objects',
     assert.equal(stringifyUiSchema(undefined), '');
     assert.equal(stringifyUiSchema('raw'), 'raw');
     assert.equal(stringifyUiSchema({ b: 2 }), '{\n  "b": 2\n}');
-});
-
-test('formatAIResponseForConsole wraps reasoning in a thinking block', () => {
-    assert.equal(formatAIResponseForConsole('body'), 'body');
-    assert.equal(formatAIResponseForConsole('body', 'thought'), '<thinking>\nthought\n</thinking>\n\nbody');
 });
 
 test('readUsageNumber returns the first finite non-negative rounded value', () => {

@@ -98,12 +98,10 @@ export function useMessageSender(deps) {
         extractNativeReasoning,
         collapseNativeReasoning,
         collapseActiveNativeReasoning,
-        formatAIResponseForConsole,
         createCharacterErrorReply,
         appendAssistantResponseError,
         escapeXmlAttribute,
         indentXmlText,
-        printAIRequestLogs,
         toggleSpeakMessage,
         // API request helpers
         getChatProvider,
@@ -464,7 +462,6 @@ export function useMessageSender(deps) {
                     const keysStr = data && data.matchedKeys ? data.matchedKeys.join(', ') : 'Unknown';
                     console.log(`[${entry.comment || 'Unnamed'}] (Pos: ${entry.position || 'at_depth'}, Order: ${entry.order || 0})`);
                     console.log(`  ↪ Matched Keys: ${keysStr}`);
-                    console.log(`  ↪ Content Preview: ${(entry.content || '').substring(0, 50).replace(/\n/g, ' ')}...`);
                 });
             }
             console.groupEnd();
@@ -1002,18 +999,12 @@ export function useMessageSender(deps) {
             // (a hard system-prompt rule — scheme 1 — is held back for now).
             appendDegeneratePreventionReminder(apiMessages);
 
-            // --- 优化后的控制台日志 ---
-            printAIRequestLogs(apiMessages, requestModel);
-            // ---------------------------
-
             let generatedAssistantMessageId = null;
             let assistantMessage = null;
             let continuingAssistantMessage = continuationTargetMessage;
             let continuationToolCall = null;
             let continuationContentStarted = false;
             let continuationReasoningStarted = false;
-            let rawAssistantContentForLog = '';
-            let nativeReasoningForLog = '';
             let responseUsage = null;
 
             if (continuingAssistantMessage && continuationToolCallId && Array.isArray(continuingAssistantMessage.toolCalls)) {
@@ -1380,11 +1371,9 @@ export function useMessageSender(deps) {
 
                                             const delta = choice.delta || choice.message || {};
                                             const rawContent = delta.content || '';
-                                            if (rawContent) rawAssistantContentForLog += rawContent;
                                             const content = (!assistantMessage && !String(rawContent).trim()) ? '' : rawContent;
                                             const reasoning = extractNativeReasoning(delta) || extractNativeReasoning(choice);
                                             markMeaningfulChatActivity(rawContent, reasoning);
-                                            if (reasoning) nativeReasoningForLog += reasoning;
                                             requestDiagnostic?.reasoning(reasoning);
                                             requestDiagnostic?.content(rawContent);
 
@@ -1459,8 +1448,6 @@ export function useMessageSender(deps) {
                                 content = msg.content || '';
                                 const reasoning = extractNativeReasoning(msg) || extractNativeReasoning(data.choices?.[0]);
                                 markMeaningfulChatActivity(content, reasoning);
-                                if (content) rawAssistantContentForLog += content;
-                                if (reasoning) nativeReasoningForLog += reasoning;
                                 requestDiagnostic?.reasoning(reasoning);
                                 requestDiagnostic?.content(content);
 
@@ -1507,11 +1494,9 @@ export function useMessageSender(deps) {
 
                                             if (chunkContent) {
                                                 content += chunkContent;
-                                                rawAssistantContentForLog += chunkContent;
                                             }
                                             if (chunkReasoning) {
                                                 finalReasoning += chunkReasoning;
-                                                nativeReasoningForLog += chunkReasoning;
                                             }
                                             requestDiagnostic?.reasoning(chunkReasoning);
                                             requestDiagnostic?.content(chunkContent);
@@ -1599,12 +1584,6 @@ export function useMessageSender(deps) {
                                 });
                             }
                             generatedAssistantMessageId = degenerateEmptyReply ? null : assistantMessage.id;
-                            console.groupCollapsed('📬 AI 响应接收完毕');
-                            console.log('AI返回的完整内容:', formatAIResponseForConsole(
-                                rawAssistantContentForLog || assistantMessage.content,
-                                nativeReasoningForLog || assistantMessage.reasoning
-                            ));
-                            console.groupEnd();
 
                             if (!degenerateEmptyReply && settings.uiTemplateEnabled && settings.uiTemplateMainModelAnalysis) {
                                 const uiTemplateUpdateResult = applyMainModelUiTemplateUpdates(assistantMessage, requestModel);
