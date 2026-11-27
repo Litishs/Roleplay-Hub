@@ -130,7 +130,9 @@ test('Android full backup picker suggests a .rphub-backup.zip filename', async (
 });
 
 test('chat import and import preview modals exist in main template', async () => {
-  const source = await read('../src/components/views/WorldInfoPanel.vue');
+  // 2026-11-28 (audit #9): the two import dialogs moved to worldinfo child components
+  const source = await read('../src/components/worldinfo/ChatImportConfirmModal.vue')
+    + await read('../src/components/worldinfo/ImportPreviewModal.vue');
   assert.match(source, /v-if="showChatImportDialog"/);
   assert.match(source, /@click="confirmChatImportOverwrite"/);
   assert.match(source, /@click="confirmChatImportAppend"/);

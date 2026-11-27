@@ -51,7 +51,7 @@ test('every key field goes through SecretInput', async () => {
     for (const file of [
         'src/components/settings/ApiConfig.vue',
         'src/components/settings/TtsSettings.vue',
-        'src/components/views/WorldInfoPanel.vue'
+        'src/components/worldinfo/ActiveToolEditorModal.vue'
     ]) {
         const source = await read(file);
         assert.match(source, /SecretInput/, `${file} must import SecretInput`);

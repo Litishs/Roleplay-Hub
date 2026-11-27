@@ -6,14 +6,15 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [sender, app, messageList, worldInfoPanel, memoryPanel, regexPanel, messageAssembly] = await Promise.all([
+const [sender, app, messageList, _worldInfoPanel, memoryPanel, regexPanel, messageAssembly, characterEditorModal] = await Promise.all([
     readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/chat/MessageList.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/views/WorldInfoPanel.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/views/MemoryPanel.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/views/RegexPanel.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../src/composables/send-pipeline/message-assembly.mjs', import.meta.url), 'utf8')
+    readFile(new URL('../src/composables/send-pipeline/message-assembly.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/worldinfo/CharacterEditorModal.vue', import.meta.url), 'utf8')
 ]);
 
 test('story director: character field injects [Story Direction] every turn', () => {
@@ -47,9 +48,10 @@ test('regex style packs: three packs, global display-only, deduped then persiste
 });
 
 test('per-character TTS: editor exposes the voice picker bound to the character field', () => {
-    assert.match(worldInfoPanel, /v-model="editingCharacter\.data\.ttsVoice"/);
-    assert.match(worldInfoPanel, /<option value="">跟随全局设置<\/option>/);
-    assert.match(worldInfoPanel, /ctx\.settings\?\.ttsService === 'cloud'/, 'voice source switches with the service');
+    // 2026-11-28 (audit #9): the character editor moved to its own modal component
+    assert.match(characterEditorModal, /v-model="editingCharacter\.data\.ttsVoice"/);
+    assert.match(characterEditorModal, /<option value="">跟随全局设置<\/option>/);
+    assert.match(characterEditorModal, /ctx\.settings\?\.ttsService === 'cloud'/, 'voice source switches with the service');
     // The host-side read path exists (character voice wins over the global setting)
     assert.match(app, /const characterVoice = currentCharacter\.value\?\.ttsVoice;/);
     // The host provides system voice candidate loading
