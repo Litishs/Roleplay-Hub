@@ -13,7 +13,7 @@
         "android:open": "cap open android",
         "android:debug": "npm run android:sync && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android-debug.ps1",
         "android:release": "npm run android:sync && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android-release.ps1",
-        "build:js": "vite build" ,
+        "build:js": "vite build",
         "dev": "vite"
     },
     "dependencies": {
@@ -31,13 +31,13 @@
     },
     "devDependencies": {
         "@capacitor/cli": "^7.4.0",
-        "@happy-dom/global-registrator": "^20.14.0",
+        "@happy-dom/global-registrator": "^21.0.4",
         "@vitejs/plugin-vue": "^6.0.8",
         "@vue/test-utils": "^2.5.0",
         "daisyui": "^4.12.24",
-        "happy-dom": "^20.14.0",
+        "happy-dom": "^21.0.4",
         "tailwindcss": "^3.4.17",
         "tar": "^7.5.22",
-        "vite": "^8.2.2"
+        "vite": "^8.4.0"
     }
 }
