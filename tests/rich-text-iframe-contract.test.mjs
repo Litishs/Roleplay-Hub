@@ -37,10 +37,15 @@ test('card frames are cross-origin: the sandbox withholds same-origin and naviga
   // srcdoc 文档默认继承父文档的源；一旦同时给出 allow-scripts + allow-same-origin，
   // 沙箱就完全失效，卡片脚本可直达 parent 的 RPHStorage / Capacitor 插件桥。
   // 角色卡是以 PNG/JSON 在社区流转的外部输入，这三个标志必须保持缺席。
+  // 2026-11-28 (audit #10): the literal lives in utils.mjs (EXECUTABLE_FRAME_SANDBOX)
+  // and is shared with the UI-template sandbox so the two can never drift.
   const source = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
-  const sandbox = source.match(/const htmlIframeSandbox = '([^']*)'/)?.[1];
+  const utils = await readFile(new URL('../src/modules/utils.mjs', import.meta.url), 'utf8');
+  const sandbox = utils.match(/export const EXECUTABLE_FRAME_SANDBOX = '([^']*)'/)?.[1];
 
-  assert.ok(sandbox, 'htmlIframeSandbox should be a literal string');
+  assert.ok(sandbox, 'EXECUTABLE_FRAME_SANDBOX should be a literal string');
+  assert.ok(source.includes('const htmlIframeSandbox = EXECUTABLE_FRAME_SANDBOX;'), 'the card path uses the shared sandbox constant');
+  assert.match(utils, /EXECUTABLE_FRAME_SANDBOX/);
   assert.doesNotMatch(sandbox, /allow-same-origin/);
   assert.doesNotMatch(sandbox, /allow-top-navigation/);
   assert.doesNotMatch(sandbox, /allow-popups-to-escape-sandbox/);

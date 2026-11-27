@@ -41,55 +41,64 @@ test('app.js registers UiTemplateFrame from window.RPHUiTemplateFrame', async ()
   assert.match(source, /UiTemplateFrame: UiTemplateFrame/);
 });
 
-test('ui-template-frame.js provides shadow render utilities', async () => {
+test('script-bearing UI templates render inside the shared executable-frame sandbox (fail-closed)', async () => {
+  // 2026-11-28 (audit #10): the main-window new Function execution is GONE.
+  // Script-bearing templates render into the same sandboxed executable-html
+  // iframe channel as character cards (same sandbox literal, same postMessage
+  // channel, same html-frame-lifecycle pool); script-free templates keep the
+  // zero-execution shadow-DOM path. There is no main-window fallback.
   const source = await read('src/modules/ui-template-frame.mjs');
+  const utils = await read('src/modules/utils.mjs');
 
-  assert.match(source, /export { UiTemplateFrame, UiTemplateFrameUtil };/);
-  assert.match(source, /const splitUiTemplateHtml = \(html\) =>/);
-  assert.match(source, /const createUiTemplateDocShim = \(shadowRoot, bodyWrap\) =>/);
-  assert.match(source, /const runUiTemplateScripts = \(docShim, scripts, shadowRoot\) =>/);
+  // No main-window script execution surface may remain:
+  for (const gone of ['new Function', 'createUiTemplateDocShim', 'runUiTemplateScripts',
+    'runInlineHandler', 'instanceScopes', 'extractTopLevelNames', 'createInlineDelegate',
+    'INLINE_EVENTS', 'shadowCleanup']) {
+    assert.ok(!source.includes(gone), `the main-window execution remnant "${gone}" must not come back`);
+  }
+
+  // The sandboxed path joins the card channel, not a parallel one:
+  assert.match(source, /import \{ EXECUTABLE_FRAME_SANDBOX, buildExecutableHtmlDocument \} from '\.\/utils\.mjs';/);
+  assert.match(source, /iframe\.setAttribute\('sandbox', EXECUTABLE_FRAME_SANDBOX\)/);
+  assert.match(source, /iframe\.className = 'w-full block executable-html-frame'/);
+  assert.match(source, /iframe\.srcdoc = buildExecutableHtmlDocument\(html, \{ transparentBaseline: true \}\)/);
+  assert.ok(utils.includes('export const EXECUTABLE_FRAME_SANDBOX'), 'the sandbox literal is shared from utils.mjs');
+
+  // Routing: scripts → sandbox iframe; script-free → shadow DOM; the legacy
+  // raw-iframe passthrough is kept.
+  assert.match(source, /const hasScripts = split\.scripts\.some\(code => String\(code \|\| ''\)\.trim\(\)\)/);
+  assert.match(source, /el\.appendChild\(buildUiTemplateSandboxIframe\(html\)\)/);
   assert.match(source, /attachShadow\(\{ mode: 'open' \}\)/);
-  assert.match(source, /new Function\(\s*'document', 'window',\s*'setInterval', 'setTimeout', 'clearInterval', 'clearTimeout',\s*'MutationObserver', 'ResizeObserver',\s*executable \+ collect\s*\)/);
-  assert.match(source, /getElementById: \(id\) =>/);
-  assert.match(source, /execCommand: \(\.\.\.args\) => realDocument\.execCommand\(\.\.\.args\)/);
-  assert.match(source, /get body\(\) \{ return bodyWrap; \}/);
-  assert.match(source, /html,body selectors rewritten|rewriteRootSelectors|\.template-root/);
   assert.match(source, /if \(\/<iframe\[\\s>\]\/i\.test\(html\)\)/);
+
+  // Shadow render utilities that remain:
+  assert.match(source, /export \{ UiTemplateFrame, UiTemplateFrameUtil \};/);
+  assert.match(source, /const splitUiTemplateHtml = \(html\) =>/);
+  assert.match(source, /html,body selectors rewritten|rewriteRootSelectors|\.template-root/);
+
+  // Fail-closed: parse failure abandons rendering entirely (no execution).
+  assert.match(source, /console\.warn\('\[UI模板\] 模板解析失败', e\)/);
 });
 
-test('ui-template-frame.js wires inline event delegation to instance scope', async () => {
+test('ui-template-frame keeps the shadow path free of IME bridges', async () => {
   const source = await read('src/modules/ui-template-frame.mjs');
 
-  assert.match(source, /const instanceScopes = new WeakMap\(\);/);
-  assert.match(source, /const extractTopLevelNames = \(code\) =>/);
-  assert.match(source, /return \[' \+ names\.map\(n => 'typeof ' \+ n \+ '!=="undefined"\?' \+ n \+ ':undefined'\)\.join\(','\) \+ '\];/);
-  assert.match(source, /if \(shadowRoot\) instanceScopes\.set\(shadowRoot, scope\);/);
-  assert.match(source, /scope\.document = docShim;/);
-  assert.match(source, /const runInlineHandler = \(scope, element, code\) =>/);
-  assert.match(source, /new Function\('with\(arguments\[0\]\)\{ return \(' \+ code \+ '\); \}'\)/);
-  assert.match(source, /has\(\) \{ return true; \}/);
-  assert.match(source, /const INLINE_EVENTS = \['click', 'change', 'input'\];/);
-  assert.match(source, /root\.addEventListener\(eventType, this\._inlineDelegate, true\);/);
-  assert.match(source, /runInlineHandler,\s*\n\s*extractTopLevelNames,\s*\n\s*instanceScopes/);
-  assert.match(source, /cleanupShadowRoot,\s*\n\s*\};/);
-  // captureInput=false ????? Shadow DOM IME ???
+  // captureInput=false 定案：Shadow DOM 输入不再需要任何 IME 代理桥。
   assert.doesNotMatch(source, /setupImeBridge/);
   assert.doesNotMatch(source, /_imeCleanup/);
   assert.doesNotMatch(source, /this\.teardownImeBridge\(\)/);
+  assert.doesNotMatch(source, /setupIframeImeBridge/);
+  assert.doesNotMatch(source, /IME_PROXY_ATTR/);
 });
 
-test('ui-template-frame.js cleans up template timers and observers on rebuild/unmount', async () => {
+test('UI template sandbox frames rely on document teardown for timer cleanup', async () => {
+  // G1 (timer/observer cleanup) was main-window machinery: with the whole
+  // template document inside a sandboxed iframe, unmount/suspend destroys the
+  // document and every timer/observer it created dies with it. No host-side
+  // tracking may be reintroduced for the sandbox path.
   const source = await read('src/modules/ui-template-frame.mjs');
-
-  assert.match(source, /const shadowCleanup = new WeakMap\(\);/);
-  assert.match(source, /const cleanupShadowRoot = \(shadowRoot\) => \{/);
-  assert.match(source, /cleanup\.timers\.forEach\(id => \{/);
-  assert.match(source, /observer\.disconnect\(\)/);
-  assert.match(source, /prop === 'setInterval' \|\| prop === 'setTimeout'/);
-  assert.match(source, /prop === 'MutationObserver' \|\| prop === 'ResizeObserver'/);
-  assert.match(source, /class TrackedUiTemplateObserver extends BaseObserver/);
-  assert.match(source, /beforeUnmount\(\) \{\s*\n\s*cleanupShadowRoot\(this\.\$el\?\.shadowRoot\);/);
-  assert.match(source, /cleanupShadowRoot\(root\);\s*\n\s*this\._shadowRendered = true;/);
+  assert.ok(!source.includes('clearInterval'), 'no host-side timer tracking for sandboxed templates');
+  assert.ok(!source.includes('MutationObserver'), 'no host-side observer tracking for sandboxed templates');
 });
 
 test('app.js tracks card iframe/shadow focus without IME proxy', async () => {
