@@ -324,39 +324,20 @@ function createHarness(options = {}) {
         };
     };
 
-    const captureDiagnostics = () => {
-        const originalStart = RPHRequestDiagnostics.start;
-        const events = [];
-        RPHRequestDiagnostics.start = (startOptions) => {
-            calls.diagnosticStarts = calls.diagnosticStarts || [];
-            calls.diagnosticStarts.push(startOptions);
-            const handle = originalStart.call(RPHRequestDiagnostics, startOptions);
-            for (const method of ['input', 'request', 'stage', 'reasoning', 'content', 'networkChunk', 'output', 'usage', 'complete', 'fail', 'behavior']) {
-                if (typeof handle?.[method] !== 'function') continue;
-                const original = handle[method].bind(handle);
-                handle[method] = (...args) => { events.push({ method, args }); return original(...args); };
-            }
-            return handle;
-        };
-        return {
-            events,
-            restore: () => { RPHRequestDiagnostics.start = originalStart; }
-        };
-    };
+    // Diagnostics assertions go through the journal's public API (getLatest /
+    // clear) — the frozen RPHRequestDiagnostics export cannot be patched.
 
     const run = async (generateOptions = {}) => {
         installFetch();
         const restoreConsole = captureConsole();
-        const diagnostics = options.captureDiagnostics ? captureDiagnostics() : null;
         const { generateResponse } = useMessageSender(deps);
         try {
             await generateResponse(options.startTime || null, generateOptions);
         } finally {
             restoreConsole();
-            if (diagnostics) diagnostics.restore();
             globalThis.fetch = undefined;
         }
-        return { calls, state, diagnostics };
+        return { calls, state };
     };
 
     return { calls, state, run, deps };
@@ -933,5 +914,211 @@ test('a first-byte timeout produces the timeout toast and the timeout error bubb
         assert.ok(errorBubble.content.includes('*-- 生成超时 --*'));
         assert.deepEqual(calls.toasts, [{ message: '生成超时', type: 'error' }]);
         assert.equal(state.isGenerating.value, false);
+    });
+});
+
+// --- post-generation hooks (finally block) -----------------------------------
+
+const waitTick = () => new Promise((resolve) => realSetTimeout(resolve, 10));
+
+test('memory extraction runs after a completed turn when enabled', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            memorySettings: { enabled: true },
+            finalTurns: [{ indexes: [0, 1] }],
+            fetchResponses: [OK_STREAM()]
+        });
+        const { calls } = await harness.run();
+        await waitTick();
+        assert.equal(calls.extractMemory, 1, 'extractMemoryFromChat scheduled after the turn');
+    });
+});
+
+test('disabled memory skips extraction even on completed turns', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            finalTurns: [{ indexes: [0, 1] }],
+            fetchResponses: [OK_STREAM()]
+        });
+        const { calls } = await harness.run();
+        await waitTick();
+        assert.equal(calls.extractMemory, 0);
+    });
+});
+
+test('UI template fallback mode updates templates for the generated message', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            settings: { uiTemplateEnabled: true, uiTemplateMainModelAnalysis: false },
+            finalTurns: [{ indexes: [0, 1] }],
+            fetchResponses: [OK_STREAM()]
+        });
+        const { calls, state } = await harness.run();
+        await waitTick();
+        assert.deepEqual(calls.applyMainModel, [], 'fallback mode never calls the main-model analyzer');
+        assert.equal(calls.updateUiTemplates.length, 1);
+        assert.deepEqual(calls.updateUiTemplates[0], { manual: false, targetMessageId: lastAssistant(state).id });
+    });
+});
+
+test('UI template main-model analysis runs inline and falls back on needsFallback', async () => {
+    await withFastTimers(async () => {
+        const analyzing = createHarness({
+            settings: { uiTemplateEnabled: true, uiTemplateMainModelAnalysis: true },
+            fetchResponses: [OK_STREAM()]
+        });
+        const r1 = await analyzing.run();
+        await waitTick();
+        const assistant = lastAssistant(r1.state);
+        assert.deepEqual(r1.calls.applyMainModel, [{ messageId: assistant.id, model: 'test-model' }]);
+        assert.deepEqual(r1.calls.updateUiTemplates, [], 'a clean analysis does not fall back');
+
+        const fallback = createHarness({
+            settings: { uiTemplateEnabled: true, uiTemplateMainModelAnalysis: true },
+            applyMainModelResult: { needsFallback: true },
+            fetchResponses: [OK_STREAM()]
+        });
+        const r2 = await fallback.run();
+        await waitTick();
+        assert.deepEqual(r2.calls.updateUiTemplates, [{ manual: true, targetMessageId: lastAssistant(r2.state).id }]);
+    });
+});
+
+test('TTS auto play speaks the generated reply when enabled', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            settings: { ttsEnabled: true, ttsAutoPlay: true },
+            fetchResponses: [OK_STREAM()]
+        });
+        const { calls, state } = await harness.run();
+        await waitTick();
+        const targetIndex = state.chatHistory.value.findIndex((m) => m.id === lastAssistant(state).id);
+        assert.deepEqual(calls.speak, [targetIndex]);
+        assert.deepEqual(calls.toasts, []);
+    });
+});
+
+test('the style filter rewrites the finalized body and records hits when enabled', async () => {
+    await withFastTimers(async () => {
+        const enabled = createHarness({
+            settings: { styleFilterEnabled: true },
+            fetchResponses: [sseResponse([
+                sseFrame({ choices: [{ delta: { content: '他极其愤怒。' } }] }),
+                DONE_FRAME
+            ])]
+        });
+        const r1 = await enabled.run();
+        const m1 = lastAssistant(r1.state);
+        assert.ok(!m1.content.includes('极其'), 'blocked-style word removed from the body');
+        assert.ok(Array.isArray(m1.styleFilterHits), 'hits recorded on the message');
+
+        const disabled = createHarness({
+            fetchResponses: [sseResponse([
+                sseFrame({ choices: [{ delta: { content: '他极其愤怒。' } }] }),
+                DONE_FRAME
+            ])]
+        });
+        const r2 = await disabled.run();
+        assert.ok(lastAssistant(r2.state).content.includes('极其'), 'filter off means the body is untouched');
+    });
+});
+
+// --- diagnostics accounting ---------------------------------------------------
+
+test('diagnostics accounting records the full stage chain without plaintext', async () => {
+    await withFastTimers(async () => {
+        RPHRequestDiagnostics.clear();
+        const harness = createHarness({
+            fetchResponses: [sseResponse([
+                sseFrame({ choices: [{ delta: { reasoning_content: '想一想' } }] }),
+                sseFrame({ choices: [{ delta: { content: '好' } }] }),
+                sseFrame({ choices: [{ delta: {} }], usage: { prompt_tokens: 3, completion_tokens: 2 } }),
+                DONE_FRAME
+            ])]
+        });
+        await harness.run();
+        await waitTick();
+
+        const record = RPHRequestDiagnostics.getLatest();
+        assert.ok(record, 'a chat record was journaled');
+        assert.equal(record.category, 'chat');
+        assert.equal(record.action, 'generate');
+        assert.equal(record.requestType, 'chat');
+        assert.equal(record.result, 'ok');
+        assert.deepEqual(record.scope, { characterId: 'char-1', chatScopeId: 'chat-scope-1' }, 'ids only, no free text in scope');
+
+        // privacy invariants: lengths only, never body text
+        assert.equal(record.inputs.length, 1);
+        assert.equal(record.inputs[0].kind, 'chat_request');
+        assert.ok(record.inputs[0].chars > 0);
+        assert.equal('content' in record.inputs[0], false, 'no message text in inputs');
+        assert.equal('content' in record.outputs, false, 'no reply text in outputs');
+        assert.ok(record.outputs.finalContentChars === String('好').length);
+        assert.ok(record.outputs.finalReasoningChars === String('想一想').length);
+
+        // full stage chain in order
+        const stageNames = record.stages.map((s) => s.stage);
+        const expectedSubsequence = ['started', 'waiting_headers', 'waiting_first_token', 'streaming', 'completed'];
+        let cursor = 0;
+        for (const expected of expectedSubsequence) {
+            const found = stageNames.indexOf(expected, cursor);
+            assert.ok(found >= 0, `stage ${expected} present in order`);
+            cursor = found + 1;
+        }
+
+        // attempt behavior carries sampling metadata
+        const attempt = record.behaviors.find((b) => b.name === 'prepare_chat_attempt');
+        assert.ok(attempt, 'prepare_chat_attempt journaled');
+        assert.deepEqual(attempt.meta, { attempt: 1, maxAttempts: 3, temperature: 0.8, maxTokens: 1024 });
+
+        // usage lands on the compat response projection
+        assert.deepEqual(record.response?.usage, { prompt_tokens: 3, completion_tokens: 2 });
+        assert.ok(String(record.endpoint || '').includes('api.test'), 'endpoint label keeps origin and path only');
+    });
+});
+
+test('lexical memory recall is journaled as a behavior with counts only', async () => {
+    await withFastTimers(async () => {
+        RPHRequestDiagnostics.clear();
+        const harness = createHarness({
+            memorySettings: { enabled: true },
+            fetchResponses: [OK_STREAM()]
+        });
+        harness.deps.getLastMemoryRecallStats = () => ({ count: 2, chars: 120 });
+        await harness.run();
+        await waitTick();
+
+        const record = RPHRequestDiagnostics.getLatest();
+        const recall = record.behaviors.find((b) => b.name === 'memory_recall');
+        assert.ok(recall, 'memory_recall behavior journaled');
+        assert.equal(recall.result, 'ok');
+        assert.equal(recall.chars, 120);
+        assert.deepEqual(recall.meta, { recalled: 2, mode: 'lexical' });
+    });
+});
+
+test('tool continuations are journaled as tool_continuation requests', async () => {
+    await withFastTimers(async () => {
+        RPHRequestDiagnostics.clear();
+        const toolCall = { id: 'tc-1', name: 'roll_dice', status: 'continuing' };
+        const continuingMessage = {
+            id: 'assistant-1', role: 'assistant', name: CHARACTER.name,
+            content: '', reasoning: '', toolCalls: [toolCall]
+        };
+        const harness = createHarness({
+            chatHistory: [assistantMsg(CHARACTER.first_mes, 'greet-1'), userMsg('掷个骰子', 'u-1'), continuingMessage],
+            fetchResponses: [OK_STREAM()]
+        });
+        await harness.run({
+            continueAssistantMessageId: 'assistant-1',
+            continuationToolCallId: 'tc-1',
+            activeToolDepth: 1
+        });
+        await waitTick();
+        const record = RPHRequestDiagnostics.getLatest();
+        assert.equal(record.category, 'chat');
+        assert.equal(record.action, 'tool_continuation');
+        assert.equal(record.requestType, 'tool_continuation');
+        assert.equal(record.result, 'ok');
     });
 });
