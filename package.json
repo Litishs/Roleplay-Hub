@@ -19,8 +19,6 @@
     },
     "dependencies": {
         "@capacitor/android": "^7.6.9",
-        "@capacitor/app": "^7.1.0",
-        "@capacitor/browser": "^7.0.2",
         "@capacitor/core": "^7.4.0",
         "@capacitor/filesystem": "^7.1.4",
         "@fontsource-variable/lora": "^5.2.8",
