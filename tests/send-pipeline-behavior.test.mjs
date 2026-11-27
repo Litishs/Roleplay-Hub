@@ -1,0 +1,606 @@
+// Behavior tests for the chat send pipeline (useMessageSender.generateResponse).
+//
+// These tests drive the real composable with a full deps fixture, a mocked
+// global fetch and fake SSE / JSON responses (no network, no real timers).
+// They lock the CURRENT behavior of generateResponseCore stage by stage so
+// the planned structural split (audit 2026-11-27 #7) cannot drift semantics:
+// retry/backoff, streaming chunk reading, tool continuation, post-processing
+// (UI templates / memory) and diagnostics accounting.
+//
+// Stage-module extraction must keep every assertion here green unchanged.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { reactive, ref } from 'vue';
+import { useMessageSender } from '../src/composables/useMessageSender.mjs';
+import { RPHubCardUtils } from '../src/modules/card-utils.mjs';
+import { RPHRequestDiagnostics } from '../src/modules/request-diagnostics.mjs';
+
+const realSetTimeout = globalThis.setTimeout;
+const realClearTimeout = globalThis.clearTimeout;
+
+// Fast-clock: keep every timer callback but clamp delays so retry backoff
+// (800ms/1600ms), the stream flush batching (50ms) and yieldToUi (rAF) do not
+// slow the suite. setInterval is left real — the watchdog is cleared in the
+// pipeline's finally block.
+async function withFastTimers(run) {
+    globalThis.setTimeout = (cb, ms, ...args) => realSetTimeout(cb, Math.min(ms || 0, 1), ...args);
+    globalThis.requestAnimationFrame = (cb) => realSetTimeout(() => cb(Date.now()), 1);
+    globalThis.cancelAnimationFrame = (handle) => realClearTimeout(handle);
+    try {
+        return await run();
+    } finally {
+        globalThis.setTimeout = realSetTimeout;
+        delete globalThis.requestAnimationFrame;
+        delete globalThis.cancelAnimationFrame;
+    }
+}
+
+// --- fake HTTP responses -------------------------------------------------
+
+const encoder = new TextEncoder();
+const sseFrame = (obj) => encoder.encode(`data: ${JSON.stringify(obj)}\n\n`);
+const DONE_FRAME = encoder.encode('data: [DONE]\n\n');
+
+function sseResponse(chunks, { status = 200 } = {}) {
+    const stream = new ReadableStream({
+        start(controller) {
+            for (const chunk of chunks) controller.enqueue(chunk);
+            controller.close();
+        }
+    });
+    return {
+        ok: status >= 200 && status < 300,
+        status,
+        headers: { get: (key) => (String(key).toLowerCase() === 'content-type' ? 'text/event-stream' : null) },
+        text: async () => chunks.map((c) => new TextDecoder().decode(c)).join(''),
+        body: { getReader: () => stream.getReader() }
+    };
+}
+
+function jsonResponse(payload, { status = 200 } = {}) {
+    const text = JSON.stringify(payload);
+    return {
+        ok: status >= 200 && status < 300,
+        status,
+        headers: { get: (key) => (String(key).toLowerCase() === 'content-type' ? 'application/json' : null) },
+        text: async () => text,
+        body: null
+    };
+}
+
+// --- fixtures ------------------------------------------------------------
+
+const CHARACTER = { id: 'char-1', name: '星澜', first_mes: '晚上好，旅行者。', mes_example: '', storyDirector: '' };
+const USER = { name: '测试者' };
+
+const userMsg = (content, id = `u-${Math.random().toString(36).slice(2, 8)}`) => ({ id, role: 'user', name: USER.name, content });
+const assistantMsg = (content, id = `a-${Math.random().toString(36).slice(2, 8)}`) => ({ id, role: 'assistant', name: CHARACTER.name, content, reasoning: '' });
+
+function createHarness(options = {}) {
+    const calls = {
+        toasts: [],
+        fetches: [],
+        responses: [],
+        recordApiUsage: [],
+        balanceChecks: [],
+        errorReplies: [],
+        responseErrors: [],
+        handleActiveTool: [],
+        updateUiTemplates: [],
+        applyMainModel: [],
+        speak: [],
+        draftStarts: [],
+        saves: 0,
+        resetActiveTool: 0,
+        statsRecompute: 0,
+        collapses: 0,
+        extractMemory: 0
+    };
+
+    const state = {
+        settings: reactive({
+            stream: true,
+            temperature: 0.8,
+            reasoningEffort: '',
+            styleFilterEnabled: false,
+            uiTemplateEnabled: true,
+            uiTemplateMainModelAnalysis: false,
+            ttsEnabled: false,
+            ttsAutoPlay: false,
+            ...(options.settings || {})
+        }),
+        chatHistory: ref(options.chatHistory || [assistantMsg(CHARACTER.first_mes, 'greet-1'), userMsg('今晚去哪里冒险？', 'u-1')]),
+        currentCharacter: ref(options.character === undefined ? { ...CHARACTER } : options.character),
+        worldInfo: ref(options.worldInfo || []),
+        worldInfoSettings: reactive({ scanDepth: 2, maxDepth: 0, ...(options.worldInfoSettings || {}) }),
+        memorySettings: reactive({ enabled: false, keepFloors: 10, ...(options.memorySettings || {}) }),
+        memorySummaries: ref({ short: null, long: null }),
+        presets: ref([]),
+        presetGroups: ref([{ id: 'default', enabled: true }]),
+        user: { ...USER },
+        isGenerating: ref(false),
+        isReceiving: ref(false),
+        isThinking: ref(false),
+        isRemoteGenerating: ref(false),
+        abortController: ref(null),
+        currentWaitTime: ref('0.0'),
+        waitHint: ref(''),
+        recentGenerationTimes: ref([]),
+        lastContextMessages: ref([]),
+        lastTriggeredWorldInfos: ref([]),
+        pendingActiveToolContext: ref(''),
+        activeToolContinuationMessageId: ref(null),
+        activeToolContinuationToolCallId: ref(null),
+        activeToolContinuationHasResponse: ref(false)
+    };
+
+    const fetchQueue = options.fetchResponses || [];
+
+    const deps = {
+        // chat state / generation flags
+        abortController: state.abortController,
+        chatHistory: state.chatHistory,
+        appendMessageImageDescriptions: (_message, content) => content,
+        isGenerating: state.isGenerating,
+        isReceiving: state.isReceiving,
+        isRemoteGenerating: state.isRemoteGenerating,
+        isThinking: state.isThinking,
+        pendingActiveToolContext: state.pendingActiveToolContext,
+        activeToolContinuationMessageId: state.activeToolContinuationMessageId,
+        activeToolContinuationToolCallId: state.activeToolContinuationToolCallId,
+        activeToolContinuationHasResponse: state.activeToolContinuationHasResponse,
+        lastContextMessages: state.lastContextMessages,
+        lastTriggeredWorldInfos: state.lastTriggeredWorldInfos,
+        recentGenerationTimes: state.recentGenerationTimes,
+        currentWaitTime: state.currentWaitTime,
+        waitHint: state.waitHint,
+        // persona / character / settings / presets
+        user: state.user,
+        settings: state.settings,
+        currentCharacter: state.currentCharacter,
+        buildUserInfoPrompt: () => '[UserInfo] 测试者信息',
+        getCurrentCharacterPrompt: () => '你是星澜，一位魔法向导。',
+        syncChatModelFromPresets: () => options.requestModel === undefined ? 'test-model' : options.requestModel,
+        presets: state.presets,
+        presetGroups: state.presetGroups,
+        normalizePreset: (p) => p,
+        estimateTokens: (text) => Math.ceil(String(text || '').length / 4),
+        estimateMessagesTokens: (messages) => (messages || []).reduce((sum, m) => sum + Math.ceil(String(m?.content || '').length / 4), 0),
+        getMaxOutputTokens: () => 1024,
+        // world info / context assembly (worldInfoSettings is a reactive
+        // object, NOT a ref — the pipeline reads its properties directly)
+        worldInfo: state.worldInfo,
+        worldInfoSettings: state.worldInfoSettings,
+        getWorldInfoTokenBudget: () => 0,
+        getContextTokenBudget: () => 0,
+        MIN_CONTEXT_FLOORS: 2,
+        buildConversationTurnSnapshot: (messages) => ({ turns: messages ? [] : (options.finalTurns || []) }),
+        postprocessContextMessages: (messages) => messages,
+        getPostprocessedChatMessages: (history) => history,
+        processRegex: (content) => content,
+        stripDisabledImageGenContext: (content) => content,
+        // memory
+        memorySummaries: state.memorySummaries,
+        memorySettings: state.memorySettings,
+        isVectorMemoryRecallContent: () => false,
+        isRoleMemoryContextContent: () => false,
+        extractMemoryFromChat: () => { calls.extractMemory += 1; },
+        buildMemoryContextForPrompt: () => '',
+        getLastMemoryRecallStats: () => ({ count: 0, chars: 0 }),
+        // UI template pipeline
+        updateUiTemplatesFromChat: (opts) => { calls.updateUiTemplates.push(opts); },
+        stripUiTemplateContextInjection: (text) => text,
+        stripUiTemplateUpdateBlock: (text) => text,
+        buildUiTemplateContextSystemPrompt: () => '',
+        buildMainModelUiTemplateUpdatePrompt: () => '',
+        applyMainModelUiTemplateUpdates: (message, model) => {
+            calls.applyMainModel.push({ messageId: message?.id, model });
+            return options.applyMainModelResult || {};
+        },
+        // active tools
+        appendActiveToolReminderToLatestUserMessage: (messages) => messages,
+        buildActiveToolSystemPrompt: () => '',
+        buildActiveToolResultPayload: () => '',
+        resetActiveToolResultContext: () => { calls.resetActiveTool += 1; },
+        promoteActiveToolCallsFromAssistant: () => { },
+        handleActiveToolCallFromAssistant: async (message, depth) => {
+            calls.handleActiveTool.push({ messageId: message?.id, depth });
+            return options.activeToolContinued || false;
+        },
+        // rendering / message formatting helpers
+        extractNativeReasoning: RPHubCardUtils.extractNativeReasoning,
+        collapseNativeReasoning: () => { calls.collapses += 1; },
+        collapseActiveNativeReasoning: () => { calls.collapses += 1; },
+        createCharacterErrorReply: (content) => {
+            const reply = { id: `err-${calls.errorReplies.length}`, role: 'assistant', isError: true, content, storageStatus: 'final' };
+            calls.errorReplies.push(reply);
+            return reply;
+        },
+        appendAssistantResponseError: (message, text) => {
+            message.responseError = text;
+            calls.responseErrors.push(text);
+        },
+        toggleSpeakMessage: (index) => { calls.speak.push(index); },
+        // API request helpers
+        getChatProvider: () => ({ providerId: 'prov-1', apiUrl: 'https://api.test/v1', apiKey: options.apiKey === undefined ? 'sk-test' : options.apiKey }),
+        getChatProviderEndpoint: (path) => `https://api.test/v1/${path}`,
+        getProviderDisplayName: (providerId) => String(providerId),
+        extractApiErrorMessage: (payload, fallbackStatus = '') => {
+            if (!payload || typeof payload !== 'object') return '';
+            const error = payload.error;
+            if (!error) return '';
+            const detail = typeof error === 'string' ? error : (error.message || '');
+            return detail ? `API Error: ${error.status || fallbackStatus}\n${detail}` : '';
+        },
+        formatApiErrorMessage: (status, detail) => `API Error: ${status}\n${detail || '请求失败'}`,
+        throwApiError: (message) => {
+            const error = new Error(message);
+            error.isApiError = true;
+            throw error;
+        },
+        friendlyNetworkErrorMessage: (error) => String(error?.message || error || ''),
+        normalizeApiUsage: (usage) => usage,
+        getApiUsagePayload: (data) => (data?.usage && typeof data.usage === 'object' ? data.usage : null),
+        recordApiUsage: (usage, meta) => { calls.recordApiUsage.push({ usage, meta }); },
+        abortSafely: (controller, message) => {
+            if (!controller || controller.signal?.aborted) return;
+            controller.abort(new DOMException(message, 'AbortError'));
+        },
+        raceWithTimeout: async (operation, timeoutMs, onTimeout, timeoutMessage = 'Operation timed out', signal = null) => {
+            let timeoutId = null;
+            let abortHandler = null;
+            const timeout = new Promise((_, reject) => {
+                timeoutId = setTimeout(() => {
+                    const error = new DOMException(timeoutMessage, 'AbortError');
+                    try { onTimeout?.(error); } finally { reject(error); }
+                }, timeoutMs);
+            });
+            const aborted = new Promise((_, reject) => {
+                if (!signal) return;
+                abortHandler = () => reject(signal.reason || new DOMException('Operation aborted', 'AbortError'));
+                if (signal.aborted) abortHandler();
+                else signal.addEventListener('abort', abortHandler, { once: true });
+            });
+            try {
+                return await Promise.race([Promise.resolve(operation), timeout, aborted]);
+            } finally {
+                if (timeoutId !== null) clearTimeout(timeoutId);
+                if (abortHandler) signal?.removeEventListener('abort', abortHandler);
+            }
+        },
+        confirmBalanceAllowsRequest: async (...args) => {
+            calls.balanceChecks.push(args);
+            return options.balanceAllows === undefined ? true : options.balanceAllows;
+        },
+        // app.mjs orchestration
+        saveChatHistoryNow: async () => { calls.saves += 1; },
+        startDraftPersistence: (message) => { calls.draftStarts.push(message); },
+        stopDraftPersistence: () => { },
+        scheduleChatStatsRecompute: () => { calls.statsRecompute += 1; },
+        showToast: (message, type) => { calls.toasts.push({ message, type }); },
+        getCurrentChatStorageScopeId: () => 'chat-scope-1',
+        buildDiagnosticsToastAction: () => null
+    };
+
+    const installFetch = () => {
+        globalThis.fetch = async (url, init) => {
+            calls.fetches.push({ url, init });
+            const next = fetchQueue.shift();
+            if (!next) throw new TypeError('fetch mock queue is empty');
+            if (next instanceof Error) throw next;
+            return await next;
+        };
+    };
+
+    // The pipeline legitimately logs structured metadata (World Info trigger
+    // log, degenerate-reply warning). Capture instead of relaying it through
+    // the test runner's stdout pipe — the console-privacy contract has its own
+    // dedicated text-assertion test file, and assertions here can inspect the
+    // captured lines if needed.
+    const captureConsole = () => {
+        const original = {};
+        calls.console = calls.console || [];
+        for (const method of ['log', 'warn', 'error', 'groupCollapsed', 'groupEnd']) {
+            original[method] = console[method];
+            console[method] = (...args) => {
+                calls.console.push({ method, text: args.map((a) => String(a)).join(' ') });
+            };
+        }
+        return () => {
+            for (const method of Object.keys(original)) console[method] = original[method];
+        };
+    };
+
+    const captureDiagnostics = () => {
+        const originalStart = RPHRequestDiagnostics.start;
+        const events = [];
+        RPHRequestDiagnostics.start = (startOptions) => {
+            calls.diagnosticStarts = calls.diagnosticStarts || [];
+            calls.diagnosticStarts.push(startOptions);
+            const handle = originalStart.call(RPHRequestDiagnostics, startOptions);
+            for (const method of ['input', 'request', 'stage', 'reasoning', 'content', 'networkChunk', 'output', 'usage', 'complete', 'fail', 'behavior']) {
+                if (typeof handle?.[method] !== 'function') continue;
+                const original = handle[method].bind(handle);
+                handle[method] = (...args) => { events.push({ method, args }); return original(...args); };
+            }
+            return handle;
+        };
+        return {
+            events,
+            restore: () => { RPHRequestDiagnostics.start = originalStart; }
+        };
+    };
+
+    const run = async (generateOptions = {}) => {
+        installFetch();
+        const restoreConsole = captureConsole();
+        const diagnostics = options.captureDiagnostics ? captureDiagnostics() : null;
+        const { generateResponse } = useMessageSender(deps);
+        try {
+            await generateResponse(options.startTime || null, generateOptions);
+        } finally {
+            restoreConsole();
+            if (diagnostics) diagnostics.restore();
+            globalThis.fetch = undefined;
+        }
+        return { calls, state, diagnostics };
+    };
+
+    return { calls, state, run, deps };
+}
+
+const lastAssistant = (state) => {
+    const history = state.chatHistory.value;
+    return [...history].reverse().find((m) => m.role === 'assistant');
+};
+
+const requestPayload = (calls, index = 0) => JSON.parse(calls.fetches[index].init.body);
+
+// --- guards ---------------------------------------------------------------
+
+test('send pipeline guards: missing model, missing character and a busy generator short-circuit', async () => {
+    await withFastTimers(async () => {
+        const noModel = createHarness({ requestModel: '' });
+        const r1 = await noModel.run();
+        assert.equal(r1.calls.fetches.length, 0);
+        assert.deepEqual(r1.calls.toasts, [{ message: '请先在设置中选择聊天模型', type: 'error' }]);
+        assert.equal(r1.state.isGenerating.value, false);
+
+        const noCharacter = createHarness({ character: null });
+        const r2 = await noCharacter.run();
+        assert.equal(r2.calls.fetches.length, 0);
+        assert.deepEqual(r2.calls.toasts, [{ message: '请先选择一个角色', type: 'error' }]);
+
+        const busy = createHarness();
+        busy.state.isGenerating.value = true;
+        const r3 = await busy.run();
+        assert.equal(r3.calls.fetches.length, 0);
+        assert.equal(r3.state.isGenerating.value, true, 'busy state is left untouched');
+    });
+});
+
+// --- streaming ------------------------------------------------------------
+
+test('streaming SSE reply accumulates reasoning and content into one assistant message', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            fetchResponses: [
+                sseResponse([
+                    sseFrame({ choices: [{ delta: {} }] }),
+                    sseFrame({ choices: [{ delta: { reasoning_content: '先想一想' } }] }),
+                    sseFrame({ choices: [{ delta: { content: '去' } }] }),
+                    sseFrame({ choices: [{ delta: { content: '北境' } }] }),
+                    sseFrame({ choices: [{ delta: {} }], usage: { prompt_tokens: 10, completion_tokens: 5 } }),
+                    DONE_FRAME
+                ])
+            ]
+        });
+        const { calls, state } = await harness.run();
+
+        assert.equal(calls.fetches.length, 1);
+        assert.equal(calls.fetches[0].url, 'https://api.test/v1/chat/completions');
+        assert.equal(calls.fetches[0].init.method, 'POST');
+        assert.equal(calls.fetches[0].init.headers.Authorization, 'Bearer sk-test');
+
+        // exactly one new assistant message, streamed chunks joined in order
+        const assistant = lastAssistant(state);
+        assert.equal(assistant.content, '去北境');
+        assert.equal(assistant.reasoning, '先想一想');
+        assert.equal(assistant.role, 'assistant');
+        assert.equal(assistant.name, CHARACTER.name);
+        assert.equal(assistant.storageStatus, 'final');
+
+        // thinking flag settles back to false once content arrives
+        assert.equal(state.isThinking.value, false);
+        assert.ok(calls.collapses >= 1, 'native reasoning is collapsed after content arrives');
+        assert.equal(state.isGenerating.value, false);
+        assert.equal(state.isReceiving.value, false);
+
+        // usage from the stream is recorded
+        assert.equal(calls.recordApiUsage.length, 1);
+        assert.deepEqual(calls.recordApiUsage[0].usage, { prompt_tokens: 10, completion_tokens: 5 });
+        assert.deepEqual(calls.recordApiUsage[0].meta, { type: 'chat', model: 'test-model', detail: '' });
+        assert.deepEqual(calls.toasts, [], 'no error toasts on the happy path');
+        assert.equal(calls.saves >= 1, true, 'chat history persisted in finally');
+    });
+});
+
+test('streaming request payload carries model, sampling params and the anti-degenerate reminder on the last user message', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            settings: { reasoningEffort: 'high' },
+            fetchResponses: [sseResponse([sseFrame({ choices: [{ delta: { content: '好' } }] }), DONE_FRAME])]
+        });
+        const { calls } = await harness.run();
+        const payload = requestPayload(calls);
+        assert.equal(payload.model, 'test-model');
+        assert.equal(payload.stream, true);
+        assert.deepEqual(payload.stream_options, { include_usage: true });
+        assert.equal(payload.temperature, 0.8);
+        assert.equal(payload.max_tokens, 1024);
+        assert.equal(payload.reasoning_effort, 'high');
+
+        // context assembly shape: system prompt first, character prelude as a
+        // user message, then the persisted history (greeting + latest user turn)
+        assert.equal(payload.messages[0].role, 'system');
+        assert.ok(payload.messages[0].content.includes('[Style Priority]'));
+        assert.ok(payload.messages[0].content.includes('[UserInfo] 测试者信息'));
+        const prelude = payload.messages.find((m) => String(m.content).startsWith('[Character]'));
+        assert.ok(prelude, 'character prelude message present');
+        assert.ok(prelude.content.includes('你是星澜，一位魔法向导。'));
+
+        const greeting = payload.messages.find((m) => m.content === CHARACTER.first_mes);
+        assert.ok(greeting, 'greeting is part of the context exactly once');
+        assert.equal(payload.messages.filter((m) => m.content === CHARACTER.first_mes).length, 1);
+
+        const latestUser = payload.messages[payload.messages.length - 1];
+        assert.equal(latestUser.role, 'user');
+        assert.equal(latestUser.name, USER.name);
+        assert.ok(latestUser.content.includes('今晚去哪里冒险？'));
+        assert.ok(latestUser.content.includes('请在思考之后输出角色的正文回复'), 'scheme-2 anti-degenerate reminder rides on the request copy only');
+
+        // the persisted history is untouched by the reminder
+        const historyUser = harness.state.chatHistory.value.find((m) => m.id === 'u-1');
+        assert.equal(historyUser.content, '今晚去哪里冒险？');
+    });
+});
+
+test('non-streaming JSON reply creates the assistant message and closes thinking state', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            settings: { stream: false },
+            fetchResponses: [
+                jsonResponse({
+                    choices: [{ message: { role: 'assistant', content: '北境的雪夜。', reasoning_content: '推演路线' } }],
+                    usage: { prompt_tokens: 7, completion_tokens: 9 }
+                })
+            ]
+        });
+        const { calls, state } = await harness.run();
+        const payload = requestPayload(calls);
+        assert.equal(payload.stream, false);
+        assert.equal(payload.stream_options, undefined);
+
+        const assistant = lastAssistant(state);
+        assert.equal(assistant.content, '北境的雪夜。');
+        assert.equal(assistant.reasoning, '推演路线');
+        // reasoning + content both present → reasoning panel auto-collapsed
+        assert.equal(assistant.isReasoningOpen, false);
+        assert.equal(assistant.isReasoningAutoCollapsed, true);
+        assert.equal(state.isThinking.value, false);
+        assert.deepEqual(calls.recordApiUsage[0].usage, { prompt_tokens: 7, completion_tokens: 9 });
+    });
+});
+
+test('non-streaming body in SSE format falls back to manual SSE parsing', async () => {
+    await withFastTimers(async () => {
+        const frames = `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: '分步思考' } }] })}\n\n`
+            + `data: ${JSON.stringify({ choices: [{ delta: { content: '雪' } }] })}\n\n`
+            + `data: ${JSON.stringify({ choices: [{ delta: { content: '原' } }] })}\n\n`
+            + 'data: [DONE]\n\n';
+        const forced = {
+            ok: true,
+            status: 200,
+            headers: { get: (key) => (String(key).toLowerCase() === 'content-type' ? 'text/event-stream' : null) },
+            text: async () => frames,
+            body: null
+        };
+        const harness = createHarness({ settings: { stream: false }, fetchResponses: [forced] });
+        const { calls, state } = await harness.run();
+
+        const assistant = lastAssistant(state);
+        assert.equal(assistant.content, '雪原');
+        assert.equal(assistant.reasoning, '分步思考');
+        assert.equal(calls.fetches.length, 1);
+    });
+});
+
+test('empty stream without meaningful output fails with the empty-stream error bubble', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            fetchResponses: [sseResponse([DONE_FRAME])]
+        });
+        const { calls, state } = await harness.run();
+        const history = state.chatHistory.value;
+        const errorBubble = history[history.length - 1];
+        assert.equal(errorBubble.isError, true);
+        assert.equal(errorBubble.content, '模型结束了流式响应，但没有返回正文或思维内容');
+        assert.deepEqual(calls.toasts, [{ message: '生成失败', type: 'error' }]);
+        assert.equal(state.isGenerating.value, false);
+    });
+});
+
+// --- degenerate reasoning-only reply ---------------------------------------
+
+test('degenerate reasoning-only reply flags manual retry and skips post-generation hooks', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            fetchResponses: [
+                sseResponse([
+                    sseFrame({ choices: [{ delta: { reasoning_content: '整段都是思考' } }] }),
+                    DONE_FRAME
+                ])
+            ]
+        });
+        const { calls, state } = await harness.run();
+
+        const assistant = lastAssistant(state);
+        assert.equal(assistant.content, '');
+        assert.equal(assistant.reasoning, '整段都是思考');
+        assert.equal(assistant.responseError, '模型只输出了思考，没有生成正文，请手动重试');
+
+        // generatedAssistantMessageId stays null → UI template + TTS skipped
+        assert.deepEqual(calls.updateUiTemplates, []);
+        assert.deepEqual(calls.applyMainModel, []);
+        assert.deepEqual(calls.speak, []);
+        // generation time is still recorded for the reply that came back
+        assert.equal(state.recentGenerationTimes.value.length, 1);
+        assert.equal(state.recentGenerationTimes.value[0].duration >= 0, true);
+        assert.deepEqual(calls.toasts, [], 'degenerate reply is a visible inline error, not a toast');
+    });
+});
+
+// --- context assembly -------------------------------------------------------
+
+test('CoT blocks are stripped from history floors sent to the model', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            chatHistory: [
+                assistantMsg(CHARACTER.first_mes, 'greet-1'),
+                userMsg('<think>不发送的内部独白</think>问题正文：魔剑在哪？', 'u-1')
+            ],
+            fetchResponses: [sseResponse([sseFrame({ choices: [{ delta: { content: '好' } }] }), DONE_FRAME])]
+        });
+        const { calls } = await harness.run();
+        const payload = requestPayload(calls);
+        const historyUser = payload.messages[payload.messages.length - 1];
+        assert.ok(historyUser.content.includes('问题正文：魔剑在哪？'));
+        assert.ok(!historyUser.content.includes('不发送的内部独白'), 'inline <think> block never leaves the device');
+    });
+});
+
+test('world info entries matching the recent floors are injected into the request', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            chatHistory: [
+                assistantMsg(CHARACTER.first_mes, 'greet-1'),
+                userMsg('传说中的魔剑最后出现在哪里？', 'u-1')
+            ],
+            worldInfo: [
+                {
+                    keys: ['魔剑'], content: '魔剑深埋寒渊之底。', position: 'at_depth', depth: 2,
+                    order: 3, enabled: true, comment: '魔剑设定'
+                },
+                { keys: ['不会出现的关键词'], content: '不应注入。', position: 'at_depth', order: 1, enabled: true, comment: '无关条目' }
+            ],
+            fetchResponses: [sseResponse([sseFrame({ choices: [{ delta: { content: '好' } }] }), DONE_FRAME])]
+        });
+        const { calls } = await harness.run();
+        const payload = requestPayload(calls);
+        const injected = payload.messages.find((m) => String(m.content).includes('魔剑深埋寒渊之底'));
+        assert.ok(injected, 'triggered entry content is injected');
+        assert.ok(injected.content.includes('[魔剑设定]'), 'entry comment labels the injection');
+        assert.ok(!payload.messages.some((m) => String(m.content).includes('不应注入')), 'untriggered entry stays out');
+    });
+});
