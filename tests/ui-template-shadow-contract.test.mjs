@@ -113,3 +113,18 @@ test('app.js tracks card iframe/shadow focus without IME proxy', async () => {
   assert.doesNotMatch(source, /setupIframeImeBridge/);
   assert.doesNotMatch(source, /IME_PROXY_ATTR/);
 });
+
+test('scripted-template warnings describe the sandbox iframe, not the legacy Shadow DOM path', async () => {
+  // Phase 4 sandboxed scripted templates (executable-html iframe, same
+  // channel as character cards). The user-facing warnings in the template
+  // editor and the import confirm still described the pre-Phase-4
+  // "Shadow DOM, unsandboxed" behavior — caught by the 2026-11-28 device
+  // smoke test. These assertions force any future rendering-path change to
+  // update both copies consciously.
+  const editor = await read('src/components/worldinfo/UiTemplateEditorModal.vue');
+  assert.match(editor, /模板面板将在隔离的沙箱 iframe 中渲染（与角色卡脚本同一机制）/);
+  assert.doesNotMatch(editor, /不受沙箱隔离/);
+  const dataIo = await read('src/composables/useDataIO.mjs');
+  assert.match(dataIo, /模板面板将在隔离的沙箱 iframe 中渲染（与角色卡脚本同一机制）/);
+  assert.doesNotMatch(dataIo, /不受沙箱隔离/);
+});

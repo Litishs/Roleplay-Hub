@@ -135,7 +135,7 @@
                     </details>
                     <div v-if="hasUiTemplateScripts(editingUiTemplate.data.htmlTemplate)"
                         class="bg-red-50/70 border border-red-200 rounded-xl px-3 py-2 text-xs text-red-700 leading-relaxed">
-                        该模板包含可执行脚本（&lt;script&gt;、内联事件属性或 iframe）。模板脚本在 Shadow DOM 中运行但不受沙箱隔离，仅在你信任其来源时保存使用。
+                        该模板包含可执行脚本（&lt;script&gt;、内联事件属性或 iframe）。模板面板将在隔离的沙箱 iframe 中渲染（与角色卡脚本同一机制），仅在你信任其来源时保存使用。
                     </div>
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
                         <div>

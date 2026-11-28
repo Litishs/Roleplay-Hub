@@ -219,7 +219,7 @@ export function useDataIO(deps) {
             };
             if (riskyCount) {
                 confirmAction(
-                    `导入的模板中有 ${riskyCount} 个包含可执行脚本（<script>、内联事件属性或 iframe）。模板脚本在 Shadow DOM 中运行，但不受沙箱隔离，可以访问本地数据。仅导入你信任的模板。确定继续导入吗？`,
+                    `导入的模板中有 ${riskyCount} 个包含可执行脚本（<script>、内联事件属性或 iframe）。模板面板将在隔离的沙箱 iframe 中渲染（与角色卡脚本同一机制），脚本不再直接接触主页面数据。仅导入你信任的模板。确定继续导入吗？`,
                     applyImport
                 );
             } else {
