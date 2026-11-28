@@ -3747,13 +3747,13 @@ const __app = createApp({
             }
         };
 
-        watch(() => chatHistory.value.length, (newLength, oldLength) => {
-            const previousLength = Number(oldLength || 0);
-            const wasAtTail = chatRenderStart.value + chatRenderLimit.value >= previousLength;
-            if (wasAtTail) {
-                chatRenderLimit.value = Math.min(CHAT_RENDER_MAX_LIMIT, Math.max(CHAT_RENDER_INITIAL_LIMIT, chatRenderLimit.value), newLength);
-                chatRenderStart.value = Math.max(0, newLength - chatRenderLimit.value);
-            }
+        watch(() => chatHistory.value.length, (newLength) => {
+            // Always keep tail coverage: the old at-tail gate was a ratchet —
+            // one transient window desync made later appends skip the slide, so
+            // the newest exchange stayed unrendered (aborted streams never
+            // scroll; theme-switch remounts do not) — device bug1, 2026-11-28.
+            chatRenderLimit.value = Math.min(CHAT_RENDER_MAX_LIMIT, Math.max(CHAT_RENDER_INITIAL_LIMIT, chatRenderLimit.value), newLength);
+            chatRenderStart.value = Math.max(0, newLength - chatRenderLimit.value);
         });
 
         // Reset limit when search query changes
