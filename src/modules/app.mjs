@@ -2937,20 +2937,36 @@ const __app = createApp({
         // Toggling immersive mode re-renders message rows, and the Vue class
         // binding wipes the DOM-added reveal-active class (scroll-reveal-* sets
         // opacity: 0), leaving already-visible bubbles invisible but still
-        // interactive. Re-observe every unrevealed bubble so the
-        // IntersectionObserver re-reveals the ones currently in view.
-        watch(() => settings.immersiveMode, async () => {
+        // interactive. Same failure class: rows rendered while the chat view is
+        // display:none (settings/theme trips) get observed but their
+        // IntersectionObserver callback may never fire after the view returns,
+        // so a just-aborted exchange stayed at opacity 0 until a new send
+        // scrolled the list (2026-11-28 device bug1). Generalized helper:
+        // rows already inside the viewport are revealed directly (no IO
+        // dependency), the rest get a fresh observe so the IO can re-fire.
+        const revealVisibleBubbles = async () => {
             await nextTick();
             if (!scrollRevealObserver) initScrollReveal();
             if (!scrollRevealObserver) return;
             (messageElements.value || []).forEach(el => {
-                if (el instanceof HTMLElement && !el.classList.contains('reveal-active')) {
+                if (!(el instanceof HTMLElement) || el.classList.contains('reveal-active')) return;
+                const rect = el.getBoundingClientRect();
+                if (rect.width > 0 && rect.top < window.innerHeight && rect.bottom > 0) {
+                    el.classList.add('reveal-active');
+                    scrollRevealObserver.unobserve(el);
+                } else {
                     // observe() on an already-observed element is a no-op and the
                     // intersection state did not change, so force a fresh callback.
                     scrollRevealObserver.unobserve(el);
                     scrollRevealObserver.observe(el);
                 }
             });
+        };
+        watch(() => settings.immersiveMode, revealVisibleBubbles);
+        watch(currentView, (view) => {
+            // Re-entering the chat (theme trips, back from settings) replays the
+            // reveal pipeline; without this the just-aborted tail stays invisible.
+            if (view === 'chat') revealVisibleBubbles();
         });
 
 
