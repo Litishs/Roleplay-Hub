@@ -60,6 +60,8 @@ test('W3: the thinking panel merges native reasoning with inline <think>', async
     // included, not just the non-stream fallback.
     assert.match(page, /const emitThinkingDone = /);
     assert.match(page, /emitThinkingDone\(\);\s*\n\s*\}\s*\n\s*onContent\(visibleContent\)/);
+    // Late chunks must not resurrect the live pulse after thinking is done.
+    assert.match(page, /onThinking\(mergedThinking, !thinkingDoneEmitted\)/);
     assert.match(page, /const workshopThinking = reactive\(/);
     assert.match(page, /workshopThinkingHtml/, 'think text renders through marked+DOMPurify');
     assert.match(page, /window\.DOMPurify\.sanitize\(window\.marked\.parse\(text\)\)/);

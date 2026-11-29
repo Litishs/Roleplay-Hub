@@ -2689,7 +2689,10 @@
                     const emitThinking = () => {
                         if (!onThinking) return;
                         const mergedThinking = mergedThinkingText();
-                        if (mergedThinking) onThinking(mergedThinking, true);
+                        // After the body started, keep updating the text but stop
+                        // claiming liveness — the panel stays folded and the
+                        // character count shows instead of the pulse.
+                        if (mergedThinking) onThinking(mergedThinking, !thinkingDoneEmitted);
                     };
 
                     // Body has started: thinking is done — collapse the panel and
