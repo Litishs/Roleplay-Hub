@@ -55,6 +55,11 @@ test('W3: the thinking panel merges native reasoning with inline <think>', async
     assert.match(page, /const readWorkshopStream = async \(response, onContent, onThinking\) => \{/);
     assert.match(page, /const emitThinking = /);
     assert.match(page, /cardUtils\.parseCot\(rawContent, false\)/, 'streaming uses the volatile slot');
+    // Once the body starts, the stream must signal thinking-done (isLive=false)
+    // so the panel collapses and the character count shows — streaming flows
+    // included, not just the non-stream fallback.
+    assert.match(page, /const emitThinkingDone = /);
+    assert.match(page, /emitThinkingDone\(\);\s*\n\s*\}\s*\n\s*onContent\(visibleContent\)/);
     assert.match(page, /const workshopThinking = reactive\(/);
     assert.match(page, /workshopThinkingHtml/, 'think text renders through marked+DOMPurify');
     assert.match(page, /window\.DOMPurify\.sanitize\(window\.marked\.parse\(text\)\)/);

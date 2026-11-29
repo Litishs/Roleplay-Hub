@@ -2679,12 +2679,26 @@
                     let reasoning = '';
                     let sseBuffer = '';
                     let receivedContent = false;
+                    let thinkingDoneEmitted = false;
+
+                    const mergedThinkingText = () => {
+                        const inlineCot = hasInlineThinking(rawContent) ? ((cardUtils.parseCot(rawContent, false) || {}).cot || '') : '';
+                        return [reasoning.trim(), String(inlineCot || '').trim()].filter(Boolean).join('\n\n');
+                    };
 
                     const emitThinking = () => {
                         if (!onThinking) return;
-                        const inlineCot = hasInlineThinking(rawContent) ? ((cardUtils.parseCot(rawContent, false) || {}).cot || '') : '';
-                        const mergedThinking = [reasoning.trim(), String(inlineCot || '').trim()].filter(Boolean).join('\n\n');
+                        const mergedThinking = mergedThinkingText();
                         if (mergedThinking) onThinking(mergedThinking, true);
+                    };
+
+                    // Body has started: thinking is done — collapse the panel and
+                    // swap the pulse for the character count (upstream semantics).
+                    const emitThinkingDone = () => {
+                        if (thinkingDoneEmitted || !onThinking) return;
+                        thinkingDoneEmitted = true;
+                        const mergedThinking = mergedThinkingText();
+                        if (mergedThinking) onThinking(mergedThinking, false);
                     };
 
                     while (true) {
@@ -2721,7 +2735,10 @@
                                     continue;
                                 }
                                 if (!visibleContent) continue;
-                                receivedContent = true;
+                                if (!receivedContent) {
+                                    receivedContent = true;
+                                    emitThinkingDone();
+                                }
                                 onContent(visibleContent);
                             } catch (_) { }
                         }
