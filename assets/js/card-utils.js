@@ -147,6 +147,36 @@ year 2025, textless version, {{petite,loli}}, Petite figure, no text, The image 
         .map(part => !part || exactProtectedContentPattern.test(part) ? part : transform(part))
         .join('');
 
+    // Cheap short-circuit for scripts that do not match: expanding the
+    // replacement string on every large message is wasted work when most
+    // scripts miss most messages. Sticky regexes are left alone because
+    // test() would advance lastIndex and change replace() semantics.
+    const replaceMatched = (text, re, replacement) => {
+        if (re.sticky) return text.replace(re, replacement);
+        re.lastIndex = 0;
+        return re.test(text) ? text.replace(re, replacement) : text;
+    };
+
+    // Catastrophic backtracking (ReDoS) heuristic interception: card regexes
+    // are untrusted external input, and nested-quantifier patterns can freeze
+    // the main thread with a single replace on large text, while JS offers no
+    // timeout for synchronous regexes. Intercept the two classic shapes before
+    // compilation (prefer false positives with a log trail over a frozen UI):
+    //   R1 quantified group nested inside a quantifier: (a+)+ , (?:\w*)*
+    //   R2 quantified group containing a branch where at least one branch
+    //      carries its own quantifier: (a+|b)+ , (a|a*)+
+    // The heuristic is incomplete (it cannot cover every backtracking shape
+    // and may kill a few harmless patterns) — blocked scripts are left in the
+    // log so authors can rewrite them.
+    const CATASTROPHIC_PATTERNS = [
+        /\((?:[^()\\]|\\.)*[+*]\)\s*(?:[+*]|\{\d+,)/,
+        /\((?:[^()\\]|\\.)*[+*][^()]*\|(?:(?!\)\s*[+*]).)*\)\s*(?:[+*]|\{\d+,)/,
+        /\((?:[^()\\]|\\.)*\|[^()]*[+*]\)\s*(?:[+*]|\{\d+,)/
+    ];
+
+    const containsCatastrophicQuantifier = (pattern) =>
+        CATASTROPHIC_PATTERNS.some(nasty => nasty.test(String(pattern || '')));
+
     const encodeUtf8 = (value) => {
         if (textEncoder) return textEncoder.encode(String(value ?? ''));
         const encoded = encodeURIComponent(String(value ?? ''));
@@ -816,6 +846,7 @@ year 2025, textless version, {{petite,loli}}, Petite figure, no text, The image 
     window.RPHubCardUtils = {
         blobToDataUrl,
         buildCharacterCardData,
+        containsCatastrophicQuantifier,
         decodeBase64Utf8,
         downloadBlob,
         encodeBase64Utf8,
@@ -829,6 +860,7 @@ year 2025, textless version, {{petite,loli}}, Petite figure, no text, The image 
         parseCharacterPayload,
         parsePngCharacterData,
         readPngChunks,
+        replaceMatched,
         toBoolean,
         toNumber,
         toRegexExportEntry,

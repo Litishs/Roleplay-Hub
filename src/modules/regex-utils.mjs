@@ -1,11 +1,9 @@
 // regex-utils — small shared helpers for regex script processing.
 
-// Cheap short-circuit for scripts that do not match: expanding the replacement
-// string on every large message is wasted work when most scripts miss most
-// messages. Sticky regexes are left alone because test() would advance
-// lastIndex and change replace() semantics.
-export const replaceMatched = (text, re, replacement) => {
-    if (re.sticky) return text.replace(re, replacement);
-    re.lastIndex = 0;
-    return re.test(text) ? text.replace(re, replacement) : text;
-};
+// The implementation lives in card-utils.mjs (which must stay import-free for
+// the UMD shim used by character/index.html); this module re-exports it so the
+// main app keeps its historical import path. The workshop page calls the same
+// helper through the UMD global, keeping one source of truth on both sides.
+import { RPHubCardUtils } from './card-utils.mjs';
+
+export const replaceMatched = RPHubCardUtils.replaceMatched;

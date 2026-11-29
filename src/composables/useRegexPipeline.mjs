@@ -22,23 +22,12 @@ export function useRegexPipeline(deps) {
     // Catastrophic backtracking (ReDoS) heuristic interception: card regexes
     // are untrusted external input, and nested-quantifier patterns can freeze
     // the main thread with a single replace on large text, while JS offers no
-    // timeout for synchronous regexes. Intercept the two classic shapes before
-    // compilation (prefer false positives with a log trail over a frozen UI):
-    //   R1 quantified group nested inside a quantifier: (a+)+ , (?:\w*)*
-    //   R2 quantified group containing a branch where at least one branch
-    //      carries its own quantifier: (a+|b)+ , (a|a*)+
-    // The heuristic is incomplete (it cannot cover every backtracking shape
-    // and may kill a few harmless patterns) — blocked scripts are left in the
-    // log so authors can rewrite them; the thorough fix is moving into a
-    // Worker, planned for Phase 2.
-    const CATASTROPHIC_PATTERNS = [
-        /\((?:[^()\\]|\\.)*[+*]\)\s*(?:[+*]|\{\d+,)/,
-        /\((?:[^()\\]|\\.)*[+*][^()]*\|(?:(?!\)\s*[+*]).)*\)\s*(?:[+*]|\{\d+,)/,
-        /\((?:[^()\\]|\\.)*\|[^()]*[+*]\)\s*(?:[+*]|\{\d+,)/
-    ];
-
-    const containsCatastrophicQuantifier = (pattern) =>
-        CATASTROPHIC_PATTERNS.some(nasty => nasty.test(String(pattern || '')));
+    // timeout for synchronous regexes. The shape matcher lives in card-utils
+    // (import-free by contract) so the workshop page's UMD copy shares the
+    // same guard; the heuristic is incomplete and may kill a few harmless
+    // patterns — blocked scripts are left in the log so authors can rewrite
+    // them; the thorough fix is moving into a Worker, planned for Phase 2.
+    const containsCatastrophicQuantifier = RPHubCardUtils.containsCatastrophicQuantifier;
 
         const processRegex = (text, options = {}) => {
             if (!text) return '';

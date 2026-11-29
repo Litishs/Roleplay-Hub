@@ -89,5 +89,37 @@ test('W4: the jailbreak preamble and default gender are gone', async () => {
 
 test('W1: the workshop regex apply path tests before replacing (P-d)', async () => {
     const page = await read('character/index.html');
-    assert.match(page, /if \(!regex\.test\(processed\)\) continue;\s*\n\s*regex\.lastIndex = 0;/);
+    // Same shape as the main app's useRegexPipeline: the shared replaceMatched
+    // helper (test before replace) runs on both the protected and direct paths.
+    assert.match(page, /part => cardUtils\.replaceMatched\(part, regex, replacement\)/);
+    assert.match(page, /processed = cardUtils\.replaceMatched\(processed, regex, replacement\)/);
+    assert.doesNotMatch(page, /part\.replace\(regex, /, 'raw replaces in the protected path are gone');
+
+    // The helper lives in card-utils so the UMD shim carries it to the page.
+    const esm = await read('src/modules/card-utils.mjs');
+    assert.match(esm, /const replaceMatched = \(text, re, replacement\) => \{/);
+    assert.match(esm, /replaceMatched,$/m, 'replaceMatched joins the RPHubCardUtils export object');
+    const umd = await read('assets/js/card-utils.js');
+    assert.match(umd, /replaceMatched/, 'the generated UMD copy exposes replaceMatched');
+});
+
+test('W-followup: the workshop applyRegex rejects catastrophic quantifiers (ReDoS guard)', async () => {
+    const page = await read('character/index.html');
+    // The guard runs before compilation and rejects the script with a
+    // readable toast (once per pattern) plus a console trail (every pass).
+    assert.match(page, /if \(cardUtils\.containsCatastrophicQuantifier\(regexPattern\)\) \{/);
+    assert.match(page, /const reDoSWarnedPatterns = new Set\(\)/);
+    assert.match(page, /已跳过该脚本/, 'the blocked script gets a readable Chinese toast');
+
+    // The heuristic matcher lives in card-utils (single source, ESM + UMD).
+    const esm = await read('src/modules/card-utils.mjs');
+    assert.match(esm, /const CATASTROPHIC_PATTERNS = \[/);
+    assert.match(esm, /containsCatastrophicQuantifier,$/m, 'the guard joins the RPHubCardUtils export object');
+    const umd = await read('assets/js/card-utils.js');
+    assert.match(umd, /containsCatastrophicQuantifier/, 'the generated UMD copy exposes the guard');
+
+    // The main app pipeline delegates to the same matcher.
+    const pipeline = await read('src/composables/useRegexPipeline.mjs');
+    assert.match(pipeline, /const containsCatastrophicQuantifier = RPHubCardUtils\.containsCatastrophicQuantifier;/);
+    assert.doesNotMatch(pipeline, /const CATASTROPHIC_PATTERNS = \[/, 'the local copy is gone (no drift)');
 });
