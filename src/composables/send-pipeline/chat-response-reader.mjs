@@ -89,13 +89,26 @@ export async function readChatResponse({
             const lines = buffer.split('\n');
             buffer = lines.pop();
 
+            let streamDone = false;
             for (const line of lines) {
                 const trimmedLine = line.trim();
                 if (!trimmedLine) continue;
 
                 if (trimmedLine.startsWith('data:')) {
                     const dataStr = trimmedLine.slice(5).trimStart();
-                    if (dataStr === '[DONE]') continue;
+                    if (dataStr === '[DONE]') {
+                        // Terminal marker: treat the stream as complete instead
+                        // of waiting for connection close. Some OpenAI-compatible
+                        // relays answer over a keep-alive connection without a
+                        // length/chunked terminator, so the body never "ends" and
+                        // reader.read() would hang after the content arrived
+                        // (device 2026-11-29: tool-continuation hang with the
+                        // fake API; normal relays that close or use chunked
+                        // framing never hit this).
+                        streamDone = true;
+                        Promise.resolve(reader.cancel?.()).catch(() => { });
+                        break;
+                    }
 
                     try {
                         const data = JSON.parse(dataStr);
@@ -152,6 +165,7 @@ export async function readChatResponse({
                     }
                 }
             }
+            if (streamDone) break;
         }
         flushNativeReasoning();
     } else {

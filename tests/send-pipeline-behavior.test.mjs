@@ -58,6 +58,32 @@ function sseResponse(chunks, { status = 200 } = {}) {
     };
 }
 
+// Models a server that streams SSE over a keep-alive connection and never
+// terminates the body (no length/chunked end, no connection close): frames are
+// served, then read() parks until the reader is cancelled.
+function sseResponseOpen(chunks) {
+    const queue = [...chunks];
+    let parked = null;
+    const read = () => {
+        if (queue.length) return Promise.resolve({ done: false, value: queue.shift() });
+        return new Promise((resolve) => { parked = resolve; });
+    };
+    const cancel = async () => {
+        if (parked) {
+            const resolve = parked;
+            parked = null;
+            resolve({ done: true, value: undefined });
+        }
+    };
+    return {
+        ok: true,
+        status: 200,
+        headers: { get: (key) => (String(key).toLowerCase() === 'content-type' ? 'text/event-stream' : null) },
+        text: async () => chunks.map((c) => new TextDecoder().decode(c)).join(''),
+        body: { getReader: () => ({ read, cancel }) }
+    };
+}
+
 function jsonResponse(payload, { status = 200 } = {}) {
     const text = JSON.stringify(payload);
     return {
@@ -416,6 +442,30 @@ test('streaming SSE reply accumulates reasoning and content into one assistant m
         assert.deepEqual(calls.recordApiUsage[0].meta, { type: 'chat', model: 'test-model', detail: '' });
         assert.deepEqual(calls.toasts, [], 'no error toasts on the happy path');
         assert.equal(calls.saves >= 1, true, 'chat history persisted in finally');
+    });
+});
+
+test('stream completion: [DONE] finishes the generation even when the server keeps the connection open', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            fetchResponses: [sseResponseOpen([
+                sseFrame({ choices: [{ delta: { content: '好' } }] }),
+                DONE_FRAME
+            ])]
+        });
+        // Regression guard for the 2026-11-29 device hang: an OpenAI-compatible
+        // relay that answers over a keep-alive connection without terminating
+        // the body after data: [DONE] must not park reader.read() forever - the
+        // generation has to complete on the terminal marker.
+        const hung = new Promise((_, reject) => realSetTimeout(
+            () => reject(new Error('generation hung after [DONE] (connection left open)')),
+            2000
+        ));
+        const { state } = await Promise.race([harness.run(), hung]);
+        const assistant = lastAssistant(state);
+        assert.equal(assistant.content, '好');
+        assert.equal(state.isGenerating.value, false);
+        assert.equal(state.isReceiving.value, false);
     });
 });
 
