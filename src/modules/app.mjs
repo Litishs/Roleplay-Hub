@@ -2164,6 +2164,16 @@ const __app = createApp({
             settingsHelpTopic.value = '';
             // Entering the chat means the user is looking at it: clear the unread marker.
             if (newView === 'chat') refreshConversationSummary({ read: true });
+            // Entering the settings page silently re-checks the connection
+            // badge and, when balance querying is on, refreshes the balances
+            // too (2026-11-30): the accordion shows 连接失败/latency from the
+            // last probe, which goes stale silently — the page visit is the
+            // natural moment to renew it. Silent = no '已关闭余额查询' toast;
+            // failures keep the previous value by design.
+            if (newView === 'settings') {
+                checkAllStatuses();
+                refreshAllProviderBalances({ silent: true }).catch(() => {});
+            }
             if (newView === 'generator') {
                 isGeneratorLoading.value = true;
                 generatorUrl.value = `./character/index.html?t=${Date.now()}`;

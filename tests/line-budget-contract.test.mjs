@@ -4,6 +4,8 @@
 //   app.mjs 11074 / styles.css 5134 / useMessageSender 877 / WorldInfoPanel 400
 // Growth beyond a cap must be a conscious decision: bump the number here AND
 // note the reason in the change (the audit's止涨 rule — 新功能优先抽独立模块).
+// 2026-11-30: app.mjs 11074 → 11084 (+10) — settings-page auto re-check hook
+// in the currentView watcher (silent connection probe + balance refresh).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -17,7 +19,7 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11074],
+    ['src/modules/app.mjs', 11084],
     ['assets/css/styles.css', 5134],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
@@ -39,7 +41,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11074],
+        ['src/modules/app.mjs', 11084],
         ['assets/css/styles.css', 5134],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],

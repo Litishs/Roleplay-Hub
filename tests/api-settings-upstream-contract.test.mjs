@@ -93,6 +93,17 @@ test('app.mjs probes the image-gen service and folds it into checkAllStatuses', 
         'checkAllStatuses runs API status, image-gen status and quota');
 });
 
+test('entering the settings page silently re-checks the connection and balances', () => {
+    // 2026-11-30: the accordion badge (连接失败/latency) used to show whatever
+    // the last probe said, going stale silently. The view-change watcher now
+    // renews it on every visit to the settings page; balances follow the
+    // balance-query switch and refresh silently (no '已关闭余额查询' toast).
+    assert.match(app, /if \(newView === 'settings'\) \{\s+checkAllStatuses\(\);\s+refreshAllProviderBalances\(\{ silent: true \}\)\.catch\(\(\) => \{\}\);\s+\}/,
+        'the settings view triggers a silent checkAllStatuses + balance refresh');
+    assert.match(app, /const refreshAllProviderBalances = async \(options = \{\}\) => \{\s+if \(!settings\.providerBalanceQueryEnabled\) \{\s+if \(!options\.silent\) showToast\('已在设置中关闭余额查询', 'info'\)/,
+        'the silent flag suppresses the disabled-feature toast');
+});
+
 test('app.mjs fetchQuota restores the real getUser request and error handling', () => {
     assert.match(app, /fetch\(`\$\{IMAGE_GEN_BASE_URL\}\/api\/api\/getUser`, \{/,
         'quota is fetched from the image-gen service');
