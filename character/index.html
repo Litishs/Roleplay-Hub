@@ -2400,6 +2400,10 @@
                     }, '正则导入失败');
                 };
 
+                // ReDoS guard state: remember patterns already toasted so repeated
+                // preview renders don't stack identical warnings.
+                const reDoSWarnedPatterns = new Set();
+
                 const applyRegex = (text, scripts, options = {}) => {
                     if (!text) return '';
                     let processed = text;
@@ -2427,13 +2431,20 @@
 
                             ({ pattern: regexPattern, flags } = cardUtils.normalizeRegexModifiers(regexPattern, flags));
 
+                            // ReDoS guard: nested quantifiers can hang the preview
+                            // thread on a single replace — reject the script before
+                            // compiling (toast once per pattern, console every pass).
+                            if (cardUtils.containsCatastrophicQuantifier(regexPattern)) {
+                                console.warn(`Regex "${script.name}" skipped: pattern contains nested quantifiers that can cause catastrophic backtracking (ReDoS guard).`);
+                                if (!reDoSWarnedPatterns.has(regexPattern)) {
+                                    reDoSWarnedPatterns.add(regexPattern);
+                                    showToast(`正则「${script.name}」包含可能卡死页面的嵌套量词，已跳过该脚本`, 'error');
+                                }
+                                continue;
+                            }
+
                             const regex = new RegExp(regexPattern, flags);
-                            // P-d: on long texts skip the replace entirely when
-                            // the pattern cannot match (test first, then replace).
-                            try {
-                                if (!regex.test(processed)) continue;
-                                regex.lastIndex = 0;
-                            } catch (_) { /* invalid pattern: let the old path surface it */ }
+                            const replacement = script.replacement || '';
                             const shouldProtect = !/[<>]/.test(regexPattern)
                                 && !regexPattern.includes('```')
                                 && script.name !== 'Auto Replace {{user}}';
@@ -2441,10 +2452,10 @@
                             if (shouldProtect) {
                                 processed = cardUtils.transformUnprotectedText(
                                     processed,
-                                    part => part.replace(regex, script.replacement || '')
+                                    part => cardUtils.replaceMatched(part, regex, replacement)
                                 );
                             } else {
-                                processed = processed.replace(regex, script.replacement || '');
+                                processed = cardUtils.replaceMatched(processed, regex, replacement);
                             }
                         } catch (e) {
                             console.warn('Regex error:', script.name, e);
@@ -2668,12 +2679,29 @@
                     let reasoning = '';
                     let sseBuffer = '';
                     let receivedContent = false;
+                    let thinkingDoneEmitted = false;
+
+                    const mergedThinkingText = () => {
+                        const inlineCot = hasInlineThinking(rawContent) ? ((cardUtils.parseCot(rawContent, false) || {}).cot || '') : '';
+                        return [reasoning.trim(), String(inlineCot || '').trim()].filter(Boolean).join('\n\n');
+                    };
 
                     const emitThinking = () => {
                         if (!onThinking) return;
-                        const inlineCot = hasInlineThinking(rawContent) ? ((cardUtils.parseCot(rawContent, false) || {}).cot || '') : '';
-                        const mergedThinking = [reasoning.trim(), String(inlineCot || '').trim()].filter(Boolean).join('\n\n');
-                        if (mergedThinking) onThinking(mergedThinking, true);
+                        const mergedThinking = mergedThinkingText();
+                        // After the body started, keep updating the text but stop
+                        // claiming liveness — the panel stays folded and the
+                        // character count shows instead of the pulse.
+                        if (mergedThinking) onThinking(mergedThinking, !thinkingDoneEmitted);
+                    };
+
+                    // Body has started: thinking is done — collapse the panel and
+                    // swap the pulse for the character count (upstream semantics).
+                    const emitThinkingDone = () => {
+                        if (thinkingDoneEmitted || !onThinking) return;
+                        thinkingDoneEmitted = true;
+                        const mergedThinking = mergedThinkingText();
+                        if (mergedThinking) onThinking(mergedThinking, false);
                     };
 
                     while (true) {
@@ -2710,7 +2738,10 @@
                                     continue;
                                 }
                                 if (!visibleContent) continue;
-                                receivedContent = true;
+                                if (!receivedContent) {
+                                    receivedContent = true;
+                                    emitThinkingDone();
+                                }
                                 onContent(visibleContent);
                             } catch (_) { }
                         }
