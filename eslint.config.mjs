@@ -31,7 +31,10 @@ export default [
             'android/**',
             'debug_apk/**',
             'node_modules/**',
-            'documents/**'
+            'documents/**',
+            // Local-only toolchain dirs (never tracked); gradle cache backups
+            // contain third-party transformed bundles that are not lintable.
+            '.toolchains/**'
         ]
     },
     {
