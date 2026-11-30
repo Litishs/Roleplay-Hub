@@ -43,10 +43,12 @@ test('聊天请求按首包、首有效 token、有效流空闲和总时长超�
     assert.ok(sender.includes('streamIdleMs: chatTimeouts.streamIdleMs,'));
     assert.ok(sender.includes('totalMs: chatTimeouts.totalMs'));
     // 2026-09-25: 聊天参数 folds like 生图设置 and both sections sit in a visible
-    // subsection card so the accordion affordance is obvious.
-    const apiConfigHtml = readFileSync(new URL('../src/components/settings/ApiConfig.vue', import.meta.url), 'utf8');
+    // subsection card so the accordion affordance is obvious. 2026-12-01: both
+    // cards moved into the standalone ApiConfigPage (高级 group, collapsed by
+    // default there — the page leads with the connection wizard).
+    const apiConfigHtml = readFileSync(new URL('../src/components/views/ApiConfigPage.vue', import.meta.url), 'utf8');
     assert.ok(apiConfigHtml.includes('chatParamsOpen = !chatParamsOpen'), '聊天参数 accordion toggle exists');
-    assert.ok(apiConfigHtml.includes('const chatParamsOpen = ref(true)'), '聊天参数 defaults open');
+    assert.ok(apiConfigHtml.includes('const chatParamsOpen = ref(false)'), '聊天参数 defaults collapsed under 高级');
     assert.ok((apiConfigHtml.match(/settings-subsection-card/g) || []).length >= 2, 'both 聊天参数 and 生图设置 use the subsection card');
     const stylesCss = readFileSync(new URL('../assets/css/styles.css', import.meta.url), 'utf8');
     assert.ok(stylesCss.includes('.settings-subsection-card {'), 'subsection card base style exists');
@@ -54,7 +56,7 @@ test('聊天请求按首包、首有效 token、有效流空闲和总时长超�
     // 2026-09-25: the four timeout inputs live in the API 连接与服务 → 聊天参数 card
     // (moved out of AdvancedSettings so timeout tuning sits next to the request
     // params it governs; issue #4's reporter could not find the entry point).
-    assert.ok(apiConfigHtml.includes('requestFirstByteTimeout'), 'timeout inputs live in ApiConfig chat params card');
+    assert.ok(apiConfigHtml.includes('requestFirstByteTimeout'), 'timeout inputs live in ApiConfigPage chat params card');
     assert.ok(apiConfigHtml.includes('@change="normalizeRequestTimeout(item.key)"'), 'timeout inputs clamp on change');
     // 2026-09-26: range sliders, not number spinners — the tiny up/down steppers
     // are hard to tap on phones (review feedback on the first deployable cut).
@@ -92,7 +94,7 @@ test('聊天请求按首包、首有效 token、有效流空闲和总时长超�
 
 test('聊天参数与生图设置卡片提供恢复默认（密钥不参与重置）', () => {
     const settingsStateSource = readFileSync(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8');
-    const apiConfigHtml = readFileSync(new URL('../src/components/settings/ApiConfig.vue', import.meta.url), 'utf8');
+    const apiConfigHtml = readFileSync(new URL('../src/components/views/ApiConfigPage.vue', import.meta.url), 'utf8');
     // 默认值单一来源：两张卡的「恢复默认」与 settings 初始值共用同一份冻结常量。
     assert.ok(settingsStateSource.includes('export const CHAT_PARAMS_CARD_DEFAULTS'), 'chat card defaults exported');
     assert.ok(settingsStateSource.includes('export const IMAGE_GEN_CARD_DEFAULTS'), 'image card defaults exported');

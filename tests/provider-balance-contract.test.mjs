@@ -34,7 +34,7 @@ const [app, sender, templatePipeline, apiConfigHtml, settingsState, apiConfigCom
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useUiTemplatePipeline.mjs', import.meta.url), 'utf8'),
-    readFile(new URL('../src/components/settings/ApiConfig.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/views/ApiConfigPage.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useApiConfig.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/storage-repository.mjs', import.meta.url), 'utf8')
@@ -388,7 +388,9 @@ test('the guard card only clips while collapsed, so popovers are not cut off', (
     // overflow-hidden is what makes the grid-rows collapse animation clean, but
     // an open card must release it or the help bubble is clipped at the card
     // edge (verified in the browser: popover 339-446 vs card 354-396).
-    assert.ok(apiConfigHtml.includes(":class=\"['settings-subsection-card mt-1', balanceGuardOpen ? '' : 'overflow-hidden']\""),
+    // 2026-12-01: the card lost its mt-1 — vertical rhythm on the standalone
+    // page comes from the space-y-2.5 wrapper instead.
+    assert.ok(apiConfigHtml.includes(":class=\"['settings-subsection-card', balanceGuardOpen ? '' : 'overflow-hidden']\""),
         'outer card drops overflow-hidden when open');
     assert.ok(apiConfigHtml.includes(":class=\"['min-h-0', balanceGuardOpen ? '' : 'overflow-hidden']\""),
         'inner wrapper drops overflow-hidden when open');
@@ -431,8 +433,8 @@ test('the four timeout sliders live in a nested accordion, closed by default', (
 
 test('the chat params card also releases its clip when open', () => {
     // Same popover-clipping fix as the balance card: the help bubbles sit
-    // inside this card too.
-    assert.ok(apiConfigHtml.includes(":class=\"['settings-subsection-card mt-1', chatParamsOpen ? '' : 'overflow-hidden']\""));
+    // inside this card too. (mt-1 dropped 2026-12-01, see the guard card.)
+    assert.ok(apiConfigHtml.includes(":class=\"['settings-subsection-card', chatParamsOpen ? '' : 'overflow-hidden']\""));
     assert.ok(apiConfigHtml.includes(":class=\"['min-h-0', chatParamsOpen ? '' : 'overflow-hidden']\""));
 });
 
@@ -464,7 +466,10 @@ test('the balance card keeps neutral surfaces (no semantic colour blocks)', () =
     assert.ok(guardSection.includes('bg-gray-50/60'), 'the card body uses the neutral surface');
 });
 
-test('the balance guard reuses the neutral model-setting-row shell', () => {
-    assert.match(apiConfigHtml, /<div v-for="item in balanceRows" :key="item.id" class="model-setting-row">/,
+test('the balance guard reuses the neutral summary-strip shell', () => {
+    // 2026-12-01: the row became the apiw-strip digest row (方案 B 服务状态
+    // 摘要条); the dot still carries the guard-state ternary, and the strip
+    // neutrals are token-based so dark mode flips without per-row rules.
+    assert.match(apiConfigHtml, /<div v-for="item in balanceRows" :key="item.id" class="apiw-strip">/,
         'rows share the existing status-row styling so dark mode needs no new rules');
 });

@@ -249,9 +249,10 @@ export function useSettingsState() {
 
     // --- Settings panel UI state ---
     const settingsHelpTopic = ref('');
+    // `api` is gone (2026-12-01): API 连接与服务 became the standalone
+    // apiconfig detail page, so its accordion state has no consumer left.
     const settingsSectionsOpen = reactive({
         user: false,
-        api: false,
         advanced: false,
         localData: false
     });

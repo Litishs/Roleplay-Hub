@@ -4137,20 +4137,23 @@ opacity: 0;
         }
 
         [data-theme='dark'] .settings-accordion .model-setting-row,
-        [data-theme='dark'] .settings-accordion .generation-setting-card {
+        [data-theme='dark'] .settings-accordion .generation-setting-card,
+        [data-theme='dark'] .apiw-page .generation-setting-card {
             border-color: var(--d-border);
             background: var(--d-field);
             box-shadow: none;
         }
 
-        [data-theme='dark'] .settings-accordion .settings-subsection-card {
+        [data-theme='dark'] .settings-accordion .settings-subsection-card,
+        [data-theme='dark'] .apiw-page .settings-subsection-card {
             border-color: var(--d-divider);
             background: var(--d-sunken);
             box-shadow: none;
         }
 
         [data-theme='dark'] .settings-accordion .model-setting-row:hover,
-        [data-theme='dark'] .settings-accordion .generation-setting-card:hover {
+        [data-theme='dark'] .settings-accordion .generation-setting-card:hover,
+        [data-theme='dark'] .apiw-page .generation-setting-card:hover {
             border-color: var(--d-border-strong);
             background: var(--d-hover);
             box-shadow: none;
@@ -4178,11 +4181,13 @@ opacity: 0;
 
         [data-theme='dark'] .settings-panel-body .bg-teal-50,
         [data-theme='dark'] .settings-panel-body .bg-teal-50\/50,
-        [data-theme='dark'] .settings-panel-body .bg-teal-50\/60 {
+        [data-theme='dark'] .settings-panel-body .bg-teal-50\/60,
+        [data-theme='dark'] .apiw-page .bg-teal-50 {
             background-color: #19332f !important;
         }
 
-        [data-theme='dark'] .settings-panel-body .bg-teal-100 {
+        [data-theme='dark'] .settings-panel-body .bg-teal-100,
+        [data-theme='dark'] .apiw-page .bg-teal-100 {
             background-color: #21433c !important;
         }
 
@@ -4197,7 +4202,9 @@ opacity: 0;
         }
 
         [data-theme='dark'] .settings-panel-body .text-teal-700,
-        [data-theme='dark'] .settings-panel-body .text-teal-600 {
+        [data-theme='dark'] .settings-panel-body .text-teal-600,
+        [data-theme='dark'] .apiw-page .text-teal-700,
+        [data-theme='dark'] .apiw-page .text-teal-600 {
             color: #76d6c7 !important;
         }
 
@@ -5131,4 +5138,395 @@ opacity: 0;
 .secret-input__button:hover {
     background-color: rgb(var(--bg-gray-100));
     color: rgb(var(--text-gray-700));
+}
+
+/* ==========================================================================
+   API 连接与服务独立页（ApiConfigPage.vue，2026-12-01）
+   方案 B 连接向导流：三步向导（提供商 chips → Key → 模型行）+ 服务状态摘要条
+   + 高级折叠组。中性色一律走 tokens（深色自动翻转）；teal 没有令牌，用
+   --apiw-* 变量承载、深色只换值。
+   ========================================================================== */
+.apiw-page {
+    --apiw-accent: #0d9488;      /* teal-600：选中 chips / 完成步骤 */
+    --apiw-accent-deep: #0f766e; /* teal-700：强调文字 */
+    --apiw-accent-soft: #f0fdfa; /* teal-50：选中底色 */
+    --apiw-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+[data-theme='dark'] .apiw-page {
+    --apiw-accent: #2dd4bf;
+    --apiw-accent-deep: #76d6c7;
+    --apiw-accent-soft: #19332f;
+}
+
+.apiw-card {
+    border: 1px solid var(--surface-card-border);
+    border-radius: var(--surface-card-radius);
+    background: var(--surface-card-bg);
+    box-shadow: var(--surface-card-shadow);
+    overflow: hidden;
+}
+
+.apiw-caption-gap {
+    margin-top: 1rem;
+}
+
+.apiw-section-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+/* —— 向导三步 —— */
+.apiw-step {
+    position: relative;
+    padding: 0.875rem 0.875rem 0.875rem 3rem;
+}
+
+.apiw-step + .apiw-step {
+    border-top: 1px solid rgb(var(--border-gray-100));
+}
+
+/* 连接竖线：挂在圆号中轴（左 24px）上，贯穿到下一步。 */
+.apiw-step::before {
+    content: "";
+    position: absolute;
+    left: 1.4375rem;
+    top: 2.625rem;
+    bottom: -0.125rem;
+    width: 2px;
+    background: rgb(var(--border-gray-100));
+}
+
+.apiw-step:last-child::before {
+    display: none;
+}
+
+.apiw-step.is-done::before {
+    background: var(--apiw-accent);
+    opacity: 0.35;
+}
+
+.apiw-step-num {
+    position: absolute;
+    left: 0.8125rem;
+    top: 0.875rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.375rem;
+    height: 1.375rem;
+    border-radius: 9999px;
+    border: 2px solid rgb(var(--border-gray-300));
+    background: rgb(var(--bg-gray-100));
+    color: rgb(var(--text-gray-400));
+    font-size: 0.71875rem;
+    font-weight: 800;
+    transition: all 0.2s;
+}
+
+.apiw-step-num svg {
+    width: 0.6875rem;
+    height: 0.6875rem;
+}
+
+.apiw-step.is-done .apiw-step-num {
+    border-color: var(--apiw-accent);
+    background: var(--apiw-accent);
+    color: #ffffff;
+}
+
+.apiw-step-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin-bottom: 0.125rem;
+}
+
+.apiw-step-title {
+    font-size: 0.84375rem;
+    font-weight: 800;
+    color: rgb(var(--text-gray-800));
+}
+
+.apiw-step-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: rgb(var(--text-gray-400));
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.apiw-step-state.is-ok {
+    color: var(--apiw-accent-deep);
+}
+
+.apiw-step-state.is-bad {
+    color: #ef4444;
+}
+
+.apiw-state-dot {
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 9999px;
+    background: currentColor;
+    flex-shrink: 0;
+}
+
+.apiw-state-dot.is-bad {
+    background: #ef4444;
+}
+
+.apiw-step-desc {
+    margin: 0.125rem 0 0.625rem;
+    font-size: 0.71875rem;
+    line-height: 1.5;
+    color: rgb(var(--text-gray-400));
+}
+
+/* —— 提供商 chips（横滑，无「+ 添加」入口：添加自定义供应商走既有流程） —— */
+.apiw-chips {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.375rem;
+    padding-bottom: 0.125rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.apiw-chips::-webkit-scrollbar {
+    display: none;
+}
+
+.apiw-chip {
+    display: flex;
+    align-items: center;
+    gap: 0.4375rem;
+    flex: 0 0 auto;
+    min-height: 2.5rem;
+    padding: 0.25rem 0.8125rem 0.25rem 0.375rem;
+    border: 1.5px solid rgb(var(--border-gray-200));
+    border-radius: 9999px;
+    background: rgb(var(--bg-surface));
+    font-size: 0.78125rem;
+    font-weight: 700;
+    color: rgb(var(--text-gray-600));
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.apiw-chip:hover {
+    border-color: var(--apiw-accent);
+}
+
+.apiw-chip:focus-visible {
+    outline: 2px solid var(--apiw-accent);
+    outline-offset: 1px;
+}
+
+.apiw-chip.is-on {
+    border-color: var(--apiw-accent);
+    background: var(--apiw-accent-soft);
+    color: var(--apiw-accent-deep);
+}
+
+.apiw-chip-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.125rem;
+    height: 1.125rem;
+    border-radius: 0.25rem;
+    overflow: hidden;
+    color: rgb(var(--text-gray-400));
+    flex-shrink: 0;
+}
+
+.apiw-chip.is-on .apiw-chip-icon {
+    color: var(--apiw-accent-deep);
+}
+
+.apiw-chip-key {
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 9999px;
+    background: #22c55e;
+    flex-shrink: 0;
+}
+
+/* —— 模型行（label 左值右，点击开模型选择器） —— */
+.apiw-model-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4375rem;
+    margin-top: 0.375rem;
+}
+
+.apiw-rows-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+}
+
+.apiw-rows-head--gap {
+    margin-top: 0.1875rem;
+}
+
+.apiw-rows-label {
+    font-size: 0.65625rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: rgb(var(--text-gray-400));
+}
+
+.apiw-rows-note {
+    font-size: 0.65625rem;
+    font-weight: 600;
+    color: rgb(var(--text-gray-400));
+}
+
+.apiw-model-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding: 0.5rem 0.75rem;
+    border: 1.5px solid rgb(var(--border-gray-200));
+    border-radius: 0.625rem;
+    background: rgb(var(--bg-gray-50) / 0.6);
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.apiw-model-line:hover {
+    border-color: var(--apiw-accent);
+}
+
+.apiw-model-line:focus-visible {
+    outline: 2px solid var(--apiw-accent);
+    outline-offset: 1px;
+}
+
+.apiw-model-label {
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: rgb(var(--text-gray-600));
+}
+
+.apiw-model-value {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--apiw-mono);
+    font-size: 0.78125rem;
+    font-weight: 600;
+    color: rgb(var(--text-gray-800));
+}
+
+.apiw-model-value.is-empty {
+    font-family: inherit;
+    font-weight: 500;
+    color: rgb(var(--text-gray-400));
+}
+
+.apiw-refresh-models {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    margin-top: 0.5rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid rgb(var(--border-gray-200));
+    border-radius: 0.5rem;
+    background: rgb(var(--bg-surface));
+    box-shadow: var(--surface-card-shadow);
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: rgb(var(--text-gray-600));
+    white-space: nowrap;
+    transition: all 0.15s;
+}
+
+.apiw-refresh-models:hover {
+    border-color: var(--apiw-accent);
+    background: var(--apiw-accent-soft);
+    color: var(--apiw-accent-deep);
+}
+
+.apiw-refresh-models:active {
+    transform: scale(0.98);
+}
+
+/* —— 服务状态摘要条 —— */
+.apiw-strip {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.625rem 0.875rem;
+}
+
+.apiw-strip + .apiw-strip {
+    border-top: 1px solid rgb(var(--border-gray-100));
+}
+
+/* 色点沿用状态 ternary 类（契约锁定 bg-green-500 等原类），尺寸/形状在这补。 */
+.apiw-strip-dot {
+    width: 0.625rem;
+    height: 0.625rem;
+    margin-right: 0.125rem;
+    border-radius: 9999px;
+    flex-shrink: 0;
+}
+
+.apiw-strip-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.apiw-strip-sub {
+    margin-top: 0.0625rem;
+    font-size: 0.65625rem;
+    color: rgb(var(--text-gray-400));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.apiw-strip-value {
+    flex-shrink: 0;
+    font-family: var(--apiw-mono);
+    font-size: 0.71875rem;
+    font-weight: 600;
+    color: var(--apiw-accent-deep);
+}
+
+/* —— 高级折叠组段头摘要 —— */
+.apiw-sub-summary {
+    margin-left: auto;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: normal;
+    text-transform: none;
+    color: rgb(var(--text-gray-400));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+[data-theme='dark'] .apiw-step-state.is-bad {
+    color: #fca5a5;
+}
+
+[data-theme='dark'] .apiw-state-dot.is-bad {
+    background: #fca5a5;
 }

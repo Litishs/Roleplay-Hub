@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const [apiConfigHtml, app, messageInput, messageList, sender, settingsState] = await Promise.all([
-    readFile(new URL('../src/components/settings/ApiConfig.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/views/ApiConfigPage.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/chat/MessageInput.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/chat/MessageList.vue', import.meta.url), 'utf8'),

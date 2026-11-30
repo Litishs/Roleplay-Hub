@@ -49,7 +49,7 @@ test('SecretInput never logs and copies via the clipboard with a fallback', asyn
 
 test('every key field goes through SecretInput', async () => {
     for (const file of [
-        'src/components/settings/ApiConfig.vue',
+        'src/components/views/ApiConfigPage.vue',
         'src/components/settings/TtsSettings.vue',
         'src/components/worldinfo/ActiveToolEditorModal.vue'
     ]) {
@@ -60,7 +60,7 @@ test('every key field goes through SecretInput', async () => {
     }
 
     // The main API key field keeps its paste/visibility buttons; copy joins them.
-    const api = await read('src/components/settings/ApiConfig.vue');
+    const api = await read('src/components/views/ApiConfigPage.vue');
     assert.match(api, /copyApiKeyToClipboard/);
     assert.match(api, /title="复制 API Key"/);
 });

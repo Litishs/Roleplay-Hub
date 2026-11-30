@@ -124,6 +124,7 @@ const AsyncUiTemplatePanel = defineAsyncComponent(() => import('../components/vi
 const AsyncRegexPanel = defineAsyncComponent(() => import('../components/views/RegexPanel.vue'));
 const AsyncToolsPanel = defineAsyncComponent(() => import('../components/views/ToolsPanel.vue'));
 const AsyncUsageStatsPanel = defineAsyncComponent(() => import('../components/views/UsageStatsPanel.vue'));
+const AsyncApiConfigPage = defineAsyncComponent(() => import('../components/views/ApiConfigPage.vue'));
 const AsyncMemoryPanel = defineAsyncComponent(() => import('../components/views/MemoryPanel.vue'));
 import { generateUUID, parseCot } from './utils.mjs';
 import { buildConversationEntry, markConversationRead, mergeConversationEntry, sortConversations } from './conversation-summary.mjs';
@@ -155,7 +156,7 @@ import { createPluginRegistry } from '../plugins/plugin-registry.mjs';
 
 const __app = createApp({
     components: {
-        CharacterPanel: AsyncCharacterPanel, GeneratorPanel: AsyncGeneratorPanel, SquarePanel: AsyncSquarePanel, NovelPanel: AsyncNovelPanel, SettingsPanel: AsyncSettingsPanel, PluginsPanel: AsyncPluginsPanel, PresetsPanel: AsyncPresetsPanel, UiTemplatePanel: AsyncUiTemplatePanel, RegexPanel: AsyncRegexPanel, ToolsPanel: AsyncToolsPanel, UsageStatsPanel: AsyncUsageStatsPanel, MemoryPanel: AsyncMemoryPanel, WorldInfoPanel,
+        CharacterPanel: AsyncCharacterPanel, GeneratorPanel: AsyncGeneratorPanel, SquarePanel: AsyncSquarePanel, NovelPanel: AsyncNovelPanel, SettingsPanel: AsyncSettingsPanel, PluginsPanel: AsyncPluginsPanel, PresetsPanel: AsyncPresetsPanel, UiTemplatePanel: AsyncUiTemplatePanel, RegexPanel: AsyncRegexPanel, ToolsPanel: AsyncToolsPanel, UsageStatsPanel: AsyncUsageStatsPanel, ApiConfigPage: AsyncApiConfigPage, MemoryPanel: AsyncMemoryPanel, WorldInfoPanel,
         UiTemplatePending, EmbeddedViewContent, GenerationTimer, SettingsPageHeader,
         SideNav, BottomTabBar, WorkshopHubPanel, ExtensionsHubPanel, ToastNotification, ConfirmDialog, ModalDialog,
         CharacterInfo, MessageList, MessageInput, ConversationList,
@@ -166,6 +167,7 @@ const __app = createApp({
         'ui-template-pending': UiTemplatePending,
         'embedded-view-content': EmbeddedViewContent,
         'custom-select': RPHubCustomSelect,
+        'api-config-page': AsyncApiConfigPage,
         'ui-template-frame': UiTemplateFrame,
         'character-info': CharacterInfo,
         'message-list': MessageList,
@@ -2164,13 +2166,15 @@ const __app = createApp({
             settingsHelpTopic.value = '';
             // Entering the chat means the user is looking at it: clear the unread marker.
             if (newView === 'chat') refreshConversationSummary({ read: true });
-            // Entering the settings page silently re-checks the connection
-            // badge and, when balance querying is on, refreshes the balances
-            // too (2026-11-30): the accordion shows 连接失败/latency from the
-            // last probe, which goes stale silently — the page visit is the
-            // natural moment to renew it. Silent = no '已关闭余额查询' toast;
-            // failures keep the previous value by design.
-            if (newView === 'settings') {
+            // Entering the settings page (or the API 连接与服务 detail page,
+            // which shows the same live statuses) silently re-checks the
+            // connection badge and, when balance querying is on, refreshes
+            // the balances too (2026-11-30): the badge and the status rows
+            // show 连接失败/latency from the last probe, which goes stale
+            // silently — the page visit is the natural moment to renew it.
+            // Silent = no '已关闭余额查询' toast; failures keep the previous
+            // value by design.
+            if (newView === 'settings' || newView === 'apiconfig') {
                 checkAllStatuses();
                 refreshAllProviderBalances({ silent: true }).catch(() => {});
             }

@@ -101,15 +101,15 @@ test('voice settings section is inside the settings view', () => {
 
 test('settings sections are collapsible and local-data sits at the bottom', () => {
     assert.match(html, /settingsSectionsOpen\.user/);
-    assert.match(html, /settingsSectionsOpen\.api/);
+    // api-settings-panel is gone (2026-12-01): API 连接与服务 became the
+    // apiconfig detail page, entered from the link row in the connection group.
     assert.match(html, /settingsSectionsOpen\.advanced/);
     assert.match(html, /settingsSectionsOpen\.localData/);
     const userIdx = html.indexOf('id="user-settings-panel"');
-    const apiIdx = html.indexOf('id="api-settings-panel"');
     const advancedIdx = html.indexOf('id="advanced-settings-panel"');
     const voiceIdx = html.indexOf('id="tts-settings-panel"');
     const localIdx = html.indexOf('id="local-data-panel"');
-    assert.ok(userIdx < apiIdx && apiIdx < advancedIdx && advancedIdx < voiceIdx && voiceIdx < localIdx);
+    assert.ok(userIdx < advancedIdx && advancedIdx < voiceIdx && voiceIdx < localIdx);
 });
 
 test('app.js wires TTS defaults, engine, actions and auto-play', () => {

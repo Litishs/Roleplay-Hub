@@ -6,6 +6,11 @@
 // note the reason in the change (the audit's止涨 rule — 新功能优先抽独立模块).
 // 2026-11-30: app.mjs 11074 → 11084 (+10) — settings-page auto re-check hook
 // in the currentView watcher (silent connection probe + balance refresh).
+// 2026-12-01: API 连接与服务 moved to the standalone ApiConfigPage view.
+// app.mjs 11084 → 11088 (+4: async component + registration + kebab alias +
+// watcher condition). styles.css 5134 → 5532 (+398): the page-level apiw-*
+// wizard/status/summary classes; the old in-accordion ApiConfig.vue styles
+// were reused, not duplicated.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -19,8 +24,8 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11084],
-    ['assets/css/styles.css', 5134],
+    ['src/modules/app.mjs', 11088],
+    ['assets/css/styles.css', 5532],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -41,8 +46,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11084],
-        ['assets/css/styles.css', 5134],
+        ['src/modules/app.mjs', 11088],
+        ['assets/css/styles.css', 5532],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);
