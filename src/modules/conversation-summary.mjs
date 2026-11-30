@@ -16,7 +16,7 @@
 import { parseCot } from './utils.mjs';
 import { stripMemoryCitations } from './memory-citation.mjs';
 
-export const CONVERSATION_PREVIEW_MAX = 80;
+const CONVERSATION_PREVIEW_MAX = 80;
 
 const normaliseText = (value) => String(value || '').replace(/\s+/g, ' ').trim();
 
@@ -43,7 +43,7 @@ export const buildConversationEntry = (messages, now = Date.now()) => {
 
 // shouldReplaceConversationEntry(existing, next) — avoid re-rendering and
 // re-persisting when streaming produced the same preview for the same message.
-export const shouldReplaceConversationEntry = (existing, next) => {
+const shouldReplaceConversationEntry = (existing, next) => {
     if (!next) return false;
     if (!existing) return true;
     return existing.messageId !== next.messageId || existing.preview !== next.preview;

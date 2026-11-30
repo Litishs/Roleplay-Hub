@@ -135,8 +135,12 @@ test('HTML cards get a light baseline because they cannot see the app theme', as
 
     // The card document is a sandboxed, author-written page. It has no access to
     // the host's tokens, so it is given a light page of its own instead.
-    assert.match(utils, /const lightBaseline = 'html,body\{background:#ffffff;color:#111827;\}'/,
+    // 2026-11-28 (audit #10): UI template panels opt into a transparent baseline
+    // (they floated on the host card background in the shadow-DOM era); cards
+    // keep the white one.
+    assert.match(utils, /'html,body\{background:#ffffff;color:#111827;\}'/,
         'the card document needs an explicit light baseline');
+    assert.match(utils, /transparentBaseline\s*\?\s*'html,body\{background:transparent;color:#111827;\}'/, 'UI template panels keep a transparent baseline');
     assert.match(utils, /\+ lightBaseline \+/, 'the baseline must be injected into every card document');
 
     // And the frame shell around it must stay white rather than follow --bg-surface.

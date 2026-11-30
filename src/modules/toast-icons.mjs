@@ -5,7 +5,7 @@
 // actions are recognisable without reading the text. Returns '' when no rule
 // matches, which keeps the existing type icon as the fallback.
 
-export const TOAST_ICON_RULES = Object.freeze([
+const TOAST_ICON_RULES = Object.freeze([
     [/失败|错误|异常|无法|出错|超时/, 'icon-alert'],
     [/请先|请选择|请填写|需要|注意|不支持|不可用/, 'icon-info'],
     [/已复制|复制成功|已拷贝/, 'icon-copy'],

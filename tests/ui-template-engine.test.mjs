@@ -169,8 +169,11 @@ test('app.js: D1 batch mode / C1 json mode / D2 model required markers', async (
 });
 
 test('app.js: B1 appends UI template instruction at end of messages', async () => {
-  // B1 lives in the generation pipeline, which moved to useMessageSender (Phase 2.2)
-  const source = await read('src/composables/useMessageSender.mjs');
+  // B1 lives in the generation pipeline, which moved to useMessageSender
+  // (Phase 2.2) and then into the send-pipeline assembly stage (audit #7)
+  const source = await read('src/composables/send-pipeline/message-assembly.mjs');
+  const sender = await read('src/composables/useMessageSender.mjs');
+  assert.match(sender, /applyMessageInjections\(\{/, 'the sender delegates injections to the assembly stage');
   assert.match(source, /mainModelUiTemplatePrompt[\s\S]*?finalMessages\.push\(\{[\s\S]*?Instructions for next message[\s\S]*?mainModelUiTemplatePrompt/);
   assert.doesNotMatch(source, /insertUserMessageAtDepth\(mainModelUiTemplatePrompt, 1\)/);
   // the CoT exclusion wording lives in buildUiTemplateContextSystemPrompt, which stays in app.mjs

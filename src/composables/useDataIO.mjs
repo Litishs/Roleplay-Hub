@@ -37,18 +37,8 @@ export function useDataIO(deps) {
         defaultAvatar,
         // collection state + editors
         presets,
-        editingPreset,
-        showPresetEditor,
         regexScripts,
-        editingRegex,
-        showRegexEditor,
         worldInfo,
-        activeTools,
-        editingActiveTool,
-        normalizeActiveTool,
-        normalizeActiveTools,
-        showActiveToolEditor,
-        ACTIVE_TOOL_RESULT_COUNT_VERSION,
         // ui-template runtime
         currentUiTemplates,
         ensureCurrentUiTemplates,
@@ -145,7 +135,8 @@ export function useDataIO(deps) {
         };
 
         const sanitizeUiTemplateImportEntry = (template = {}) => {
-            const { changeLog, runtimeByCharacter, variableState, model, version, ...cleanTemplate } = template || {};
+            // strip bookkeeping fields from an imported template (omit via rest)
+            const { changeLog: _changeLog, runtimeByCharacter: _runtime, variableState, model: _model, version: _version, ...cleanTemplate } = template || {};
             if (!cleanTemplate.initialVariableState && !cleanTemplate.variables && variableState && typeof variableState === 'object') {
                 cleanTemplate.initialVariableState = cloneUiObject(variableState);
             }
@@ -228,7 +219,7 @@ export function useDataIO(deps) {
             };
             if (riskyCount) {
                 confirmAction(
-                    `导入的模板中有 ${riskyCount} 个包含可执行脚本（<script>、内联事件属性或 iframe）。模板脚本在 Shadow DOM 中运行，但不受沙箱隔离，可以访问本地数据。仅导入你信任的模板。确定继续导入吗？`,
+                    `导入的模板中有 ${riskyCount} 个包含可执行脚本（<script>、内联事件属性或 iframe）。模板面板将在隔离的沙箱 iframe 中渲染（与角色卡脚本同一机制），脚本不再直接接触主页面数据。仅导入你信任的模板。确定继续导入吗？`,
                     applyImport
                 );
             } else {
@@ -456,9 +447,9 @@ export function useDataIO(deps) {
                             // CRITICAL: Convert ST's 'disabled' field to 'enabled'
                             // ST uses: disabled=true (禁用), disabled=false/undefined (启用)
                             // We use: enabled=true (启用), enabled=false (禁用)
-                            if (!normalized.hasOwnProperty('enabled')) {
+                            if (!Object.prototype.hasOwnProperty.call(normalized, 'enabled')) {
                                 // If script has 'disabled' field, use it; otherwise default to enabled
-                                normalized.enabled = script.hasOwnProperty('disabled') ? !script.disabled : true;
+                                normalized.enabled = Object.prototype.hasOwnProperty.call(script, 'disabled') ? !script.disabled : true;
                             }
 
                             // New Fields

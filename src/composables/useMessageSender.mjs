@@ -20,14 +20,18 @@
 // - The moved code is byte-identical to the app.mjs original except for
 //   the deps destructuring at the top.
 
-import { nextTick, reactive } from 'vue';
+import { nextTick } from 'vue';
 import { RPHRequestDiagnostics } from '../modules/request-diagnostics.mjs';
-import { RPHRuntimePolicy, resolveRequestTimeouts } from '../modules/runtime-policy.mjs';
+import { resolveRequestTimeouts } from '../modules/runtime-policy.mjs';
 import { create as createChatRequestGuard } from '../modules/chat-request-guard.mjs';
-import { generateUUID, parseCot, yieldToUi } from '../modules/utils.mjs';
+import { yieldToUi } from '../modules/utils.mjs';
 import { filterBlockedStyleText } from '../modules/style-filter.mjs';
-import { createWorldInfoScanCache } from '../modules/world-info-cache.mjs';
-import { MEMORY_CITATION_INSTRUCTION, stripMemoryCitations } from '../modules/memory-citation.mjs';
+import { stripMemoryCitations } from '../modules/memory-citation.mjs';
+import { buildWorldInfoScan } from './send-pipeline/world-info-scan.mjs';
+import { buildBaseMessages, applyMessageInjections, buildApiMessages } from './send-pipeline/message-assembly.mjs';
+import { buildContextViewerSnapshot as buildContextViewerSnapshotStage } from './send-pipeline/context-viewer-snapshot.mjs';
+import { createAssistantStreamSink } from './send-pipeline/assistant-stream-sink.mjs';
+import { readChatResponse } from './send-pipeline/chat-response-reader.mjs';
 
 export function useMessageSender(deps) {
     const {
@@ -98,12 +102,8 @@ export function useMessageSender(deps) {
         extractNativeReasoning,
         collapseNativeReasoning,
         collapseActiveNativeReasoning,
-        formatAIResponseForConsole,
         createCharacterErrorReply,
         appendAssistantResponseError,
-        escapeXmlAttribute,
-        indentXmlText,
-        printAIRequestLogs,
         toggleSpeakMessage,
         // API request helpers
         getChatProvider,
@@ -157,23 +157,6 @@ export function useMessageSender(deps) {
             const hasReasoning = !!String(reasoning || '').trim();
             const hasContent = !!String(content || '').trim();
             return hasReasoning && !hasContent;
-        };
-        const appendDegeneratePreventionReminder = (msgArray) => {
-            if (!Array.isArray(msgArray) || msgArray.length === 0) return;
-            const reminder = '（请在思考之后输出角色的正文回复，不要只输出思考）';
-            const latestUserMessage = [...msgArray].reverse().find(message => {
-                const content = String(message?.content || '');
-                return message?.role === 'user'
-                    && content.trim()
-                    && !content.includes('<active_tool_results>');
-            });
-            if (!latestUserMessage) return;
-            const currentContent = String(latestUserMessage.content || '').trimEnd();
-            if (!currentContent.includes('不要在思考之后只输出思考') && !currentContent.includes(reminder)) {
-                latestUserMessage.content = currentContent
-                    ? `${currentContent}\n${reminder}`
-                    : reminder;
-            }
         };
 
         const buildPayloadForAttempt = ({ settings, requestModel, apiMessages, getMaxOutputTokens }) => {
@@ -312,420 +295,51 @@ export function useMessageSender(deps) {
             // main thread.
             await yieldToUi();
 
-            // One cache per generation: the history snapshot is fixed here, so
-            // repeated depths / keys / patterns can be reused instead of
-            // rebuilt for every entry.
-            const worldInfoScanCache = createWorldInfoScanCache();
-
-            const evaluatedProbability = new Map(); // Store rolled probabilities to prevent re-rolls
-
-            const toNonNegativeNumber = (value, fallback = 0) => {
-                const number = Number(value);
-                return Number.isFinite(number) ? Math.max(0, number) : fallback;
-            };
-
-            const worldInfoKeyMatchesText = (entry, key, text) => {
-                const rawKey = String(key || '').trim();
-                const rawText = String(text || '');
-                if (!rawKey || !rawText) return false;
-
-                if (entry.useRegex) {
-                    const compiled = worldInfoScanCache.regex(rawKey);
-                    if (!compiled) {
-                        console.warn(`Invalid world info regex: ${rawKey}`);
-                        return false;
-                    }
-                    return compiled.test(rawText);
-                }
-
-                return worldInfoScanCache.lower(rawText).includes(worldInfoScanCache.lower(rawKey));
-            };
-
-            const passesWorldInfoProbability = (entry) => {
-                const probability = Math.min(100, toNonNegativeNumber(entry.probability, 100));
-                if (entry.useProbability !== false && probability < 100) {
-                    if (!evaluatedProbability.has(entry)) {
-                        evaluatedProbability.set(entry, probability > 0 && (Math.random() * 100) < probability);
-                    }
-                    return !!evaluatedProbability.get(entry);
-                }
-                return true;
-            };
-
-            // Helper function to check a single entry against a text block
-            const checkEntryTrigger = (entry, text) => {
-                // Probability Check (do this early, rolled once per entry per generation)
-                if (!passesWorldInfoProbability(entry)) return { triggered: false };
-
-                let primaryMatches = 0;
-                let matchedKeys = [];
-
-                const checkKeys = (keys) => {
-                    let matchCount = 0;
-                    if (!keys || keys.length === 0 || keys.every(k => !k)) return 0;
-
-                    keys.forEach(key => {
-                        const rawKey = String(key || '').trim();
-                        if (!rawKey) return;
-                        if (worldInfoKeyMatchesText(entry, rawKey, text)) {
-                            matchCount++;
-                            if (!matchedKeys.includes(rawKey)) matchedKeys.push(rawKey);
-                        }
-                    });
-                    return matchCount;
-                };
-
-                primaryMatches = checkKeys(entry.keys);
-                if (primaryMatches === 0) return { triggered: false };
-
-                return { triggered: true, score: primaryMatches, matchedKeys };
-            };
-
-            let triggeredEntries = new Map(); // Use Map to store entries and their scores
-            const activeWorldInfo = worldInfo.value.filter(e => e.enabled !== false);
             const postprocessedChatHistory = getPostprocessedChatMessages(chatHistory.value, { includeSystem: false });
             // Contents are immutable for this generation, so the per-depth join
             // can be shared by every entry that uses the same scan depth.
             const postprocessedChatContents = postprocessedChatHistory.map(m => m.content);
 
-            // 1. Initial Scan (Chat History)
-            activeWorldInfo.forEach(entry => {
-                if (entry.constant) {
-                    triggeredEntries.set(entry, { score: Infinity, matchedKeys: ['常驻 (Constant)'] }); // Constants get highest score
-                    return;
-                }
-
-                const rawScanDepth = toNonNegativeNumber(entry.scanDepth ?? worldInfoSettings.scanDepth, 0);
-                const maxScanDepth = toNonNegativeNumber(worldInfoSettings.maxDepth, 0);
-                const entryScanDepth = maxScanDepth > 0 ? Math.min(rawScanDepth, maxScanDepth) : rawScanDepth;
-                if (entryScanDepth === 0 || !entry.keys || entry.keys.length === 0) return;
-
-                const scanText = worldInfoScanCache.scanText(entryScanDepth, postprocessedChatContents);
-
-                if (entry.keys && entry.keys.length > 0) {
-                    const result = checkEntryTrigger(entry, scanText);
-                    if (result.triggered) {
-                        triggeredEntries.set(entry, { score: result.score, matchedKeys: result.matchedKeys });
-                    }
-                }
+            // World info scan stage: trigger matching, probability rolls, budget
+            // selection, position grouping and the metadata-only trigger log.
+            const worldInfoStage = buildWorldInfoScan({
+                entries: worldInfo.value.filter(e => e.enabled !== false),
+                worldInfoSettings,
+                postprocessedChatContents,
+                getWorldInfoTokenBudget,
+                estimateTokens
             });
-            let finalEntries = Array.from(triggeredEntries.keys());
-
-            // Sort by constant, then order
-            finalEntries.sort((a, b) => {
-                if (a.constant && !b.constant) return -1;
-                if (!a.constant && b.constant) return 1;
-                // Sort descending by order for budget priority (higher order = more important/inserted later = kept if budget tight?)
-                // Docs: "Then entries with higher order numbers." implying they are prioritized after constants.
-                return (b.order || 0) - (a.order || 0);
-            });
-
-            // P4 世界书预算治理：先与角色卡去重，再按 token 预算裁剪
-            // （常驻优先；保底保留最高优先常驻 + 最高优先触发各 1 条，避免预算把关键设定全砍）
-            const worldInfoBudgetTokens = getWorldInfoTokenBudget();
-            const charPromptForDedup = String(getCurrentCharacterPrompt() || '');
-            const dedupedEntries = [];
-            finalEntries.forEach(entry => {
-                const text = String(entry.content || '').trim();
-                if (!text) return;
-                dedupedEntries.push(entry);
-            });
-
-            let budgetedEntries = dedupedEntries;
-            if (worldInfoBudgetTokens > 0 && dedupedEntries.length > 0) {
-                const forced = [];
-                [dedupedEntries.find(e => e.constant), dedupedEntries.find(e => !e.constant)].forEach(entry => {
-                    if (entry && !forced.includes(entry)) forced.push(entry);
-                });
-                const selected = [];
-                let used = 0;
-                forced.forEach(entry => {
-                    selected.push(entry);
-                    used += estimateTokens(entry.content || '');
-                });
-                dedupedEntries.forEach(entry => {
-                    if (forced.includes(entry)) return;
-                    const tokens = estimateTokens(entry.content || '');
-                    if (used + tokens <= worldInfoBudgetTokens) {
-                        selected.push(entry);
-                        used += tokens;
-                    }
-                });
-                budgetedEntries = selected;
-            }
-
-            // --- Output Trigger Log ---
-            console.groupCollapsed('📚 World Info Trigger Log');
-            if (budgetedEntries.length === 0) {
-                console.log('No World Info entries triggered for this request.');
-            } else {
-                budgetedEntries.forEach(entry => {
-                    const data = triggeredEntries.get(entry);
-                    const keysStr = data && data.matchedKeys ? data.matchedKeys.join(', ') : 'Unknown';
-                    console.log(`[${entry.comment || 'Unnamed'}] (Pos: ${entry.position || 'at_depth'}, Order: ${entry.order || 0})`);
-                    console.log(`  ↪ Matched Keys: ${keysStr}`);
-                    console.log(`  ↪ Content Preview: ${(entry.content || '').substring(0, 50).replace(/\n/g, ' ')}...`);
-                });
-            }
-            console.groupEnd();
-
-            // 5. Group by Position
-            const wiGroups = {
-                system_top: [], global_note: [], before_char: [], after_char: [],
-                user_top: [], assistant_top: [], at_depth: []
-            };
-
-            budgetedEntries.forEach(entry => {
-                const pos = entry.position || 'at_depth';
-                if (wiGroups.hasOwnProperty(pos)) {
-                    wiGroups[pos].push(entry);
-                } else {
-                    wiGroups.at_depth.push(entry);
-                }
-            });
-
-            // Fix: Sort entries within each group by Order (Ascending)
-            Object.keys(wiGroups).forEach(key => {
-                wiGroups[key].sort((a, b) => (a.order || 0) - (b.order || 0));
-            });
+            const { budgetedEntries, wiGroups } = worldInfoStage;
 
             // Construct Prompt Parts
-            // 分组消费（D5.4）：组级开关是总闸，组内预设开关是分闸——只合并「已启用分组」内
-            // enabled 的预设；功能预设（第二/第三人称、COT）不受分组限制，始终按其自身开关参与。
-            // 双内置组（默认预设1/默认预设2）各自带功能预设副本：同名功能预设优先取启用分组内
-            // 的条目，其他分组的副本不再重复注入（顺带修复旧版"基于默认预设新建"副本双注入）。
-            const activeGroupId = presetGroups.value.find(g => g.enabled)?.id || 'default';
-            const activeGroupPresetNames = new Set(
-                presets.value.filter(p => p.group === activeGroupId).map(p => p.name)
-            );
-            const enabledPresets = presets.value
-                .map(normalizePreset)
-                .filter(p => p.enabled && p.content.trim())
-                .filter(p => p.group === activeGroupId
-                    || ((p.systemManaged || p.name === 'COT') && !activeGroupPresetNames.has(p.name)));
-            const systemPresets = enabledPresets.filter(p => p.role === 'system');
-            const messagePresets = enabledPresets.filter(p => p.role === 'user' || p.role === 'assistant');
-            const systemPresetPrompt = systemPresets
-                .filter(p => p.name === '破限')
-                .map(p => p.content)
-                .join('\n\n');
-            const otherPresets = systemPresets.filter(p => p.name !== '破限');
-
-            const charPrompt = getCurrentCharacterPrompt();
-            const mesExample = currentCharacter.value.mes_example;
-
-            let userPrompt = buildUserInfoPrompt();
-
-            // Helper to join content with comments
-            const joinContent = (entries) => entries.map(e => `[${e.comment || 'Entry'}]\n${e.content}`).join('\n\n');
-            const getWorldInfoDisplayName = (entry) => entry.comment || entry.name || '未命名条目';
-
-            // Build System Prompt
-            let systemPromptParts = [];
-
-            // 1. Presets (只有设定环境的破限预设保留在 system 中)
-            if (systemPresetPrompt) systemPromptParts.push(systemPresetPrompt);
-
-            // 2. System Top WI
-            if (wiGroups.system_top.length > 0) systemPromptParts.push(joinContent(wiGroups.system_top));
-
-            // 3. Global Notes
-            if (wiGroups.global_note.length > 0) systemPromptParts.push(joinContent(wiGroups.global_note));
-
-            // 4. Other Presets (辅助约束 - 提前于角色设定)
-            if (otherPresets.length > 0) {
-                systemPromptParts.push(`[System Presets]\n${otherPresets.map(p => p.content).join('\n\n---\n\n')}`);
-            }
-
-            systemPromptParts.push(`[Style Priority]\n开场白和历史消息只用于理解剧情事实、人物关系和场景状态，不作为文风模板；不要继承或模仿开场白、前文回复的句式、语气密度、段落节奏或排版习惯。最终回复的文风必须优先遵守上方系统预设中的规定文风。`);
-
-            // 5. Character pre-dialogue context (user side)
-            const characterPreludeParts = [];
-            if (wiGroups.before_char.length > 0) {
-                characterPreludeParts.push(joinContent(wiGroups.before_char));
-            }
-            let charDefinitionParts = [`[Character]`, charPrompt];
-            if (mesExample && mesExample.trim()) {
-                charDefinitionParts.push(mesExample);
-            }
-            // Story director: the plot direction / staging requirements the
-            // user set for this character, injected every turn.
-            // This is the "story steering wheel" — the user writes the
-            // direction, the model performs along it, preventing plot drift
-            // in long conversations.
-            const storyDirector = String(currentCharacter?.value?.storyDirector || '').trim();
-            if (storyDirector) {
-                charDefinitionParts.push(`[Story Direction]\n${storyDirector}`);
-            }
-            characterPreludeParts.push(charDefinitionParts.join('\n\n'));
-            if (wiGroups.after_char.length > 0) {
-                characterPreludeParts.push(joinContent(wiGroups.after_char));
-            }
-            const characterPreludePrompt = characterPreludeParts.join('\n\n');
-
-            // 6. User Info (Moved to end)
-            systemPromptParts.push(userPrompt);
-
-            const activeToolPrompt = buildActiveToolSystemPrompt();
-            if (activeToolPrompt) systemPromptParts.push(activeToolPrompt);
-
-            const uiTemplateContextPrompt = buildUiTemplateContextSystemPrompt();
-            if (uiTemplateContextPrompt) systemPromptParts.push(uiTemplateContextPrompt);
-
-            // 记忆背景（滚动摘要 + 动态信息卡）：固定注入前缀，不随历史楼层压缩裁剪
-            const timelineDigestText = memorySettings.enabled
-                ? buildMemoryContextForPrompt()
-                : '';
-
-            // [M12] handles only exist when the TOC actually carries one; asking
-            // for citations without visible refs invites the model to invent them.
-            if (timelineDigestText.includes('[M')) {
-                systemPromptParts.push(MEMORY_CITATION_INSTRUCTION);
-            }
-
-            const systemPrompt = systemPromptParts.join('\n\n');
-            const systemWorldInfo = [
-                ...wiGroups.system_top,
-                ...wiGroups.global_note
-            ];
-
-            // Base Messages
-            let messages = [
-                {
-                    role: 'system',
-                    content: systemPrompt,
-                    _worldInfoEntries: systemWorldInfo
-                }
-            ];
-
-            let safeTargetLimit = 1;
-            messagePresets.forEach(preset => {
-                messages.push({
-                    role: preset.role,
-                    content: preset.content
-                });
+            // Message assembly stage: prompt parts + base message list.
+            const { messages: baseMessages, safeTargetLimit } = buildBaseMessages({
+                wiGroups,
+                presets,
+                presetGroups,
+                normalizePreset,
+                currentCharacter,
+                chatHistory,
+                user,
+                buildUserInfoPrompt,
+                getCurrentCharacterPrompt,
+                buildActiveToolSystemPrompt,
+                buildUiTemplateContextSystemPrompt,
+                memorySettings,
+                memorySummaries,
+                buildMemoryContextForPrompt,
+                buildConversationTurnSnapshot,
+                getContextTokenBudget,
+                estimateMessagesTokens,
+                estimateTokens,
+                MIN_CONTEXT_FLOORS,
+                postprocessedChatHistory,
+                stripUiTemplateContextInjection,
+                stripUiTemplateUpdateBlock,
+                stripDisabledImageGenContext,
+                stripMemoryCitations
             });
-            safeTargetLimit += messagePresets.length;
-
-            if (characterPreludePrompt) {
-                messages.push({
-                    role: 'user',
-                    content: characterPreludePrompt,
-                    _worldInfoEntries: [
-                        ...wiGroups.before_char,
-                        ...wiGroups.after_char
-                    ]
-                });
-                safeTargetLimit += 1;
-            }
-
-            if (timelineDigestText) {
-                messages.push({
-                    role: 'user',
-                    content: timelineDigestText
-                });
-                safeTargetLimit += 1;
-            }
-
-            // 确保开场白存在 (Double check for First Message)
-            // 如果聊天记录为空，或者第一条不是开场白，且角色有开场白，则手动添加
-            // 注意：通常 chatHistory 会包含开场白，这里是为了响应用户反馈的强制保险
-            const hasFirstMesInHistory = chatHistory.value.length > 0 &&
-                chatHistory.value[0].role === 'assistant' &&
-                chatHistory.value[0].content === currentCharacter.value.first_mes;
-
-            // 如果当前历史记录的第一条是“总结”消息，则认为开场白已被总结包含，不再强制补录开场白
-            if (!hasFirstMesInHistory && currentCharacter.value.first_mes) {
-                messages.push({
-                    role: 'assistant',
-                    name: currentCharacter.value.name,
-                    content: currentCharacter.value.first_mes
-                });
-            }
-
-            // 记忆压缩：新引擎（滚动摘要）保留最近 keepFloors 轮原文，更早轮次由摘要覆盖；
-            // 旧模式逻辑仅在派生摘要层尚未建立时保留（过渡，P3 移除）。
-            let chatHistoryForContext = postprocessedChatHistory.map((message, index) => ({
-                ...message,
-                _contextFloor: index + 1
-            }));
-
-            if (memorySettings.enabled
-                && memorySummaries.value
-                && (memorySummaries.value.short || memorySummaries.value.long)) {
-                const totalFloors = chatHistoryForContext.length;
-                const keepCount = memorySettings.keepFloors;
-                if (totalFloors > keepCount) {
-                    const candidateCount = totalFloors - keepCount;
-                    const removableIndices = new Set();
-                    const contextSnapshot = buildConversationTurnSnapshot(chatHistoryForContext, { alreadyPostprocessed: true });
-                    contextSnapshot.turns.forEach(turnInfo => {
-                        if (!turnInfo.messageIndexes.every(messageIndex => messageIndex < candidateCount)) return;
-                        turnInfo.messageIndexes.forEach(messageIndex => removableIndices.add(messageIndex));
-                    });
-                    if (removableIndices.size > 0) {
-                        const newChatHistoryForContext = [];
-                        for (let idx = 0; idx < chatHistoryForContext.length; idx++) {
-                            if (!removableIndices.has(idx)) {
-                                newChatHistoryForContext.push(chatHistoryForContext[idx]);
-                            }
-                        }
-                        chatHistoryForContext = newChatHistoryForContext;
-                    }
-                }
-            }
-
-            // 添加聊天记录（按 token 预算保留最近楼层，至少保留现场窗口下限）
-            const contextBudget = getContextTokenBudget();
-            let budgetedChatHistory = chatHistoryForContext;
-            if (contextBudget > 0 && chatHistoryForContext.length > MIN_CONTEXT_FLOORS) {
-                const prefixTokens = estimateMessagesTokens(messages) + estimateTokens(timelineDigestText);
-                const historyBudget = Math.max(0, contextBudget - prefixTokens);
-                let used = 0;
-                let keepCount = 0;
-                for (let i = chatHistoryForContext.length - 1; i >= 0; i--) {
-                    const est = estimateTokens(chatHistoryForContext[i].content || '');
-                    if (keepCount >= MIN_CONTEXT_FLOORS && used + est > historyBudget) break;
-                    used += est;
-                    keepCount++;
-                }
-                if (keepCount < chatHistoryForContext.length) {
-                    budgetedChatHistory = chatHistoryForContext.slice(-Math.max(MIN_CONTEXT_FLOORS, keepCount));
-                }
-            }
-            messages = messages.concat(budgetedChatHistory
-                .map((m, index) => {
-                    const sourceIndexes = Array.isArray(m._sourceIndexes) ? m._sourceIndexes : [];
-                    const sourceMessages = sourceIndexes.length > 0
-                        ? sourceIndexes.map(sourceIndex => chatHistory.value[sourceIndex]).filter(source => source && source.role === m.role)
-                        : [m];
-                    const cleanSourceContent = (source) => {
-                        // Remove CoT content from history messages before sending to AI.
-                        const parsedData = parseCot(source.content || '');
-                        // Citations are display-only: history sent back to the
-                        // model must never contain them.
-                        let content = stripMemoryCitations(stripUiTemplateUpdateBlock(stripDisabledImageGenContext(stripUiTemplateContextInjection(parsedData.main))));
-                        const cleanSys = stripDisabledImageGenContext(parsedData.sys || '');
-                        if (cleanSys && source.role === 'user') {
-                            content += '\n\n[系统指令: ' + cleanSys + ']';
-                        }
-                        return content.trim();
-                    };
-            let cleanContent = sourceMessages
-                .map(cleanSourceContent)
-                .filter(Boolean)
-                .join('\n\n');
-
-                    return {
-                        role: m.role === 'user' ? 'user' : 'assistant',
-                        name: m.name || (m.role === 'user' ? user.name : currentCharacter.value.name),
-                        content: cleanContent,
-                        _sourceIndexes: sourceIndexes,
-                        _contextFloor: m._contextFloor
-                    };
-                })
-                .filter(m => String(m.content || '').trim())
-            );
+            let messages = baseMessages;
 
             // v6 L3: lexical auto-recall happens inside
             // buildMemoryContextForPrompt (memory-view.buildMemoryRecall);
@@ -743,400 +357,62 @@ export function useMessageSender(deps) {
                 }
             }
 
-            // Handle @D (At Depth) and other message-level injections
-            const processMessageInjections = (msgArray) => {
-                let finalMessages = [...msgArray];
-                // At Depth
-                if (wiGroups.at_depth.length > 0) {
-                    wiGroups.at_depth.sort((a, b) => (a.order || 0) - (b.order || 0));
-                    const reversedHistory = [...finalMessages].reverse();
-
-                    wiGroups.at_depth.forEach(entry => {
-                        const depth = entry.depth !== undefined ? entry.depth : 4;
-                        const content = `[${entry.comment || 'Entry'}]\n${entry.content}`;
-
-                        // Find the correct insertion point from the end of the array
-                        let countdown = depth;
-                        let targetIndex = -1;
-                        for (let i = 0; i < reversedHistory.length; i++) {
-                            // We only count user/assistant pairs as "turns" for depth
-                            if (reversedHistory[i].role === 'user' || reversedHistory[i].role === 'assistant') {
-                                countdown--;
-                            }
-                            if (countdown < 0) {
-                                targetIndex = reversedHistory.length - 1 - i;
-                                break;
-                            }
-                        }
-                        // 如果 depth 超出历史记录长度，或计算出的 targetIndex 会破坏破限多轮对话的顺序，则进行保护
-                        if (targetIndex < safeTargetLimit) targetIndex = safeTargetLimit;
-
-                        finalMessages.splice(targetIndex, 0, {
-                            role: 'user',
-                            content,
-                            _worldInfoEntries: [entry]
-                        });
-                    });
-                }
-
-                // User Top
-                if (wiGroups.user_top.length > 0) {
-                    const content = joinContent(wiGroups.user_top);
-                    const lastUserMessage = finalMessages.slice().reverse().find(m => m.role === 'user');
-                    if (lastUserMessage) {
-                        lastUserMessage.content = `${content}\n\n${lastUserMessage.content}`;
-                        lastUserMessage._worldInfoEntries = [
-                            ...(lastUserMessage._worldInfoEntries || []),
-                            ...wiGroups.user_top
-                        ];
-                    }
-                }
-
-                // Assistant Top
-                if (wiGroups.assistant_top.length > 0) {
-                    const content = joinContent(wiGroups.assistant_top);
-                    // This should be injected into the *next* assistant message,
-                    // so we add it as a system message right before the end.
-                    finalMessages.push({
-                        role: 'system',
-                        content: `[Instructions for next message]\n${content}`,
-                        _worldInfoEntries: wiGroups.assistant_top
-                    });
-                }
-
-                // UI 模板变量更新指令（B1）：不再插入对话中部（原 insertUserMessageAtDepth(..., 1)），
-                // 改为追加到最末尾，与 assistant_top 的 "Instructions for next message" 风格一致。
-                // 保证主模型读到的是最后一条指令，避免中部插入被截断或淹没。
-                const mainModelUiTemplatePrompt = buildMainModelUiTemplateUpdatePrompt();
-                if (mainModelUiTemplatePrompt) {
-                    finalMessages.push({
-                        role: 'system',
-                        content: `[Instructions for next message]\n${mainModelUiTemplatePrompt}`
-                    });
-                }
-
-                return finalMessages;
-            };
-
-            messages = processMessageInjections(messages);
-            messages = appendActiveToolReminderToLatestUserMessage(messages);
-            const activeToolContextPayload = pendingActiveToolContext.value || (activeToolDepth > 0 ? buildActiveToolResultPayload() : '');
-            if (activeToolContextPayload) {
-                messages.push({
-                    role: 'user',
-                    content: activeToolContextPayload
-                });
-                pendingActiveToolContext.value = '';
-            }
-            messages = postprocessContextMessages(messages).map((message, index, array) => ({
-                ...message,
-                content: processRegex(message.content || '', {
-                    isPrompt: true,
-                    role: message.role,
-                    depth: array.length - 1 - index
-                })
-            }));
-
-            // Escape HTML helper
-            const escapeHtml = (unsafe) => {
-                if (!unsafe) return '';
-                return unsafe
-                    .replace(/&/g, "&amp;")
-                    .replace(/</g, "&lt;")
-                    .replace(/>/g, "&gt;")
-                    .replace(/"/g, "&quot;")
-                    .replace(/'/g, "&#039;");
-            };
-
-            // Pre-calculate trigger keyword floors (only within actual scan depth range)
-            const floorInfo = new Map();
-            const scanDepthForDisplay = toNonNegativeNumber(worldInfoSettings.scanDepth, 2);
-            const maxScanDepthForDisplay = toNonNegativeNumber(worldInfoSettings.maxDepth, 0);
-
-            triggeredEntries.forEach((data, entry) => {
-                if (!data.matchedKeys) return;
-                const rawEntryScanDepth = toNonNegativeNumber(entry.scanDepth ?? scanDepthForDisplay, 0);
-                const entryScanDepth = maxScanDepthForDisplay > 0 ? Math.min(rawEntryScanDepth, maxScanDepthForDisplay) : rawEntryScanDepth;
-                const entryStart = Math.max(0, postprocessedChatHistory.length - entryScanDepth);
-
-                data.matchedKeys.forEach(k => {
-                    if (k === '常驻 (Constant)') return;
-
-                    for (let i = entryStart; i < postprocessedChatHistory.length; i++) {
-                        const text = postprocessedChatHistory[i].content;
-                        if (worldInfoKeyMatchesText(entry, k, text)) {
-                            if (!floorInfo.has(k)) floorInfo.set(k, new Set());
-                            floorInfo.get(k).add(i + 1);
-                        }
-                    }
-                });
+            // Message injection stage: @D / user_top / assistant_top /
+            // UI-template instruction / active-tool payload, then regex pass.
+            messages = applyMessageInjections({
+                messages,
+                wiGroups,
+                safeTargetLimit,
+                buildMainModelUiTemplateUpdatePrompt,
+                appendActiveToolReminderToLatestUserMessage,
+                pendingActiveToolContext,
+                activeToolDepth,
+                buildActiveToolResultPayload,
+                postprocessContextMessages,
+                processRegex
             });
 
-            const getWorldInfoTriggerText = (entry) => {
-                const entryData = triggeredEntries.get(entry);
-                if (!entryData || !entryData.matchedKeys) return '关联触发';
+            // Pre-calculate trigger keyword floors via the scan stage
+            const floorInfo = worldInfoStage.buildFloorInfo({ postprocessedChatHistory });
+            const getWorldInfoTriggerText = (entry) => worldInfoStage.getWorldInfoTriggerText(entry, floorInfo);
 
-                return entryData.matchedKeys.map(k => {
-                    if (k === '常驻 (Constant)') return '常驻';
-                    const floors = floorInfo.get(k);
-                    if (floors && floors.size > 0) {
-                        return `${k} (${Array.from(floors).map(f => 'F' + f).join(', ')})`;
-                    }
-                    return k;
-                }).join(', ');
-            };
-
-            // Compute message-level World Info injections for Context Viewer.
+            // Context Viewer snapshot stage: message-level World Info injections.
             // Deferred one tick: it walks every message and runs highlight
             // regexes, which must not delay the request the user is waiting on.
-            const buildContextViewerSnapshot = () => {
-                let globalInjectedWIs = budgetedEntries.map(entry => ({
-                    name: getWorldInfoDisplayName(entry),
-                    triggers: getWorldInfoTriggerText(entry)
-                }));
-                lastContextMessages.value = messages.map(m => {
-                    let injectedWIsMap = new Map();
-
-                    (Array.isArray(m._worldInfoEntries) ? m._worldInfoEntries : []).forEach(entry => {
-                        if (!entry) return;
-                        injectedWIsMap.set(getWorldInfoDisplayName(entry), getWorldInfoTriggerText(entry));
-                    });
-
-                    const isMemoryMessage = m.role !== 'system' && isRoleMemoryContextContent(m.content);
-
-                    // Detect Memory injections in this message
-                    if (isMemoryMessage) {
-                        const memoryContent = String(m.content || '');
-                        const memoryFragmentTagCount = (memoryContent.match(/<memory_fragment\b/gi) || []).length;
-                        const standardMemoryFragmentCloseCount = (memoryContent.match(/<\/memory_fragment>/gi) || []).length;
-                        const legacyVectorMemoryTags = memoryContent
-                            .split('\n')
-                            .filter(l => /^<第\s*.+?次对话_相似度\s+.+>$/.test(l.trim()));
-                        const vectorMemoryFragmentCount = memoryFragmentTagCount > 0
-                            ? Math.max(1, standardMemoryFragmentCloseCount > 0 ? memoryFragmentTagCount : Math.ceil(memoryFragmentTagCount / 2))
-                            : legacyVectorMemoryTags.length;
-                        const isVectorMemoryMessage = isVectorMemoryRecallContent(memoryContent);
-                        const memoryDisplayName = isVectorMemoryMessage ? '角色记忆（向量召回）' : '角色记忆';
-                        const memoryTriggerText = isVectorMemoryMessage
-                            ? `已注入 ${vectorMemoryFragmentCount} 个向量分片`
-                            : '已注入';
-                        injectedWIsMap.set(memoryDisplayName, memoryTriggerText);
-                        if (!globalInjectedWIs.some(i => i.name === memoryDisplayName)) {
-                            globalInjectedWIs.push({ name: memoryDisplayName, triggers: memoryTriggerText });
-                        }
-                    }
-
-                    let renderedContent = escapeHtml(m.content);
-                    // M2: memory citation handles ([M12], possibly chained) show
-                    // highlighted in the context viewer wherever they appear.
-                    renderedContent = renderedContent.replace(
-                        /\[M\d{1,6}\]/g,
-                        '<mark class="bg-purple-200/80 text-purple-900 border-b border-purple-400 font-bold font-mono px-0.5 rounded shadow-sm">$&</mark>'
-                    );
-                    // Sort keys by length descending to match longer phrases first
-                    const sortedKeys = Array.from(floorInfo.keys()).sort((a, b) => b.length - a.length);
-                    sortedKeys.forEach(k => {
-                        if (k.length < 1) return;
-                        const escapedK = k.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
-                        // Avoid replacing inside html tags like <mark class="...">
-                        const safeRegex = new RegExp(`(${escapedK})(?![^<]*>)`, 'gi');
-                        renderedContent = renderedContent.replace(safeRegex, '<mark class="bg-yellow-200/80 text-yellow-900 border-b border-yellow-400 font-bold px-0.5 mx-px rounded shadow-sm">$1</mark>');
-                    });
-
-                    // Highlight memory content with purple
-                    if (isMemoryMessage) {
-                        renderedContent = renderedContent.replace(
-                            /&lt;\/?(?:role_memory_vector_recall|memory_fragment)\b[\s\S]*?&gt;/g,
-                            '<mark class="bg-purple-200/80 text-purple-900 border-b border-purple-400 font-bold px-1 rounded shadow-sm">$&</mark>'
-                        );
-                        renderedContent = renderedContent.replace(
-                            /\[角色记忆[^\]]*\]/g,
-                            '<mark class="bg-purple-200/80 text-purple-900 border-b border-purple-400 font-bold px-1 rounded shadow-sm">$&</mark>'
-                        );
-                        renderedContent = renderedContent.replace(
-                            /\[——[^—]*——\]/g,
-                            '<mark class="bg-purple-100/80 text-purple-700 font-semibold px-0.5 rounded">$&</mark>'
-                        );
-                        renderedContent = renderedContent.replace(
-                            /\[向量召回[^\]]*\]/g,
-                            '<mark class="bg-teal-100/90 text-teal-800 border-b border-teal-300 font-semibold px-0.5 rounded">$&</mark>'
-                        );
-                    }
-
-                    return {
-                        role: m.role,
-                        name: m.name,
-                        content: m.content,
-                        renderedContent: renderedContent,
-                        floor: Number.isFinite(m._contextFloor) ? m._contextFloor : null,
-                        isMemory: isMemoryMessage,
-                        wiTriggers: Array.from(injectedWIsMap.entries()).map(([name, triggers]) => ({
-                            name,
-                            triggers
-                        }))
-                    };
-                });
-                // Store overall triggered entries based on actual injection order in the prompt
-                lastTriggeredWorldInfos.value = globalInjectedWIs;
-            };
+            const buildContextViewerSnapshot = () => buildContextViewerSnapshotStage({
+                messages,
+                budgetedEntries,
+                floorInfo,
+                getWorldInfoTriggerText,
+                isRoleMemoryContextContent,
+                isVectorMemoryRecallContent,
+                lastContextMessages,
+                lastTriggeredWorldInfos
+            });
             setTimeout(buildContextViewerSnapshot, 0);
 
-            const apiMessages = messages.map((message) => ({
-                role: message.role,
-                name: message.name,
-                // Attached-image descriptions (<user_image_context>) join the
-                // message text at request-build time only; the stored message
-                // keeps its original content.  _sourceIndexes resolve back to
-                // chatHistory so merged turns keep their attachments.
-                content: appendMessageImageDescriptions(message, message.content)
-            }));
-
-            // Scheme-2 anti-degenerate reminder (2026-09-04): some thinking-heavy
-            // models (e.g. deepseek-v4-flash) occasionally spend their whole output
-            // budget on reasoning and reply with an empty body ("reasoning without
-            // content").  We append a lightweight Chinese reminder to the LAST real
-            // user message in the request copy, asking the model to write an actual
-            // role-play reply after thinking.  It runs on the apiMessages copy (a
-            // fresh {role,name,content} map) so it never touches the persisted
-            // chatHistory.  Deliberately short and model-agnostic as a soft nudge
-            // (a hard system-prompt rule — scheme 1 — is held back for now).
-            appendDegeneratePreventionReminder(apiMessages);
-
-            // --- 优化后的控制台日志 ---
-            printAIRequestLogs(apiMessages, requestModel);
-            // ---------------------------
+            // Request copy: image descriptions join here only, then the
+            // scheme-2 anti-degenerate reminder rides on the last user message.
+            const apiMessages = buildApiMessages({ messages, appendMessageImageDescriptions });
 
             let generatedAssistantMessageId = null;
             let assistantMessage = null;
             let continuingAssistantMessage = continuationTargetMessage;
-            let continuationToolCall = null;
-            let continuationContentStarted = false;
-            let continuationReasoningStarted = false;
-            let rawAssistantContentForLog = '';
-            let nativeReasoningForLog = '';
             let responseUsage = null;
 
-            if (continuingAssistantMessage && continuationToolCallId && Array.isArray(continuingAssistantMessage.toolCalls)) {
-                continuationToolCall = continuingAssistantMessage.toolCalls.find(call => call && call.id === continuationToolCallId) || null;
-                if (continuationToolCall && typeof continuationToolCall.reasoning !== 'string') continuationToolCall.reasoning = '';
-            }
-
-            const prepareAssistantMessageForAppend = (message) => {
-                if (!message) return null;
-                if (!message.id) message.id = generateUUID();
-                if (typeof message.content !== 'string') message.content = '';
-                if (typeof message.reasoning !== 'string') message.reasoning = '';
-                if (message.isCotOpen === undefined) message.isCotOpen = false;
-                if (message.isReasoningOpen === undefined) message.isReasoningOpen = true;
-                if (message.isReasoningUserToggled === undefined) message.isReasoningUserToggled = false;
-                if (message.isReasoningAutoCollapsed === undefined) message.isReasoningAutoCollapsed = false;
-                message.shouldAnimate = !continuingAssistantMessage;
-                return message;
-            };
-
-            const pendingStreamAppends = new Map();
-            let streamAppendTimer = null;
-
-            const commitAssistantText = (message, field, text) => {
-                if (!message || !text) return;
-                const isContinuation = continuingAssistantMessage && message.id === continuingAssistantMessage.id;
-                const startedKey = field === 'reasoning' ? 'continuationReasoningStarted' : 'continuationContentStarted';
-                const hasStarted = field === 'reasoning' ? continuationReasoningStarted : continuationContentStarted;
-
-                if (field === 'content' && message._activeToolCaptureActive) {
-                    message._activeToolPendingText = `${message._activeToolPendingText || ''}${text}`;
-                    promoteActiveToolCallsFromAssistant(message);
-                    if (isContinuation) {
-                        if (!hasStarted) continuationContentStarted = true;
-                        activeToolContinuationHasResponse.value = true;
-                    }
-                    return;
-                }
-
-                const existing = String(message[field] || '');
-
-                if (isContinuation && !hasStarted && existing.trim()) {
-                    message[field] = existing.replace(/\s+$/, '') + '\n\n' + text;
-                } else {
-                    message[field] = existing + text;
-                }
-
-                if (isContinuation && !hasStarted) {
-                    if (startedKey === 'continuationReasoningStarted') continuationReasoningStarted = true;
-                    else continuationContentStarted = true;
-                }
-                if (field === 'content') {
-                    promoteActiveToolCallsFromAssistant(message);
-                }
-                if (isContinuation) activeToolContinuationHasResponse.value = true;
-            };
-
-            const flushStreamAppends = () => {
-                if (streamAppendTimer) clearTimeout(streamAppendTimer);
-                streamAppendTimer = null;
-                const pending = [...pendingStreamAppends.values()];
-                pendingStreamAppends.clear();
-                pending.forEach(({ message, field, text }) => commitAssistantText(message, field, text));
-            };
-
-            const appendAssistantText = (message, field, text) => {
-                if (!message || !text) return;
-                if (!settings.stream || !isReceiving.value) {
-                    commitAssistantText(message, field, text);
-                    return;
-                }
-                const key = `${message.id || 'pending'}:${field}`;
-                const pending = pendingStreamAppends.get(key);
-                if (pending) pending.text += text;
-                else pendingStreamAppends.set(key, { message, field, text });
-                if (!streamAppendTimer) streamAppendTimer = setTimeout(
-                    flushStreamAppends,
-                    RPHRuntimePolicy?.limits?.streamFlushMs || 50
-                );
-            };
-
-            const appendAssistantReasoning = (message, text) => {
-                if (!message || !text) return;
-                if (continuationToolCall && continuingAssistantMessage && message.id === continuingAssistantMessage.id) {
-                    appendAssistantText(message, 'reasoning', text);
-                    return;
-                }
-                appendAssistantText(message, 'reasoning', text);
-            };
-
-            const createAssistantMessage = (content = '', reasoning = '') => reactive({
-                role: 'assistant',
-                name: currentCharacter.value.name,
-                content: content || '',
-                reasoning: reasoning || '',
-                id: generateUUID(),
-                shouldAnimate: true,
-                isCotOpen: false,
-                isReasoningOpen: true,
-                isReasoningUserToggled: false,
-                isReasoningAutoCollapsed: false,
-                storageStatus: 'draft'
+            // Assistant stream sink: message creation + streamed append
+            // machinery (batching, continuation join, active-tool capture).
+            const sink = createAssistantStreamSink({
+                settings,
+                isReceiving,
+                chatHistory,
+                currentCharacter,
+                activeToolContinuationHasResponse,
+                promoteActiveToolCallsFromAssistant,
+                startDraftPersistence,
+                continuingAssistantMessage,
+                continuationToolCallId
             });
-
-            const ensureAssistantMessage = (content = '', reasoning = '') => {
-                if (assistantMessage) return assistantMessage;
-                if (continuingAssistantMessage) {
-                    assistantMessage = prepareAssistantMessageForAppend(continuingAssistantMessage);
-                    assistantMessage.storageStatus = 'draft';
-                    if (reasoning) appendAssistantReasoning(assistantMessage, reasoning);
-                    if (content) appendAssistantText(assistantMessage, 'content', content);
-                    isReceiving.value = true;
-                    startDraftPersistence(assistantMessage);
-                    return assistantMessage;
-                }
-
-                assistantMessage = createAssistantMessage(content, reasoning);
-                promoteActiveToolCallsFromAssistant(assistantMessage);
-                chatHistory.value.push(assistantMessage);
-                isReceiving.value = true;
-                startDraftPersistence(assistantMessage);
-                return assistantMessage;
-            };
 
             try {
                         // 2026-08-28: guard against an empty chat-provider key. Servers
@@ -1307,239 +583,40 @@ export function useMessageSender(deps) {
                             }
                         }
 
-                        // Check Content-Type to determine if we should stream
+                        // Response reading stage: SSE chunk loop or
+                        // JSON / forced-SSE text into the assistant sink.
                         const contentType = response.headers.get('content-type');
-                        const isStream = settings.stream && contentType && contentType.includes('text/event-stream');
-
-                        if (isStream) {
-                            const reader = response.body.getReader();
-                            const decoder = new TextDecoder();
-                            let buffer = '';
-                            let pendingNativeReasoning = '';
-                            let nativeReasoningFlushRaf = null;
-                            const applyPendingNativeReasoning = () => {
-                                if (!assistantMessage || !pendingNativeReasoning) return;
-                                appendAssistantReasoning(assistantMessage, pendingNativeReasoning);
-                                pendingNativeReasoning = '';
-                            };
-                            const scheduleNativeReasoningFlush = () => {
-                                if (!assistantMessage || !pendingNativeReasoning || nativeReasoningFlushRaf) return;
-                                nativeReasoningFlushRaf = requestAnimationFrame(() => {
-                                    nativeReasoningFlushRaf = null;
-                                    applyPendingNativeReasoning();
-                                });
-                            };
-                            const flushNativeReasoning = () => {
-                                if (!assistantMessage || !pendingNativeReasoning) return;
-                                if (nativeReasoningFlushRaf) {
-                                    cancelAnimationFrame(nativeReasoningFlushRaf);
-                                    nativeReasoningFlushRaf = null;
-                                }
-                                applyPendingNativeReasoning();
-                            };
-
-                            while (true) {
-                                const { done, value } = await raceWithTimeout(
-                                    reader.read(),
-                                    chatGuard.getRemainingMs(),
-                                    () => {
-                                        abortForChatTimeout(chatGuard.getTimeout(Date.now() + 5) || {
-                                            message: 'Generation stream timed out',
-                                            stage: chatGuard.hasMeaningful() ? 'timed_out_streaming' : 'timed_out_waiting_first_token'
-                                        });
-                                        reader.cancel?.().catch?.(() => { });
-                                    },
-                                    chatGuard.hasMeaningful()
-                                        ? 'Generation stream idle timed out'
-                                        : 'Generation first token timed out',
-                                    generationController.signal
-                                );
-                                if (done) break;
-                                requestDiagnostic?.networkChunk(value?.byteLength || 0);
-
-                                buffer += decoder.decode(value, { stream: true });
-                                const lines = buffer.split('\n');
-                                buffer = lines.pop();
-
-                                for (const line of lines) {
-                                    const trimmedLine = line.trim();
-                                    if (!trimmedLine) continue;
-
-                                    if (trimmedLine.startsWith('data:')) {
-                                        const dataStr = trimmedLine.slice(5).trimStart();
-                                        if (dataStr === '[DONE]') continue;
-
-                                        try {
-                                            const data = JSON.parse(dataStr);
-                                            const apiError = extractApiErrorMessage(data, response.status);
-                                            if (apiError) throwApiError(apiError);
-                                            responseUsage = getApiUsagePayload(data) || responseUsage;
-
-                                            const choice = data.choices?.[0];
-                                            if (!choice) continue;
-
-                                            const delta = choice.delta || choice.message || {};
-                                            const rawContent = delta.content || '';
-                                            if (rawContent) rawAssistantContentForLog += rawContent;
-                                            const content = (!assistantMessage && !String(rawContent).trim()) ? '' : rawContent;
-                                            const reasoning = extractNativeReasoning(delta) || extractNativeReasoning(choice);
-                                            markMeaningfulChatActivity(rawContent, reasoning);
-                                            if (reasoning) nativeReasoningForLog += reasoning;
-                                            requestDiagnostic?.reasoning(reasoning);
-                                            requestDiagnostic?.content(rawContent);
-
-                                            if (content || reasoning) {
-                                                let seededContent = false;
-                                                let seededReasoning = false;
-                                                if (!assistantMessage) {
-                                                    if (reasoning) {
-                                                        isThinking.value = true;
-                                                    }
-                                                    assistantMessage = ensureAssistantMessage(content, reasoning);
-                                                    seededContent = !!content;
-                                                    seededReasoning = !!reasoning;
-                                                    if (seededContent && !reasoning) {
-                                                        isThinking.value = false;
-                                                        collapseNativeReasoning(assistantMessage);
-                                                    }
-                                                    await nextTick();
-                                                }
-
-                                                if (reasoning && !seededReasoning) {
-                                                    pendingNativeReasoning += reasoning;
-                                                    isThinking.value = true;
-                                                    scheduleNativeReasoningFlush();
-                                                }
-
-                                                if (content && !seededContent) {
-                                                    flushNativeReasoning();
-                                                    appendAssistantText(assistantMessage, 'content', content);
-                                                    isThinking.value = false;
-                                                    collapseNativeReasoning(assistantMessage);
-                                                }
-
-                                            }
-                                        } catch (e) {
-                                            if (e.isApiError) throw e;
-                                            if (/error/i.test(dataStr)) throw new Error(formatApiErrorMessage(response.status, dataStr));
-                                            console.warn('Error parsing stream chunk:', e);
-                                        }
-                                    }
-                                }
-                            }
-                            flushNativeReasoning();
-                            if (!chatGuard.hasMeaningful()) {
-                                throw new Error('模型结束了流式响应，但没有返回正文或思维内容');
-                            }
-                        } else {
-                            // Non-streaming response handling
-                            // Compatibility Fix: Some APIs force return SSE format even if stream=false
-                            // We read as text first to handle both valid JSON and "forced stream" text
-                            const rawText = await raceWithTimeout(
-                                response.text(),
-                                chatGuard.getRemainingMs(),
-                                () => abortForChatTimeout(chatGuard.getTimeout(Date.now() + 5) || {
-                                    message: 'Generation first token timed out',
-                                    stage: 'timed_out_waiting_first_token'
-                                }),
-                                'Generation first token timed out',
-                                generationController.signal
-                            );
-                            requestDiagnostic?.networkChunk(new TextEncoder().encode(rawText).byteLength);
-                            let content = '';
-
-                            try {
-                                // 1. Try parsing as standard JSON
-                                const data = JSON.parse(rawText);
-                                const apiError = extractApiErrorMessage(data, response.status);
-                                if (apiError) throwApiError(apiError);
-                                responseUsage = getApiUsagePayload(data) || responseUsage;
-
-                                const msg = data.choices?.[0]?.message || {};
-                                content = msg.content || '';
-                                const reasoning = extractNativeReasoning(msg) || extractNativeReasoning(data.choices?.[0]);
-                                markMeaningfulChatActivity(content, reasoning);
-                                if (content) rawAssistantContentForLog += content;
-                                if (reasoning) nativeReasoningForLog += reasoning;
-                                requestDiagnostic?.reasoning(reasoning);
-                                requestDiagnostic?.content(content);
-
-                                if (reasoning && !content) {
-                                    isThinking.value = true;
-                                } else {
-                                    isThinking.value = false;
-                                }
-
-                                if (content || reasoning) {
-                                    assistantMessage = ensureAssistantMessage(content, reasoning);
-                                    if (!continuingAssistantMessage) {
-                                        assistantMessage.isReasoningOpen = !(reasoning && content);
-                                        assistantMessage.isReasoningAutoCollapsed = !!(reasoning && content);
-                                    } else if (reasoning && content) {
-                                        collapseNativeReasoning(assistantMessage);
-                                    }
-                                }
-                            } catch (e) {
-                                if (e.isApiError) throw e;
-                                // 2. If JSON fails, try parsing as SSE text (data: {...})
-                                // This handles cases where API returns stream format even if stream=false
-                                console.log('Non-standard JSON response detected, attempting manual SSE parsing...');
-                                const lines = rawText.split('\n');
-                                let finalReasoning = '';
-                                for (const line of lines) {
-                                    const trimmedLine = line.trim();
-                                    if (trimmedLine.startsWith('data:')) {
-                                        const dataStr = trimmedLine.replace(/^data:\s*/, '');
-                                        if (dataStr === '[DONE]') continue;
-                                        try {
-                                            const chunk = JSON.parse(dataStr);
-                                            const apiError = extractApiErrorMessage(chunk, response.status);
-                                            if (apiError) throwApiError(apiError);
-                                            responseUsage = getApiUsagePayload(chunk) || responseUsage;
-
-                                            const choice = chunk.choices?.[0];
-                                            if (!choice) continue;
-
-                                            const delta = choice.delta || choice.message || {};
-                                            const chunkContent = delta.content || '';
-                                            const chunkReasoning = extractNativeReasoning(delta) || extractNativeReasoning(choice);
-                                            markMeaningfulChatActivity(chunkContent, chunkReasoning);
-
-                                            if (chunkContent) {
-                                                content += chunkContent;
-                                                rawAssistantContentForLog += chunkContent;
-                                            }
-                                            if (chunkReasoning) {
-                                                finalReasoning += chunkReasoning;
-                                                nativeReasoningForLog += chunkReasoning;
-                                            }
-                                            requestDiagnostic?.reasoning(chunkReasoning);
-                                            requestDiagnostic?.content(chunkContent);
-                                        } catch (err) {
-                                            if (err.isApiError) throw err;
-                                            if (/error/i.test(dataStr)) throw new Error(formatApiErrorMessage(response.status, dataStr));
-                                            // Ignore invalid chunks
-                                        }
-                                    }
-                                }
-
-                                if (content || finalReasoning) {
-                                    assistantMessage = ensureAssistantMessage(content, finalReasoning);
-                                    if (!continuingAssistantMessage) {
-                                        assistantMessage.isReasoningOpen = !(finalReasoning && content);
-                                        assistantMessage.isReasoningAutoCollapsed = !!(finalReasoning && content);
-                                    } else if (finalReasoning && content) {
-                                        collapseNativeReasoning(assistantMessage);
-                                    }
-
-                                }
-                            }
-                            if (!chatGuard.hasMeaningful() || !assistantMessage) {
-                                throw new Error('模型返回了空响应，没有正文或思维内容');
-                            }
+                        const { isStream: responseWasStreamed, responseUsage: readerUsage } = await readChatResponse({
+                            response,
+                            contentType,
+                            settings,
+                            sink,
+                            continuingAssistantMessage,
+                            isThinking,
+                            collapseNativeReasoning,
+                            extractNativeReasoning,
+                            extractApiErrorMessage,
+                            formatApiErrorMessage,
+                            getApiUsagePayload,
+                            throwApiError,
+                            markMeaningfulChatActivity,
+                            abortForChatTimeout,
+                            raceWithTimeout,
+                            generationController,
+                            requestDiagnostic,
+                            chatGuard
+                        });
+                        responseUsage = readerUsage;
+                        assistantMessage = sink.current;
+                        if (responseWasStreamed && !chatGuard.hasMeaningful()) {
+                            throw new Error('模型结束了流式响应，但没有返回正文或思维内容');
+                        }
+                        if (!responseWasStreamed && (!chatGuard.hasMeaningful() || !assistantMessage)) {
+                            throw new Error('模型返回了空响应，没有正文或思维内容');
                         }
 
-                        flushStreamAppends();
+                        sink.flushStreamAppends();
+
 
                         // Style filter (upstream STA1N parity): strip blocked-style
                         // fragments from the finalized assistant body before the
@@ -1599,12 +676,6 @@ export function useMessageSender(deps) {
                                 });
                             }
                             generatedAssistantMessageId = degenerateEmptyReply ? null : assistantMessage.id;
-                            console.groupCollapsed('📬 AI 响应接收完毕');
-                            console.log('AI返回的完整内容:', formatAIResponseForConsole(
-                                rawAssistantContentForLog || assistantMessage.content,
-                                nativeReasoningForLog || assistantMessage.reasoning
-                            ));
-                            console.groupEnd();
 
                             if (!degenerateEmptyReply && settings.uiTemplateEnabled && settings.uiTemplateMainModelAnalysis) {
                                 const uiTemplateUpdateResult = applyMainModelUiTemplateUpdates(assistantMessage, requestModel);
@@ -1683,13 +754,11 @@ export function useMessageSender(deps) {
                     showToast('生成失败', 'error', 5000, buildDiagnosticsToastAction?.());
                 }
             } finally {
-                flushStreamAppends();
+                sink.flushStreamAppends();
                 scheduleChatStatsRecompute(0);
                 stopDraftPersistence();
                 if (assistantMessage) assistantMessage.storageStatus = 'final';
-                if (continuationToolCall && continuationToolCall.status === 'continuing') {
-                    continuationToolCall.status = 'done';
-                }
+                sink.finalizeContinuation();
                 collapseActiveNativeReasoning();
                 // 存储写入可能被原生事务长期挂起，不能让它继续占住生成锁和读秒 UI。
                 // saveChatHistoryNow 自身按队列保证顺序，后续保存仍会排在本次最终快照之后。

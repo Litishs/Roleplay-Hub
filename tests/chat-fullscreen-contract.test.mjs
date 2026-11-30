@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 const source = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
-const toggleSrc = (source.match(/const toggleChatFullscreen = async \(\) => \{[\s\S]*?\n        \};/) || [''])[0];
+const toggleSrc = (source.match(/const toggleChatFullscreen = async \(\) => \{[\s\S]*?\n {8}\};/) || [''])[0];
 
 test('chat fullscreen exit branch is keyed on UI state, not the native element', () => {
     // Regression: in WebViews where requestFullscreen silently no-ops,

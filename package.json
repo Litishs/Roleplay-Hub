@@ -9,17 +9,18 @@
         "build:umd-shims": "node scripts/build-umd-shims.mjs",
         "build:web": "npm run prepare:vendor && npm run build:css && npm run build:umd-shims && npm run build:js && node scripts/build-web.mjs",
         "test": "node --test tests/*.test.mjs",
+        "lint": "eslint .",
         "android:sync": "npm run build:web && cap sync android",
         "android:open": "cap open android",
         "android:debug": "npm run android:sync && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android-debug.ps1",
         "android:release": "npm run android:sync && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-android-release.ps1",
-        "build:js": "vite build" ,
+        "build:js": "vite build",
         "dev": "vite"
     },
     "dependencies": {
         "@capacitor/android": "^7.6.9",
-        "@capacitor/app": "^7.1.0",
-        "@capacitor/browser": "^7.0.2",
+        "@capacitor/app": "^7.1.2",
+        "@capacitor/browser": "^7.0.5",
         "@capacitor/core": "^7.4.0",
         "@capacitor/filesystem": "^7.1.4",
         "@fontsource-variable/lora": "^5.2.8",
@@ -31,13 +32,17 @@
     },
     "devDependencies": {
         "@capacitor/cli": "^7.4.0",
-        "@happy-dom/global-registrator": "^20.14.0",
+        "@eslint/js": "^10.0.1",
+        "@happy-dom/global-registrator": "^21.0.4",
         "@vitejs/plugin-vue": "^6.0.8",
         "@vue/test-utils": "^2.5.0",
         "daisyui": "^4.12.24",
-        "happy-dom": "^20.14.0",
+        "eslint": "^10.15.0",
+        "eslint-plugin-vue": "^10.12.1",
+        "globals": "^17.14.0",
+        "happy-dom": "^21.0.4",
         "tailwindcss": "^3.4.17",
         "tar": "^7.5.22",
-        "vite": "^8.2.2"
+        "vite": "^8.4.0"
     }
 }

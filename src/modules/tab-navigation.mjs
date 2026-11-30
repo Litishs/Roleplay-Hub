@@ -47,4 +47,4 @@ const recordViewChange = (stack, from, to, limit = NAV_STACK_LIMIT) => {
     return next.length > limit ? next.slice(next.length - limit) : next;
 };
 
-export { TAB_ORDER, VIEW_TAB, NAV_STACK_LIMIT, tabOfView, isTabRoot, recordViewChange };
+export { TAB_ORDER, NAV_STACK_LIMIT, tabOfView, isTabRoot, recordViewChange };

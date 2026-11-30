@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 test('chat input uses a textarea with IME-safe handlers', async () => {
-  const [html, source, messageInput, utils] = await Promise.all([
+  const [_html, source, messageInput, _utils] = await Promise.all([
     readFile(new URL('../index.html', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/chat/MessageInput.vue', import.meta.url), 'utf8'),

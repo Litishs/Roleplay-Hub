@@ -50,7 +50,7 @@ const wrapLooseCitationText = (documentNode) => {
     const isInline = (node) => node && (node.nodeType === 3
         || (node.nodeType === 1 && !BLOCK_TAG_PATTERN.test(node.tagName)));
     [...body.childNodes].forEach((node) => {
-        if (node.parentNode !== body || node.nodeType !== 3 || !/[\[［]\s*M\d/.test(node.nodeValue)) return;
+        if (node.parentNode !== body || node.nodeType !== 3 || !/[[［]\s*M\d/.test(node.nodeValue)) return;
         let start = node;
         let end = node;
         while (isInline(start.previousSibling)) start = start.previousSibling;

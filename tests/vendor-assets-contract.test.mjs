@@ -29,3 +29,16 @@ test("the vendor copy script strips the reference while copying", async () => {
     assert.match(source, /await copyWithoutSourceMap\(/, "the copy loop must go through the helper");
     assert.doesNotMatch(source, /await copyFile\(/, "no raw copyFile may bypass the stripper");
 });
+
+test("the vendor script wipes its output directory before copying (2026-11-27 audit P0 #3)", async () => {
+    const source = await read("../scripts/prepare-vendor.mjs");
+    assert.match(source, /import \{ mkdir, rm \} from 'node:fs\/promises';/,
+        "the script must import rm so it can clear its output directory");
+    const wipe = source.indexOf("await rm(target, { recursive: true, force: true });");
+    const firstCopy = source.indexOf("await copyWithoutSourceMap(");
+    assert.ok(wipe !== -1, "the script must rm -rf assets/vendor before copying — " +
+        "stale files from removed features (components.js, localforage.min.js) otherwise " +
+        "survive every rebuild and ship into dist/ and local APKs");
+    assert.ok(firstCopy !== -1, "the script must still copy the vendor files");
+    assert.ok(wipe < firstCopy, "the wipe must happen before the first copy");
+});

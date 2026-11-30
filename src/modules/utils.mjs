@@ -137,7 +137,7 @@ export const cleanActiveToolCallReason = (value) => String(value || '')
             .replace(/<\/\s*reason\s*>?\s*$/i, '')
             .trim();
 
-export const escapeRegexText = (value) => String(value || '').replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+export const escapeRegexText = (value) => String(value || '').replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
 
 export const stripCodeBlocksForToolDetection = (text) => String(text || '')
             .replace(/```[\s\S]*?```/g, '')
@@ -184,34 +184,6 @@ export const buildKeywordToolSnippet = (text, matchedTerms) => {
         };
 
 export const yieldToBrowser = () => new Promise(resolve => setTimeout(resolve, 0));
-
-export const printAIRequestLogs = (messages, modelName) => {
-            console.group('%c🚀 AI 请求详情', 'color: #10b981; font-weight: bold; font-size: 14px;');
-            console.log(`%c🤖 模型: %c${modelName}`, 'font-weight: bold;', 'color: #3b82f6;');
-
-            console.log(`%c📦 发送消息列表 (${messages.length} 条):`, 'font-weight: bold;');
-
-            // 单独展示系统提示词
-            const sysMsg = messages.find(m => m.role === 'system');
-            if (sysMsg) {
-                console.groupCollapsed('%c🛠️ 查看系统提示词 (System Prompt)', 'color: #ef4444; font-weight: bold;');
-                console.log(sysMsg.content);
-                console.groupEnd();
-            }
-
-            console.groupCollapsed('%c📝 查看完整消息列表', 'color: #f59e0b; font-weight: bold;');
-            console.table(messages.map(m => ({
-                'Role': m.role,
-                'Name': m.name || (m.role === 'system' ? 'System' : 'Unknown'),
-                'Content': m.content.length > 100 ? m.content.substring(0, 100) + '...' : m.content
-            })));
-            // 打印完整内容以供复制
-            console.log('完整消息对象:', messages);
-            console.groupEnd();
-
-            console.log('%c✅ 请求已发送，等待响应...', 'color: #10b981;');
-            console.groupEnd();
-        };
 
 export const runWithConcurrency = async (items, limit, worker) => {
             const results = new Array(items.length);
@@ -272,13 +244,6 @@ export const stringifyErrorDetail = (detail) => {
             }
         };
 
-export const formatAIResponseForConsole = (content = '', reasoning = '') => {
-            const reasoningText = String(reasoning || '').trim();
-            const contentText = String(content || '');
-            if (!reasoningText) return contentText;
-            return `<thinking>\n${reasoningText}\n</thinking>${contentText ? `\n\n${contentText}` : ''}`;
-        };
-
 export const yieldToUi = () => new Promise(resolve => {
             if (typeof requestAnimationFrame === 'function') {
                 requestAnimationFrame(() => setTimeout(resolve, 0));
@@ -313,14 +278,27 @@ export const isEditableElement = (el) => {
 // app.mjs 的 handleExecutableFrameMessage 校验。
 export const EXECUTABLE_FRAME_CHANNEL = 'rph-executable-frame';
 
-export const buildExecutableHtmlDocument = (rawHtml) => {
+// 角色卡 / UI 模板 executable-html iframe 的统一 sandbox（app.mjs 与
+// ui-template-frame.mjs 共用这一份字面量）。刻意不含 allow-same-origin：
+// srcdoc 文档本来会继承父文档的源，配上 allow-scripts 等于完全没有隔离——
+// 脚本能读到 window.__RPH__、RPHStorage、Capacitor 插件桥，也就是 API Key
+// 和整个聊天库。同理不含 allow-top-navigation*（劫持 WebView 导航）和
+// allow-popups-to-escape-sandbox（弹窗脱离沙箱约束）。
+export const EXECUTABLE_FRAME_SANDBOX = 'allow-scripts allow-forms allow-popups allow-modals allow-downloads allow-pointer-lock allow-presentation';
+
+export const buildExecutableHtmlDocument = (rawHtml, options = {}) => {
+            const { transparentBaseline = false } = options;
             const metaViewport = '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">';
             // 卡片文档的浅色基线（2026-11-26）。卡片是作者按浅色主题写的独立沙箱：
             // body 通常不带背景、文字多为深色（#111827 之类）。应用切成深色主题时，
             // 宿主 iframe 外壳若跟着变深，就会出现「深底深字」。这里显式给卡片文档
             // 一个白底 + 深色默认文字，让卡片在两种主题下都按自己的浅色设计呈现；
             // 想适配深色的卡片本来就会自己写背景与颜色，这两条会被覆盖。
-            const lightBaseline = 'html,body{background:#ffffff;color:#111827;}';
+            // UI 模板面板（transparentBaseline）例外：它们在 shadow DOM 时代是透明
+            // 底、跟随宿主卡片背景，白底会在深色模式下突兀。
+            const lightBaseline = transparentBaseline
+                ? 'html,body{background:transparent;color:#111827;}'
+                : 'html,body{background:#ffffff;color:#111827;}';
             const hudCSS = '.sinan-hud{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;padding:12px;background:linear-gradient(to bottom right,rgba(255,255,255,0.9),rgba(255,255,255,0.6));border-radius:12px;border:1px solid rgba(0,0,0,0.08);backdrop-filter:blur(4px)}.char-card{flex:1 1 140px;background:#fff;padding:10px;border-radius:8px;border-left:4px solid #ddd;box-shadow:0 2px 6px rgba(0,0,0,0.04);display:flex;flex-direction:column;gap:4px;font-size:12px;position:relative;overflow:hidden;transition:transform 0.2s}.char-card:hover{transform:translateY(-2px);box-shadow:0 4px 8px rgba(0,0,0,0.1)}.char-name{font-weight:700;font-size:14px;color:#374151;display:flex;justify-content:space-between;align-items:center}.char-mood{color:#6b7280;font-size:12px}.char-loc{color:#9ca3af;font-size:11px;margin-top:auto;padding-top:4px}.bar-bg{height:4px;background:#f3f4f6;border-radius:2px;overflow:hidden;margin-top:6px}.bar-fill{height:100%;background:#10b981;border-radius:2px}.c-tongqiu{border-left-color:#f59e0b}.c-tongqiu .bar-fill{background:#f59e0b}.c-yufan{border-left-color:#3b82f6}.c-yufan .bar-fill{background:#3b82f6}.c-linghu{border-left-color:#8b5cf6}.c-linghu .bar-fill{background:#8b5cf6}.c-chongtian{border-left-color:#ef4444}.c-chongtian .bar-fill{background:#ef4444}';
             const resetStyle = '<style>html,body{margin:0!important;padding:0!important;width:100%!important;height:auto!important;min-height:auto!important;word-wrap:break-word!important;box-sizing:border-box!important;overflow:hidden!important;}' + lightBaseline + '::-webkit-scrollbar{display:none;}*,*::before,*::after{box-sizing:inherit!important;}img,video,canvas,svg{max-width:100%!important;height:auto!important;}table{display:block!important;overflow-x:auto!important;max-width:100%!important;}pre{white-space:pre-wrap!important;word-wrap:break-word!important;max-width:100%!important;}.container,.reality-panel,.app-container{max-width:100%!important;width:100%!important;margin:0!important;border-radius:0!important;box-shadow:none!important;border:none!important;height:auto!important;min-height:0!important;}body>div:first-child{margin:0!important;max-width:100%!important;height:auto!important;min-height:0!important;}#app{height:auto!important;min-height:auto!important;}.bottom-safe{display:none!important;height:0!important;min-height:0!important;margin:0!important;padding:0!important;}' + hudCSS + '</style>';
             // 绝对化 jQuery 地址：opaque 源的 srcdoc 文档解析相对 URL 时不再有可靠的
@@ -328,7 +306,9 @@ export const buildExecutableHtmlDocument = (rawHtml) => {
             const jqueryUrl = typeof location !== 'undefined' && location.href
                 ? new URL('/assets/vendor/jquery.min.js', location.href).href
                 : '/assets/vendor/jquery.min.js';
-            const jqueryScript = `<script src="${jqueryUrl}" defer><\/script>`;
+            // <${'/'}script> below assembles the closing tag so this bundle never
+            // carries a literal, escaped </script> sequence (identical output).
+            const jqueryScript = `<script src="${jqueryUrl}" defer><${'/'}script>`;
             // 卡片文档与宿主之间只有 postMessage 一条通道。iframe 的 sandbox 不含
             // allow-same-origin（见 app.mjs 的 htmlIframeSandbox），所以 window.parent、
             // window.frameElement 在这里都够不到宿主：高度上报、焦点上报、triggerSlash
@@ -430,7 +410,8 @@ export const buildExecutableHtmlDocument = (rawHtml) => {
                         setInterval(updateHeight, 1000);
                     }
                     if (document.readyState === 'complete') updateHeight();
-                <\/script>
+                <${'/'}script>
+
             `;
 
             let content = rawHtml || '';

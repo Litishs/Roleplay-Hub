@@ -71,7 +71,7 @@ test('chat payload carries reasoning_effort only when set', async () => {
 
 test('app.mjs defines the reasoning slider and latest-main-usage computed', async () => {
   const source = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
-  assert.match(source, /const reasoningEffortOptions = \[[\s\S]*?value: 'none', label: '关闭'[\s\S]*?value: 'max', label: '最高（max）'[\s\S]*?value: '', label: '默认' \}\n        \];/);
+  assert.match(source, /const reasoningEffortOptions = \[[\s\S]*?value: 'none', label: '关闭'[\s\S]*?value: 'max', label: '最高（max）'[\s\S]*?value: '', label: '默认' \}\n {8}\];/);
   assert.match(source, /const reasoningEffortSlider = computed\(\{\s*get: \(\) => Math\.max\(0, reasoningEffortOptions\.findIndex\(option => option\.value === settings\.reasoningEffort\)\),\s*set: index => \{ settings\.reasoningEffort = reasoningEffortOptions\[index\]\?\.value \|\| ''; \}\s*\}\);/);
   assert.match(source, /const reasoningEffortLabel = computed\(\(\) => reasoningEffortOptions\[reasoningEffortSlider\.value\]\.label\);/);
   assert.match(source, /const latestMainTokenUsage = computed\(\(\) => \(\s*tokenUsageHistory\.value\.find\(entry => entry\.type === 'chat'\) \|\| null\s*\)\);/);
@@ -103,9 +103,14 @@ test('MessageInput panel hosts the stage-2 controls and usage bar', async () => 
 
 test('immersive-mode toggle re-reveals bubbles whose reveal class was wiped', async () => {
   const source = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
-  // A dedicated watcher re-observes unrevealed bubbles after the immersive flip:
-  // Vue re-renders the rows and the class binding wipes the DOM-added reveal-active.
-  assert.match(source, /watch\(\(\) => settings\.immersiveMode, async \(\) => \{\s*await nextTick\(\);[\s\S]*?scrollRevealObserver\.unobserve\(el\);\s*scrollRevealObserver\.observe\(el\);/);
+  // The immersive flip routes through the generalized revealVisibleBubbles
+  // helper: viewport rows are revealed directly (device bug1: rows rendered
+  // while the chat view was hidden kept opacity 0 after the view returned,
+  // because the IntersectionObserver callback never fired for them) and the
+  // rest get a fresh observe so the IO can re-fire.
+  assert.match(source, /watch\(\(\) => settings\.immersiveMode, revealVisibleBubbles\);/);
+  assert.match(source, /const revealVisibleBubbles = async \(\) => \{[\s\S]*?el\.classList\.add\('reveal-active'\);[\s\S]*?scrollRevealObserver\.unobserve\(el\);/);
+  assert.match(source, /watch\(currentView, \(view\) => \{[\s\S]*?if \(view === 'chat'\) revealVisibleBubbles\(\);/);
 });
 
 test('request diagnostics snapshot records the reasoning effort param', async () => {

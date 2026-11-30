@@ -27,8 +27,8 @@ import { MEMORY_CITATION_COT_LINE } from '../src/modules/memory-citation.mjs';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8').then(t => t.replace(/\r\n/g, '\n'));
 const app = await read('src/modules/app.mjs');
-const loader = await read('src/composables/useDataLoader.mjs');
-const sender = await read('src/composables/useMessageSender.mjs');
+const _loader = await read('src/composables/useDataLoader.mjs');
+const _sender = await read('src/composables/useMessageSender.mjs');
 const storageRepo = await read('src/modules/storage-repository.mjs');
 
 // Final order produced by replicating upstream app.js syncBuiltinPreset calls

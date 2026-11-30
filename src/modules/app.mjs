@@ -1,5 +1,5 @@
 import * as Vue from 'vue';
-const { createApp, ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick, provide, h, markRaw, toRaw, isRef, watchEffect, shallowRef, triggerRef, defineComponent, withScopeId, Suspense, Teleport, Transition, TransitionGroup, KeepAlive, defineAsyncComponent } = Vue;
+const { createApp, ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick, provide, defineAsyncComponent } = Vue;
 
 // Configure marked to disable indented code blocks
 // This allows indented HTML (like details/summary) to be rendered as HTML instead of code
@@ -7,7 +7,7 @@ marked.use({
     breaks: true,
     tokenizer: {
         // Disable the indentation-based code block tokenizer
-        code(src) {
+        code(_src) {
             return undefined;
         }
     }
@@ -32,7 +32,7 @@ const RPHUpdateChecker = { compareVersions, checkForUpdate, fetchLatestRelease, 
 const IMAGE_GEN_BASE_URL = 'https://nai.sta1n.cn';
 
 import { RPHChatPersistence } from './chat-persistence.mjs';
-import { initSwipes, captureActiveCandidate, appendSwipeCandidate, normalizeSwipes, swipeMaxCandidates } from './swipe-candidates.mjs';
+import { captureActiveCandidate, normalizeSwipes, swipeMaxCandidates } from './swipe-candidates.mjs';
 import { DEFAULT_PRESET_DEFINITIONS, DEFAULT_PRESET_DEFINITIONS_VERSION } from './default-presets.mjs';
 import {
     DEFAULT_PRESET_V2_DEFINITIONS,
@@ -147,7 +147,7 @@ import { useRegexPipeline } from '../composables/useRegexPipeline.mjs';
 import { useStoryBranching } from '../composables/useStoryBranching.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
-import { EXECUTABLE_FRAME_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, bytesToBase64, checkConnectionStatus, cleanActiveToolCallReason, cleanupActiveToolCaptureState, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatAIResponseForConsole, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isEditableElement, isMobileViewport, normalizePresetRole, normalizeTavilyExtractUrl, printAIRequestLogs, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, runWithConcurrency, stringifyErrorDetail, stringifyUiSchema, stripActiveToolCallsFromAssistant, stripCodeBlocksForToolDetection, stripUiTemplateContextInjection, throwApiError, yieldToBrowser, yieldToUi } from './utils.mjs';
+import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isEditableElement, isMobileViewport, normalizePresetRole, normalizeTavilyExtractUrl, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripActiveToolCallsFromAssistant, stripCodeBlocksForToolDetection, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, trimMemoryText } from './memory-utils.mjs';
 import { buildBalanceRequests, evaluateBalanceGuard, formatBalance, isBalanceStale, parseBalanceResponses, resolveBalanceProfile } from './provider-balance.mjs';
@@ -763,7 +763,6 @@ const __app = createApp({
             CONTEXT_TOKEN_BUDGET_MIN,
             CONTEXT_TOKEN_BUDGET_MAX,
             DEFAULT_API_PROVIDER_ID,
-            DEFAULT_API_CONFIG,
             settings,
             getContextTokenBudget,
             getMaxOutputTokens,
@@ -831,7 +830,7 @@ const __app = createApp({
         // applyTheme 写 documentElement.dataset.theme 驱动 styles.css 里的
         // [data-theme='dark'] 覆盖规则；同时双写 localStorage 供 head 内联
         // 防闪脚本首屏同步读取，并经 ThemeBridge 联动 Android 状态栏/导航栏。
-        const { THEME_MODES, normalizeThemeMode, themeMedia, resolveTheme } = settingsState;
+        const { themeMedia, resolveTheme } = settingsState;
         // Assigned once the plaza bridge exists (squareUrl is declared later);
         // applyTheme may run before that during setup.
         let broadcastSquareTheme = () => {};
@@ -943,9 +942,9 @@ const __app = createApp({
 
         const {
             showApiProviderSelector,
-            customApiProviderOption, customApiProviderOption2, customApiProviderOptions,
+            customApiProviderOption, customApiProviderOptions,
             isCustomApiProviderId, getCustomApiUrlKey,
-            normalizeApiProviderUrl, getApiProviderById, getApiProviderByUrl
+            getApiProviderById, getApiProviderByUrl
         } = apiConfigState;
         const selectedApiProviderId = ref(DEFAULT_API_PROVIDER_ID);
         const syncCurrentApiKeyToProvider = () => {
@@ -1340,6 +1339,7 @@ const __app = createApp({
                 && msg.toolCalls.some(toolCall => ['receiving', 'queued', 'running'].includes(toolCall?.status))
             ));
         });
+        // eslint-disable-next-line no-unused-vars -- dead computed, pending deletion (audit 2026-11-27 §7)
         const activeToolInlineStatusText = computed(() => {
             const processText = getActiveToolInlineProcessText();
             if (activeToolQueueRunning.value) return processText || '调用中';
@@ -1406,7 +1406,6 @@ const __app = createApp({
         };
         const ROLE_MEMORY_VECTOR_RECALL_TAG = 'role_memory_vector_recall';
         const ROLE_MEMORY_VECTOR_RECALL_OPEN_TAG = `<${ROLE_MEMORY_VECTOR_RECALL_TAG}>`;
-        const ROLE_MEMORY_VECTOR_RECALL_CLOSE_TAG = `</${ROLE_MEMORY_VECTOR_RECALL_TAG}>`;
         // v6 §12.2: the summary block's own open/close tags. The v4 predicate
         // below never matched '<role_memory>' (the '[角色记忆' prefix has no
         // producer anywhere), so injection-detection predicates must include
@@ -1638,11 +1637,10 @@ const __app = createApp({
 
         const { globalWorldInfo, worldInfo } = worldInfoState;
         const globalUiTemplates = ref([]);
-        const { recentGenerationTimes, currentWaitTime, waitHint, longPressTimer, estimatedGenerationTime } = chatState;
+        const { recentGenerationTimes, currentWaitTime, waitHint, estimatedGenerationTime } = chatState;
 
         // --- Memory System State (moved to src/composables/useMemorySystem.mjs) ---
         const {
-            CLASSIC_MEMORY_MIN_CONCURRENCY,
             MEMORY_KEEP_FLOORS_MIN,
             MEMORY_KEEP_FLOORS_MAX,
             MEMORY_KEEP_FLOORS_DEFAULT,
@@ -1660,7 +1658,6 @@ const __app = createApp({
             memorySettings,
             memoryGraphView,
             isClassicBatchExtracting,
-            classicBatchExtractProgress,
             memoryMigration,
             memoryMigrationFlash,
             showMemoryMigrationNotice
@@ -1675,9 +1672,13 @@ const __app = createApp({
         // shared-guard accessors: useRollingSummary reads/writes the in-flight
         // flag and the abort controller through these (deps are passed by value,
         // so raw reassignment cannot reach the app.mjs bindings)
+        // eslint-disable-next-line no-unused-vars -- summary accessor pair orphaned by the v6 ledger migration, pending deletion
         const getSummaryInFlight = () => _summaryInFlight;
+        // eslint-disable-next-line no-unused-vars -- summary accessor pair orphaned by the v6 ledger migration, pending deletion
         const setSummaryInFlight = (value) => { _summaryInFlight = value; };
+        // eslint-disable-next-line no-unused-vars -- summary accessor pair orphaned by the v6 ledger migration, pending deletion
         const getSummaryAbortController = () => _summaryAbortController;
+        // eslint-disable-next-line no-unused-vars -- summary accessor pair orphaned by the v6 ledger migration, pending deletion
         const setSummaryAbortController = (value) => { _summaryAbortController = value; };
 
         // shared-guard setter bridges: useStoryBranching flips the memory-load
@@ -1986,7 +1987,6 @@ const __app = createApp({
 
         const sysInstruction = ref('');
         const { showInstructionPanel } = uiState;
-        const { currentHoverWorldInfo } = worldInfoState;
         const { showContextViewerModal } = uiState;
         // --- 剧情分支状态 ---
         const storyBranchApi = () => RPHStoryBranch;
@@ -2937,20 +2937,36 @@ const __app = createApp({
         // Toggling immersive mode re-renders message rows, and the Vue class
         // binding wipes the DOM-added reveal-active class (scroll-reveal-* sets
         // opacity: 0), leaving already-visible bubbles invisible but still
-        // interactive. Re-observe every unrevealed bubble so the
-        // IntersectionObserver re-reveals the ones currently in view.
-        watch(() => settings.immersiveMode, async () => {
+        // interactive. Same failure class: rows rendered while the chat view is
+        // display:none (settings/theme trips) get observed but their
+        // IntersectionObserver callback may never fire after the view returns,
+        // so a just-aborted exchange stayed at opacity 0 until a new send
+        // scrolled the list (2026-11-28 device bug1). Generalized helper:
+        // rows already inside the viewport are revealed directly (no IO
+        // dependency), the rest get a fresh observe so the IO can re-fire.
+        const revealVisibleBubbles = async () => {
             await nextTick();
             if (!scrollRevealObserver) initScrollReveal();
             if (!scrollRevealObserver) return;
             (messageElements.value || []).forEach(el => {
-                if (el instanceof HTMLElement && !el.classList.contains('reveal-active')) {
+                if (!(el instanceof HTMLElement) || el.classList.contains('reveal-active')) return;
+                const rect = el.getBoundingClientRect();
+                if (rect.width > 0 && rect.top < window.innerHeight && rect.bottom > 0) {
+                    el.classList.add('reveal-active');
+                    scrollRevealObserver.unobserve(el);
+                } else {
                     // observe() on an already-observed element is a no-op and the
                     // intersection state did not change, so force a fresh callback.
                     scrollRevealObserver.unobserve(el);
                     scrollRevealObserver.observe(el);
                 }
             });
+        };
+        watch(() => settings.immersiveMode, revealVisibleBubbles);
+        watch(currentView, (view) => {
+            // Re-entering the chat (theme trips, back from settings) replays the
+            // reveal pipeline; without this the just-aborted tail stays invisible.
+            if (view === 'chat') revealVisibleBubbles();
         });
 
 
@@ -3091,19 +3107,14 @@ const __app = createApp({
         }
         const {
             cloneUiObject,
-            cloneUiValue,
             stripUiTemplateCodeFence,
             inferInitialUiTemplateState,
             normalizeUiTemplate,
-            splitUiTemplatePath,
-            getUiTemplateValue,
             setUiTemplateValue,
             stringifyUiTemplateValue,
             renderUiTemplateString,
-            renderUiTemplateEachBlocks,
             parseUiTemplateUpdateJson,
             normalizeUiTemplateUpdateList,
-            isAllowedUiTemplateKey,
             applyUiTemplateUpdateListToTemplate,
             analyzeUiTemplateScriptRisk,
             hasUiTemplateScripts
@@ -3148,7 +3159,9 @@ const __app = createApp({
         // 和 allow-popups-to-escape-sandbox（弹出的窗口会脱离沙箱约束）。
         // 代价是宿主不能再直接读 contentDocument，高度/焦点/triggerSlash 改走 postMessage，
         // 见 utils.mjs 的 buildExecutableHtmlDocument 与下面的 handleExecutableFrameMessage。
-        const htmlIframeSandbox = 'allow-scripts allow-forms allow-popups allow-modals allow-downloads allow-pointer-lock allow-presentation';
+        // 2026-11-28（体检 #10）：sandbox 字面量上移 utils.mjs 的 EXECUTABLE_FRAME_SANDBOX，
+        // UI 模板沙箱（ui-template-frame.mjs）与角色卡共用同一份，防止两处漂移。
+        const htmlIframeSandbox = EXECUTABLE_FRAME_SANDBOX;
 
 
         const createExecutableHtmlIframe = (rawHtml, extraClass = '', options = {}) => {
@@ -3416,6 +3429,7 @@ const __app = createApp({
 
             const targetMessageIndex = chatHistory.value.findIndex(msg => msg === targetMessage || (targetMessage.id && msg.id === targetMessage.id));
             const turn = targetMessageIndex >= 0 ? getAssistantTurnAtIndex(targetMessageIndex) : null;
+            // eslint-disable-next-line no-unused-vars -- counted but never read, pending deletion (audit 2026-11-27 §7)
             let changedTemplateCount = 0;
             let changedFieldCount = 0;
             updates.forEach(update => {
@@ -3521,7 +3535,7 @@ const __app = createApp({
             ].join('\n');
         };
 
-        const rebuildUiTemplateStateFromLogs = (template, remainingLogs, allLogs) => {
+        const rebuildUiTemplateStateFromLogs = (template, remainingLogs, _allLogs) => {
             let rebuilt = cloneUiObject(inferInitialUiTemplateState(template));
             [...remainingLogs]
                 .sort((a, b) => (a.time || 0) - (b.time || 0))
@@ -3615,7 +3629,7 @@ const __app = createApp({
             markUiTemplateStatus('idle', '待命');
         };
 
-        const { getCharacterFavoriteTime, isCharacterFavorite, filteredCharacters, displayedCharacters, loadMoreCharacters } = characterState;
+        const { isCharacterFavorite, filteredCharacters, displayedCharacters, loadMoreCharacters } = characterState;
 
         const resetChatRenderWindow = () => {
             chatRenderLimit.value = Math.min(CHAT_RENDER_INITIAL_LIMIT, chatHistory.value.length);
@@ -3749,13 +3763,13 @@ const __app = createApp({
             }
         };
 
-        watch(() => chatHistory.value.length, (newLength, oldLength) => {
-            const previousLength = Number(oldLength || 0);
-            const wasAtTail = chatRenderStart.value + chatRenderLimit.value >= previousLength;
-            if (wasAtTail) {
-                chatRenderLimit.value = Math.min(CHAT_RENDER_MAX_LIMIT, Math.max(CHAT_RENDER_INITIAL_LIMIT, chatRenderLimit.value), newLength);
-                chatRenderStart.value = Math.max(0, newLength - chatRenderLimit.value);
-            }
+        watch(() => chatHistory.value.length, (newLength) => {
+            // Always keep tail coverage: the old at-tail gate was a ratchet —
+            // one transient window desync made later appends skip the slide, so
+            // the newest exchange stayed unrendered (aborted streams never
+            // scroll; theme-switch remounts do not) — device bug1, 2026-11-28.
+            chatRenderLimit.value = Math.min(CHAT_RENDER_MAX_LIMIT, Math.max(CHAT_RENDER_INITIAL_LIMIT, chatRenderLimit.value), newLength);
+            chatRenderStart.value = Math.max(0, newLength - chatRenderLimit.value);
         });
 
         // Reset limit when search query changes
@@ -4040,6 +4054,7 @@ const __app = createApp({
         };
 
         
+        // eslint-disable-next-line no-unused-vars -- dead computed, pending deletion (audit 2026-11-27 §7)
         const activeNativeReasoning = computed(() => {
             const lastMessage = chatHistory.value[chatHistory.value.length - 1];
             return !!(lastMessage && lastMessage.role === 'assistant' && typeof lastMessage.reasoning === 'string' && lastMessage.reasoning.trim());
@@ -4228,7 +4243,7 @@ const __app = createApp({
             }
         };
 
-        const friendlyNetworkErrorMessage = (error, url = '') => {
+        const friendlyNetworkErrorMessage = (error, _url = '') => {
             const message = String(error?.message || error || '');
             if (error?.name === 'AbortError' && /timed out/i.test(message)) {
                 // 按聊天看门狗的三个阶段细分文案，并把“去哪里改超时”直接告诉用户，
@@ -4255,9 +4270,6 @@ const __app = createApp({
         };
 
         const MEMORY_API_TIMEOUT_MS = 60000;
-        const MEMORY_CONTEXT_RECALL_TIMEOUT_MS = 20000;
-        const MEMORY_CONTEXT_RECALL_RETRY_DELAY_MS = 60000;
-        const memoryRecallRetryAfter = new Map();
         const withTimeoutSignal = (signal, ms = MEMORY_API_TIMEOUT_MS) => {
             if (typeof AbortSignal.any === 'function' && typeof AbortSignal.timeout === 'function') {
                 return AbortSignal.any([signal, AbortSignal.timeout(ms)]);
@@ -5349,7 +5361,7 @@ const __app = createApp({
                     : allLogs.filter(log => (log.turn || 0) < boundaryTurn);
                 const templateEntries = entries
                     .filter(log => log.templateId === template.id)
-                    .map(({ templateId, ...log }) => log);
+                    .map(({ templateId: _, ...log }) => log);
                 if (templateEntries.length) remainingLogs = [...remainingLogs, ...templateEntries];
                 rebuildUiTemplateStateFromLogs(template, remainingLogs, remainingLogs);
                 template.changeLog = remainingLogs;
@@ -5996,6 +6008,7 @@ const __app = createApp({
 
             const lines = result.split(/\r?\n/);
             const cleanedLines = [];
+            // eslint-disable-next-line no-unused-vars -- counted but never read, pending deletion (audit 2026-11-27 §7)
             let removedLines = 0;
 
             const isCodeLikeLine = (line) => {
@@ -6048,6 +6061,7 @@ const __app = createApp({
                 .join('\n\n');
         };
 
+        // eslint-disable-next-line no-unused-vars -- classic-memory path orphaned by the v6 ledger migration, pending deletion
         const buildMemoryChunkText = (messagesArray, maxLength = 2400) => {
             const text = messagesArray.map(m => {
                 const name = m.role === 'user' ? '用户' : '角色卡';
@@ -6066,6 +6080,7 @@ const __app = createApp({
                 .map(message => message.id);
         };
 
+        // eslint-disable-next-line no-unused-vars -- classic-memory path orphaned by the v6 ledger migration, pending deletion
         const ensureClassicMessageIds = async () => {
             const snapshot = buildConversationTurnSnapshot(chatHistory.value, { includeSystem: false });
             let changed = false;
@@ -6093,6 +6108,7 @@ const __app = createApp({
             });
         };
 
+        // eslint-disable-next-line no-unused-vars -- classic-memory path orphaned by the v6 ledger migration, pending deletion
         const buildClassicSummaryJob = (snapshot, targetIndex) => {
             const turns = Array.isArray(snapshot?.turns) ? snapshot.turns : [];
             const targetTurn = turns[targetIndex];
@@ -6232,6 +6248,7 @@ const __app = createApp({
             return summary.replace(/\n{3,}/g, '\n\n');
         };
 
+        // eslint-disable-next-line no-unused-vars -- classic-memory path orphaned by the v6 ledger migration, pending deletion
         const generateAndStoreClassicMemory = async (job, signal) => {
             if (!job || job.epoch !== _classicExtractionEpoch) return false;
             if (currentCharacter.value?.uuid !== job.characterId || hasClassicMemoryForJob(job)) return false;
@@ -8302,12 +8319,10 @@ const __app = createApp({
             extractNativeReasoning,
             collapseNativeReasoning,
             collapseActiveNativeReasoning,
-            formatAIResponseForConsole,
             createCharacterErrorReply,
             appendAssistantResponseError,
             escapeXmlAttribute,
             indentXmlText,
-            printAIRequestLogs,
             toggleSpeakMessage,
             // API request helpers
             getChatProvider,
@@ -8380,6 +8395,7 @@ const __app = createApp({
         });
         activeToolPipeline = { handleActiveToolCallFromAssistant };
 
+        // eslint-disable-next-line no-unused-vars -- classic-memory path orphaned by the v6 ledger migration, pending deletion
         const waitForMemoryConversationIdle = (signal) => new Promise(resolve => {
             if (!isConversationBusy.value || signal?.aborted) {
                 resolve();
@@ -9355,14 +9371,13 @@ const __app = createApp({
         // Import/export pipeline lives in useDataIO (Phase 2.2); called here after
         // the useCardOperations wiring (above, provides selectCharacter) completes.
         const {
-            showExportModal, exportType, exportItems, selectedExportIndices,
+            showExportModal, exportItems, selectedExportIndices,
             showChatImportDialog, chatImportDialog, showImportPreview, importPreview,
             openCharacterExportModal, confirmCharacterExport,
             confirmChatImportOverwrite, confirmChatImportAppend, cancelChatImport,
             confirmImportPreview, cancelImportPreview,
-            toRegexExportEntry, toUiTemplateExportEntry, sanitizeUiTemplateImportEntry, toWorldInfoExportEntry,
-            downloadJsonFile, stableJsonStringify, importItemFingerprint, readJsonFileInput, importUiTemplates,
-            importCharacter, buildCharacterExportData, exportCharacterJson, exportCharacterChat, exportCharacterPng,
+            downloadJsonFile, importItemFingerprint, readJsonFileInput, importUiTemplates,
+            importCharacter,
             openExportModal, toggleExportSelection, selectAllExportItems, deselectAllExportItems, confirmExport,
             importPresets, importRegex, importWorldInfo
         } = useDataIO({
@@ -9731,7 +9746,7 @@ const __app = createApp({
                     [() => showExportModal.value, () => { showExportModal.value = false; }],
                     [() => showImportPreview.value, () => cancelImportPreview()],
                     [() => showChatImportDialog.value, () => cancelChatImport()],
-                    [() => showCharacterEditor.value, () => closeCharacterEditor()],
+                    [() => showCharacterEditor.value, () => { showCharacterEditor.value = false; }],
                     [() => showActiveToolEditor.value, () => { showActiveToolEditor.value = false; editingActiveTool.id = undefined; editingActiveTool.data = {}; }],
                     [() => editingPreset.id !== undefined, () => { editingPreset.id = undefined; editingPreset.data = {}; }],
                     [() => editingUiTemplate.id !== undefined, () => { editingUiTemplate.id = undefined; editingUiTemplate.data = {}; }],

@@ -5,6 +5,7 @@
 // - 生图设置 section keeps its accordion and drops the 生成参数 label
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const [apiConfigHtml, app, messageInput, messageList, sender, settingsState] = await Promise.all([
@@ -88,11 +89,15 @@ test('MessageList.vue renders user message image thumbnails', () => {
 });
 
 test('useMessageSender injects image descriptions at request-build time', () => {
+    // 2026-11-28 (audit #7): the apiMessages mapping lives in the assembly stage
+    const assembly = readFileSync(new URL('../src/composables/send-pipeline/message-assembly.mjs', import.meta.url), 'utf8');
     assert.match(sender, /appendMessageImageDescriptions,\n\s*isGenerating,/,
         'the description helper is injected as a dep');
-    assert.match(sender, /content: appendMessageImageDescriptions\(message, message\.content\)/,
+    assert.match(sender, /buildApiMessages\(\{ messages, appendMessageImageDescriptions \}\)/,
+        'the sender hands the request-copy build to the assembly stage');
+    assert.match(assembly, /content: appendMessageImageDescriptions\(message, message\.content\)/,
         'apiMessages mapping appends the vision descriptions');
-    assert.match(sender, /\/\/ chatHistory\b/, 'chatHistory stays available for _sourceIndexes resolution');
+    assert.match(sender, /chatHistory,/, 'chatHistory stays available for _sourceIndexes resolution');
 });
 
 // --- 生图设置 sync (2026-09-06): 生图版本 selector + simplified 生图比例 ---

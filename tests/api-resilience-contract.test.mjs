@@ -16,8 +16,8 @@ const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplate
     readFile(new URL('../src/modules/request-diagnostics.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8')
 ]);
-    const appJs = readFileSync(new URL("../src/modules/app.mjs", import.meta.url), "utf8");
-const [updateCheckerHtml, usagePanelHtml, settingsPanelHtml, worldInfoHtml] = await Promise.all([
+    const _appJs = readFileSync(new URL("../src/modules/app.mjs", import.meta.url), "utf8");
+const [updateCheckerHtml, usagePanelHtml, settingsPanelHtml, _worldInfoHtml] = await Promise.all([
         readFile(new URL("../src/components/settings/UpdateChecker.vue", import.meta.url), "utf8"),
         readFile(new URL("../src/components/views/UsageStatsPanel.vue", import.meta.url), "utf8"),
         readFile(new URL("../src/components/views/SettingsPanel.vue", import.meta.url), "utf8"),
@@ -77,10 +77,12 @@ test('聊天请求按首包、首有效 token、有效流空闲和总时长超�
     // Android WebView 偶尔不会在 abort 后及时结束 fetch/reader Promise，必须主动 race 超时。
     assert.ok(app.includes('const raceWithTimeout = async (operation, timeoutMs, onTimeout'));
     assert.ok(sender.includes('response = await raceWithTimeout('));
-    assert.ok(sender.includes('reader.read(),'));
-    assert.ok(sender.includes('response.text(),'));
+    // 2026-11-28 (audit #7): the stream/text reading moved to the reader stage
+    const readerSource = readFileSync(new URL('../src/composables/send-pipeline/chat-response-reader.mjs', import.meta.url), 'utf8');
+    assert.ok(readerSource.includes('reader.read(),'));
+    assert.ok(readerSource.includes('response.text(),'));
+    assert.ok(readerSource.includes("if (trimmedLine.startsWith('data:'))"));
     assert.ok(sender.includes('throw generationController.signal.reason || error;'));
-    assert.ok(sender.includes("if (trimmedLine.startsWith('data:'))"));
     assert.ok(sender.includes("throw new Error('模型结束了流式响应，但没有返回正文或思维内容')"));
     assert.ok(chatGuardSource.includes("stage: 'timed_out_waiting_first_token'"));
     assert.ok(chatGuardSource.includes("stage: 'timed_out_streaming'"));
@@ -118,9 +120,11 @@ test('记忆召回走账本词法路径，发送链路不再调用嵌入接口',
 });
 
 test('SSE 网络心跳不会刷新有效 token 活跃时间', () => {
-    const streamStart = sender.indexOf('while (true) {', sender.indexOf('const reader = response.body.getReader();'));
-    const streamEnd = sender.indexOf('flushNativeReasoning();', streamStart);
-    const streamLoop = sender.slice(streamStart, streamEnd);
+    // 2026-11-28 (audit #7): the SSE loop lives in the reader stage module
+    const readerModuleSource = readFileSync(new URL('../src/composables/send-pipeline/chat-response-reader.mjs', import.meta.url), 'utf8');
+    const streamStart = readerModuleSource.indexOf('while (true) {', readerModuleSource.indexOf('const reader = response.body.getReader();'));
+    const streamEnd = readerModuleSource.indexOf('flushNativeReasoning();', streamStart);
+    const streamLoop = readerModuleSource.slice(streamStart, streamEnd);
     assert.ok(streamLoop.includes('requestDiagnostic?.networkChunk(value?.byteLength || 0);'));
     assert.ok(streamLoop.includes('markMeaningfulChatActivity(rawContent, reasoning);'));
     assert.ok(!streamLoop.includes('lastMeaningfulChatActivityMs = Date.now();'));
@@ -231,7 +235,7 @@ test('chat request retries transient failures (429/5xx/network) with backoff', (
 });
 
 test('chat errors get friendly network hints and are truncated', () => {
-    assert.ok(app.includes('const friendlyNetworkErrorMessage = (error, url = \'\') => {'));
+    assert.ok(app.includes("const friendlyNetworkErrorMessage = (error, _url = '') => {"));
     // 2026-09-06: Android now permits cleartext HTTP via
     // network_security_config.xml, so friendlyNetworkErrorMessage must NOT
     // flag http:// endpoints anymore (the old hint misblocked LAN model

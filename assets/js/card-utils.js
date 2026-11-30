@@ -607,6 +607,7 @@ year 2025, textless version, {{petite,loli}}, Petite figure, no text, The image 
     };
 
     const safeExportName = (filename) => String(filename || 'roleplay-hub-export')
+        // eslint-disable-next-line no-control-regex -- control characters are stripped from export filenames on purpose
         .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
         .slice(0, 160);
 

@@ -1,0 +1,47 @@
+// Line-budget guards (audit 2026-11-27 #14): the four structural hotspots
+// from the audit's growth table must not silently regrow. The caps equal the
+// measured sizes when this guard landed (2026-11-28, post-split):
+//   app.mjs 11074 / styles.css 5134 / useMessageSender 877 / WorldInfoPanel 400
+// Growth beyond a cap must be a conscious decision: bump the number here AND
+// note the reason in the change (the audit's止涨 rule — 新功能优先抽独立模块).
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+const countLines = async (path) => {
+    const source = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+    // Same convention as `wc -l`: count newline-terminated lines (a trailing
+    // newline does not start a new line).
+    const withoutTrailingNewline = source.replace(/\r?\n$/, '');
+    return withoutTrailingNewline === '' ? 0 : withoutTrailingNewline.split(/\r?\n/).length;
+};
+
+const BUDGETS = [
+    ['src/modules/app.mjs', 11074],
+    ['assets/css/styles.css', 5134],
+    ['src/composables/useMessageSender.mjs', 877],
+    ['src/components/views/WorldInfoPanel.vue', 400],
+];
+
+test('structural hotspots stay within their line budgets', async () => {
+    for (const [file, cap] of BUDGETS) {
+        const lines = await countLines(file);
+        assert.ok(
+            lines <= cap,
+            `${file} is ${lines} lines, over its budget of ${cap}. ` +
+            `If the growth is deliberate, raise the cap in tests/line-budget-contract.test.mjs ` +
+            `and note why in the change — do not shrink files to pass this test.`
+        );
+    }
+});
+
+test('line budgets stay pinned to the audited sizes (caps are not drifting)', () => {
+    // Pin the caps themselves so a "bump the cap" commit is at least a visible
+    // edit to this list. Update these if the caps above legitimately change.
+    assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
+        ['src/modules/app.mjs', 11074],
+        ['assets/css/styles.css', 5134],
+        ['src/composables/useMessageSender.mjs', 877],
+        ['src/components/views/WorldInfoPanel.vue', 400],
+    ]);
+});

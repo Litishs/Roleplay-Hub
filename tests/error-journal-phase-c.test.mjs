@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { createRuntimeErrorTracker, installGlobalErrorHandlers } from '../src/modules/global-error-handler.mjs';
+import { createRuntimeErrorTracker } from '../src/modules/global-error-handler.mjs';
 
 const readSource = async (relativePath) => (
     await readFile(new URL(relativePath, import.meta.url), 'utf8')

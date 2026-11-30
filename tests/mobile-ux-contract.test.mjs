@@ -24,25 +24,36 @@ test("data-entry overlays must not close on backdrop clicks", async () => {
   assert.match(modal, /@click="saveStoryBranchName"/, "story branch name editor must keep its save button");
   assert.match(modal, /showStoryBranchNameEditor = false/, "story branch name editor must keep an explicit close path");
 
-  const worldInfo = await read("src/components/views/WorldInfoPanel.vue");
+  // 2026-11-28 (audit #9): the import dialogs live in worldinfo children now.
+  const chatImport = await read("src/components/worldinfo/ChatImportConfirmModal.vue");
+  const importPreview = await read("src/components/worldinfo/ImportPreviewModal.vue");
   // Import dialogs: backdrop dismissal would discard the parsed import file.
   assert.doesNotMatch(
-    worldInfo,
+    chatImport,
     /<div class="fixed inset-0"\s+@click="cancelChatImport"><\/div>/,
     "chat import dialog backdrop must not be clickable"
   );
   assert.doesNotMatch(
-    worldInfo,
+    importPreview,
     /<div class="fixed inset-0"\s+@click="cancelImportPreview"><\/div>/,
     "import preview backdrop must not be clickable"
   );
   // Explicit cancel buttons remain on both dialogs.
-  assert.match(worldInfo, /@click="cancelChatImport" type="button"/, "chat import dialog must keep its cancel button");
-  assert.match(worldInfo, /@click="cancelImportPreview" type="button"/, "import preview must keep its cancel button");
+  assert.match(chatImport, /@click="cancelChatImport" type="button"/, "chat import dialog must keep its cancel button");
+  assert.match(importPreview, /@click="cancelImportPreview" type="button"/, "import preview must keep its cancel button");
 });
 
 test("numeric and URL inputs declare inputmode for the right soft keyboard", async () => {
-  const worldInfo = await read("src/components/views/WorldInfoPanel.vue");
+  // 2026-11-28 (audit #9): count across the panel and its worldinfo child modals.
+  const worldInfoFiles = [
+    "src/components/views/WorldInfoPanel.vue",
+    "src/components/worldinfo/RegexEditorModal.vue",
+    "src/components/worldinfo/UiTemplateEditorModal.vue",
+    "src/components/worldinfo/PresetEditorModal.vue",
+    "src/components/worldinfo/CharacterEditorModal.vue",
+    "src/components/worldinfo/ActiveToolEditorModal.vue",
+  ];
+  const worldInfo = (await Promise.all(worldInfoFiles.map((f) => read(f)))).join("\n");
   const numericInputs = worldInfo.match(/type="number" inputmode="numeric"/g) || [];
   assert.ok(
     numericInputs.length >= 7,
@@ -146,7 +157,8 @@ test("all range sliders use the touch-range class with track styling in styles.c
     ["src/components/settings/TtsSettings.vue", 3],
     ["src/components/views/MemoryPanel.vue", 5],
     ["src/components/views/UiTemplatePanel.vue", 2],
-    ["src/components/views/WorldInfoPanel.vue", 4],
+    ["src/components/views/WorldInfoPanel.vue", 3],
+    ["src/components/worldinfo/ActiveToolEditorModal.vue", 1],
   ];
   let total = 0;
   for (const [file, count] of expected) {
