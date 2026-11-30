@@ -54,33 +54,38 @@ test('opaque view shells step aside only while a background is on', async () => 
     assert.match(app, /delete root\.dataset\.pageBg/, 'and removed when it is not');
 });
 
-test('built-in presets ship one file per theme', async () => {
+test('the built-in preset is the East Lake photo, one file per theme', async () => {
     const module = await read('src/modules/page-background.mjs');
-    // A single light artwork would need a heavy overlay to survive dark mode;
-    // two files let the artwork itself match the theme.
-    assert.match(module, /dawn: \{ light: 'assets\/img\/bg-dawn-light\.svg', dark: 'assets\/img\/bg-dawn-dark\.svg' \}/);
-    assert.match(module, /sea: \{ light: 'assets\/img\/bg-sea-light\.svg', dark: 'assets\/img\/bg-sea-dark\.svg' \}/);
-    for (const file of ['bg-dawn-light', 'bg-dawn-dark', 'bg-sea-light', 'bg-sea-dark']) {
-        const svg = await read(`assets/img/${file}.svg`);
-        assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/, `${file} is an SVG`);
-        assert.ok(svg.length < 40 * 1024, `${file} stays small (${svg.length} bytes)`);
+    // 2026-11-30 rework: the dawn/sea SVG mesh gradients were replaced by a
+    // single photographic preset (a maintainer photo of East Lake, watermark
+    // cropped). A single light artwork would need a heavy overlay to survive
+    // dark mode; two files let the artwork itself match the theme.
+    assert.match(module, /'east-lake': \{ light: 'assets\/img\/east-lake-light\.jpg', dark: 'assets\/img\/east-lake-dark\.jpg' \}/);
+    assert.doesNotMatch(module, /bg-dawn|bg-sea/, 'the SVG mesh presets are gone');
+    for (const file of ['east-lake-light', 'east-lake-dark']) {
+        // No encoding argument: the photo is binary and the shared read()
+        // helper forces utf8, which would turn the magic bytes into chars.
+        const jpeg = await readFile(new URL(`../assets/img/${file}.jpg`, import.meta.url));
+        assert.ok(jpeg.length > 40 * 1024, `${file} is the real photo (${jpeg.length} bytes)`);
+        // A JPEG starts with the FF D8 magic; guards against a mis-copied file.
+        assert.ok(jpeg[0] === 0xff && jpeg[1] === 0xd8, `${file} is a JPEG`);
     }
 });
 
-test('legacy preset choices keep resolving after the 2026-11-27 rework', async () => {
+test('legacy preset choices keep resolving after the reworks', async () => {
     const module = await read('src/modules/page-background.mjs');
-    // aurora/dune were replaced by dawn/sea; a choice persisted by an older
-    // build must map to its successor instead of degrading to 'off'.
-    assert.match(module, /const LEGACY_CHOICE_MAP = Object\.freeze\(\{ aurora: 'dawn', dune: 'sea' \}\);/);
+    // aurora/dune (2026-11-27 rework) and dawn/sea (2026-11-30 rework) were
+    // replaced by east-lake; a choice persisted by an older build must map to
+    // its successor instead of degrading to 'off'.
+    assert.match(module, /const LEGACY_CHOICE_MAP = Object\.freeze\(\{ aurora: 'east-lake', dune: 'east-lake', dawn: 'east-lake', sea: 'east-lake' \}\);/);
     assert.match(module, /return LEGACY_CHOICE_MAP\[value\] \|\| 'off';/);
-    assert.doesNotMatch(module, /'aurora', 'dune'/, 'the old ids are no longer advertised choices');
+    assert.doesNotMatch(module, /'aurora', 'dune'|'dawn', 'sea'/, 'the old ids are no longer advertised choices');
 });
 
-test('the settings row offers the reworked presets', async () => {
+test('the settings row offers the East Lake preset', async () => {
     const panel = await read('src/components/settings/AdvancedSettings.vue');
-    assert.match(panel, /value: 'dawn', label: '霞暮'/);
-    assert.match(panel, /value: 'sea', label: '幽澜'/);
-    assert.doesNotMatch(panel, /value: 'aurora'|value: 'dune'/, 'the old option rows are gone');
+    assert.match(panel, /value: 'east-lake', label: '东湖'/);
+    assert.doesNotMatch(panel, /value: 'aurora'|value: 'dune'|value: 'dawn'|value: 'sea'/, 'the old option rows are gone');
 });
 
 test('the custom background is stored verbatim, with no size limit', async () => {

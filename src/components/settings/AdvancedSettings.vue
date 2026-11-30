@@ -145,8 +145,7 @@ export default {
         const pageBackgroundInput = ref(null);
         const pageBackgroundOptions = [
             { value: 'off', label: '关闭' },
-            { value: 'dawn', label: '霞暮' },
-            { value: 'sea', label: '幽澜' },
+            { value: 'east-lake', label: '东湖' },
             { value: 'custom', label: '自定义图片' }
         ];
         const pageBackgroundLabel = computed(() => {

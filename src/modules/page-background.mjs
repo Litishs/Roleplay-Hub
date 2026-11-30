@@ -9,7 +9,7 @@
 // for. Keeping it out of the DB also means the backup carries it as a plain
 // file instead of a multi-megabyte base64 column.
 //
-// settings.pageBackground stores only the *choice* ('off' | 'dawn' | 'sea' |
+// settings.pageBackground stores only the *choice* ('off' | 'east-lake' |
 // 'custom'), never image data: the settings object is persisted key-by-key and
 // would otherwise drag the whole picture through every autosave.
 
@@ -17,21 +17,22 @@ const DIRECTORY_DATA = 'DATA';
 const BACKGROUND_DIRECTORY = 'media';
 const BACKGROUND_FILE = 'page-background.jpg';
 
-const BACKGROUND_CHOICES = Object.freeze(['off', 'dawn', 'sea', 'custom']);
+const BACKGROUND_CHOICES = Object.freeze(['off', 'east-lake', 'custom']);
 
-// Built-in presets, one file per theme so the artwork itself matches the theme
+// Built-in preset, one file per theme so the artwork itself matches the theme
 // instead of relying on an overlay to rescue a light image in dark mode.
-// 2026-11-27 rework: the aurora/dune artwork was replaced by the richer
-// dawn (霞暮) and sea (幽澜) mesh gradients.
+// 2026-11-30 rework: the dawn/sea SVG mesh gradients were replaced by a single
+// photographic preset (East Lake, a maintainer photo; the timestamp watermark
+// was cropped away). Presets are resolved to a URL by the renderer via
+// presetUrl(); 'custom' is the only choice that touches the Filesystem.
 const PRESET_FILES = Object.freeze({
-    dawn: { light: 'assets/img/bg-dawn-light.svg', dark: 'assets/img/bg-dawn-dark.svg' },
-    sea: { light: 'assets/img/bg-sea-light.svg', dark: 'assets/img/bg-sea-dark.svg' }
+    'east-lake': { light: 'assets/img/east-lake-light.jpg', dark: 'assets/img/east-lake-dark.jpg' }
 });
 
-// Choices persisted by builds older than the 2026-11-27 rework still say
-// 'aurora' / 'dune'; map them to their successors so those users keep a
-// background instead of silently degrading to 'off'.
-const LEGACY_CHOICE_MAP = Object.freeze({ aurora: 'dawn', dune: 'sea' });
+// Choices persisted by older builds still say 'aurora' / 'dune' / 'dawn' /
+// 'sea'; map them to the current preset so those users keep a background
+// instead of silently degrading to 'off'.
+const LEGACY_CHOICE_MAP = Object.freeze({ aurora: 'east-lake', dune: 'east-lake', dawn: 'east-lake', sea: 'east-lake' });
 
 const normalizeChoice = (value) => {
     if (BACKGROUND_CHOICES.includes(value)) return value;
