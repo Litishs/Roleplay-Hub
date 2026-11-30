@@ -95,7 +95,7 @@
             <div class="group">
                 <div class="mb-2 ml-1 flex items-center justify-between gap-3">
                     <label
-                        class="text-xs font-bold text-gray-500 uppercase tracking-wider">API
+                        class="text-xs font-bold text-gray-600 uppercase tracking-wider">API
                         提供商</label>
                     <button type="button" v-if="selectedApiProvider.id === 'sta1n'"
                         @click="openExternal('https://cdn.sta1n.cn/keys')"
@@ -207,7 +207,7 @@
             </div>
             <div class="group">
                 <label
-                    class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 ml-1">API
+                    class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2 ml-1">API
                     Key</label>
                 <div class="relative">
                     <div
@@ -271,7 +271,7 @@
             <div class="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div class="group">
                     <label
-                        class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 ml-1">聊天模型</label>
+                        class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2 ml-1">聊天模型</label>
                     <div class="relative" @click="openModelSelector('quickModels')">
                         <div
                             class="w-full bg-gray-50/60 border-2 border-gray-100 rounded-xl px-4 py-3 text-gray-800 font-medium
@@ -290,7 +290,7 @@
                 </div>
                 <div class="group">
                     <label
-                        class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 ml-1">识图模型</label>
+                        class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2 ml-1">识图模型</label>
                     <div class="relative" @click="openModelSelector('visionModel')">
                         <div
                             class="w-full bg-gray-50/60 border-2 border-gray-100 rounded-xl px-4 py-3 text-gray-800 font-medium
@@ -493,7 +493,7 @@
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 px-4 pb-4 pt-1.5">
                             <div class="bg-gray-50/60 p-4 rounded-xl border border-gray-100 hover:bg-white hover:border-gray-200 hover:shadow-sm transition-all duration-200 md:col-span-2">
                                 <label
-                                    class="flex cursor-pointer items-center justify-between gap-2 text-xs font-bold text-gray-500 uppercase tracking-wider">
+                                    class="flex cursor-pointer items-center justify-between gap-2 text-xs font-bold text-gray-600 uppercase tracking-wider">
                                     <span class="relative flex items-center">
                                         <span>查询供应商余额</span>
                                         <button type="button"
@@ -520,7 +520,7 @@
                             </div>
                             <div class="bg-gray-50/60 p-4 rounded-xl border border-gray-100 hover:bg-white hover:border-gray-200 hover:shadow-sm transition-all duration-200 md:col-span-2">
                                 <div class="relative flex items-center mb-2">
-                                    <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">余额守卫</label>
+                                    <label class="text-xs font-bold text-gray-600 uppercase tracking-wider">余额守卫</label>
                                     <button type="button"
                                         @click.stop="settingsHelpTopic = settingsHelpTopic === 'balanceGuard' ? '' : 'balanceGuard'"
                                         class="settings-help-trigger"
@@ -551,7 +551,7 @@
                                 class="bg-gray-50/60 p-4 rounded-xl border border-gray-100 hover:bg-white hover:border-gray-200 hover:shadow-sm transition-all duration-200">
                                 <div class="relative flex items-center justify-between mb-2">
                                     <span class="relative flex items-center">
-                                        <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">提醒阈值</label>
+                                        <label class="text-xs font-bold text-gray-600 uppercase tracking-wider">提醒阈值</label>
                                         <button type="button"
                                             @click.stop="settingsHelpTopic = settingsHelpTopic === 'balanceWarn' ? '' : 'balanceWarn'"
                                             class="settings-help-trigger"
@@ -576,7 +576,7 @@
                                 class="bg-gray-50/60 p-4 rounded-xl border border-gray-100 hover:bg-white hover:border-gray-200 hover:shadow-sm transition-all duration-200">
                                 <div class="relative flex items-center justify-between mb-2">
                                     <span class="relative flex items-center">
-                                        <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">停止阈值</label>
+                                        <label class="text-xs font-bold text-gray-600 uppercase tracking-wider">停止阈值</label>
                                         <button type="button"
                                             @click.stop="settingsHelpTopic = settingsHelpTopic === 'balanceBlock' ? '' : 'balanceBlock'"
                                             class="settings-help-trigger"
@@ -638,7 +638,7 @@
                         class="generation-setting-card">
                         <div class="relative mb-2 flex items-center justify-between gap-2">
                             <span class="relative flex items-center">
-                                <label class="text-xs font-bold text-gray-500 uppercase tracking-wider">自动生图密钥</label>
+                                <label class="text-xs font-bold text-gray-600 uppercase tracking-wider">自动生图密钥</label>
                                 <button type="button"
                                     @click.stop="settingsHelpTopic = settingsHelpTopic === 'imageGenKey' ? '' : 'imageGenKey'"
                                     class="settings-help-trigger"
@@ -665,7 +665,7 @@
                     <div
                         class="generation-setting-card">
                         <label
-                            class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">生图版本</label>
+                            class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">生图版本</label>
                         <custom-select v-model="settings.imageModel" :options="imageModelOptions" :disabled="imageGenUnavailable"
                             button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-teal-400 focus:ring-teal-100"
                             menu-class="text-sm">
@@ -676,7 +676,7 @@
                     <div
                         class="generation-setting-card">
                         <label
-                            class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">生图风格</label>
+                            class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">生图风格</label>
                         <custom-select v-model="settings.imageStyle" :options="availableImageStyleOptions" :disabled="imageGenUnavailable"
                             button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-teal-400 focus:ring-teal-100"
                             menu-class="text-sm">
@@ -691,7 +691,7 @@
                     <div
                         class="generation-setting-card">
                         <label
-                            class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">生图比例</label>
+                            class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">生图比例</label>
                         <custom-select v-model="settings.imageSize" :options="imageSizeOptions" :disabled="imageGenUnavailable"
                             button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-teal-400 focus:ring-teal-100"
                             menu-class="text-sm">
@@ -702,7 +702,7 @@
                     <div
                         class="generation-setting-card">
                         <label
-                            class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">期望生图数量</label>
+                            class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">期望生图数量</label>
                         <custom-select v-model="settings.imageGenCount" :options="imageGenCountOptions" :disabled="imageGenUnavailable"
                             button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-teal-400 focus:ring-teal-100"
                             menu-class="text-sm">

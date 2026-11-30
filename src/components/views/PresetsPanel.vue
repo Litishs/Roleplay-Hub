@@ -155,7 +155,7 @@
                         </div>
                         <div class="flex-1 p-6 space-y-4 bg-gray-50/30 overflow-y-auto custom-scrollbar">
                             <div>
-                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">分组名称</label>
+                                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">分组名称</label>
                                 <input v-model="newGroupName" type="text" placeholder="请输入分组名称"
                                     class="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none transition-all shadow-sm font-medium" />
                             </div>

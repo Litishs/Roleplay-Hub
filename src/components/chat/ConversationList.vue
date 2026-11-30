@@ -128,11 +128,11 @@
                         <span class="conversation-row__name truncate font-bold text-gray-800" :class="compact ? 'text-[13px]' : 'text-sm'">
                             {{ item.char.name || '未命名角色' }}
                         </span>
-                        <span class="conversation-row__time ml-auto flex-shrink-0 text-[10px] text-gray-400 tabular-nums">
+                        <span class="conversation-row__time ml-auto flex-shrink-0 text-[10px] text-gray-500 tabular-nums">
                             {{ formatConversationTime(item.summary && item.summary.at) }}
                         </span>
                     </span>
-                    <span class="mt-0.5 flex items-center gap-1.5 text-gray-500" :class="compact ? 'text-[11px]' : 'text-xs'">
+                    <span class="mt-0.5 flex items-center gap-1.5 text-gray-600" :class="compact ? 'text-[11px]' : 'text-xs'">
                         <span v-if="isGeneratingHere(item)"
                             class="conversation-row__status flex-shrink-0 rounded bg-primary-100 px-1 text-[9px] font-bold text-primary-700">生成中</span>
                         <span class="conversation-row__preview truncate">{{ previewFor(item) }}</span>

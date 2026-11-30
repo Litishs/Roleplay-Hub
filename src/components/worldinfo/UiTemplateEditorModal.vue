@@ -90,23 +90,23 @@
                     <div v-else class="space-y-6">
                     <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
                         <div>
-                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">模板名称</label>
+                            <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">模板名称</label>
                             <input v-model="editingUiTemplate.data.name" type="text"
                                 class="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none transition-all shadow-sm"
                                 placeholder="例如：角色状态栏">
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">作用范围</label>
+                            <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">作用范围</label>
                             <custom-select v-model="editingUiTemplate.data.scope" :options="scopeOptions">
                             </custom-select>
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">插入位置</label>
+                            <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">插入位置</label>
                             <custom-select v-model="editingUiTemplate.data.placement" :options="uiTemplatePlacementOptions">
                             </custom-select>
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">排序</label>
+                            <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">排序</label>
                             <input v-model.number="editingUiTemplate.data.order" type="number" inputmode="numeric"
                                 class="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none transition-all shadow-sm"
                                 placeholder="100">
@@ -116,7 +116,7 @@
                     <details class="group bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
                         <summary
                             class="list-none cursor-pointer select-none px-4 py-3 flex items-center justify-between gap-3 hover:bg-gray-50 transition-colors">
-                            <span class="text-xs font-bold text-gray-500 uppercase tracking-wide">
+                            <span class="text-xs font-bold text-gray-600 uppercase tracking-wide">
                                 HTML模板
                             </span>
                             <span class="flex items-center gap-2 text-[11px] font-bold text-gray-400">
@@ -139,20 +139,20 @@
                     </div>
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
                         <div>
-                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">变量JSON</label>
+                            <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">变量JSON</label>
                             <textarea v-model="editingUiTemplate.data.variableStateText" rows="22"
                                 class="w-full bg-white border border-gray-200 rounded-xl px-4 py-3 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none text-sm shadow-inner leading-relaxed resize-y min-h-[460px]"
                                 placeholder='{"status":"平稳","equipment":[{"slot":"武器","name":"短剑","durability":80}]}'></textarea>
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">变量说明（给AI参考，可选）</label>
+                            <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">变量说明（给AI参考，可选）</label>
                             <textarea v-model="editingUiTemplate.data.variableSchemaText" rows="22"
                                 class="w-full bg-white border border-gray-200 rounded-xl px-4 py-3 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none text-sm shadow-inner leading-relaxed resize-y min-h-[460px]"
                                 placeholder="例如：status 表示角色当前身体和情绪状态；location 表示当前场景地点；relationship 表示双方关系变化。"></textarea>
                         </div>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">原始状态预览</label>
+                        <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">原始状态预览</label>
                         <div class="ui-template-preview w-full bg-white p-0 overflow-visible min-h-[460px]">
                             <ui-template-frame :html="renderEditingUiTemplatePreview()"></ui-template-frame>
                         </div>

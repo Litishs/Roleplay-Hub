@@ -32,20 +32,20 @@
                 <!-- Body -->
                 <div class="flex-1 p-6 space-y-6 bg-gray-50/30 overflow-y-auto custom-scrollbar">
                     <div>
-                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">预设名称</label>
+                        <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">预设名称</label>
                         <input v-model="editingPreset.data.name" type="text"
                             class="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none transition-all shadow-sm font-medium"
                             placeholder="例如：沉浸式叙事">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">注入位置</label>
+                        <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">注入位置</label>
                         <custom-select v-model="editingPreset.data.role" :options="presetRoleOptions"
                             button-class="font-medium">
                         </custom-select>
                     </div>
                     <div>
                         <label
-                            class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5 flex justify-between">
+                            class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5 flex justify-between">
                             <span>{{ getPresetRoleLabel(editingPreset.data) }}内容</span>
                             <span
                                 class="text-[10px] font-normal normal-case bg-gray-100 px-1.5 rounded text-gray-500">{{

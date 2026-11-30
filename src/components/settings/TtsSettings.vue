@@ -14,7 +14,7 @@
                                         <div v-if="settings.ttsEnabled" class="space-y-4 animate-fade-in">
                                             <!-- 语音引擎：选择朗读服务 -->
                                             <div>
-                                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 ml-1">语音引擎</label>
+                                                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2 ml-1">语音引擎</label>
                                                 <div class="grid grid-cols-2 gap-2">
                                                     <button type="button" @click="selectTtsService('system')"
                                                         :class="['p-3 rounded-xl border-2 text-left transition-all', settings.ttsService === 'system' ? 'border-teal-400 bg-teal-50/60' : 'border-gray-100 hover:border-gray-200']">
@@ -31,7 +31,7 @@
 
                                             <!-- 引擎设置：所选引擎的专属选项 -->
                                             <div>
-                                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 ml-1">引擎设置</label>
+                                                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2 ml-1">引擎设置</label>
                                                 <div v-if="settings.ttsService === 'system'" class="bg-gray-50/60 p-3 rounded-xl border border-gray-100">
                                                     <div class="flex items-center justify-between">
                                                         <span class="text-xs font-medium text-gray-500">引擎状态</span>
@@ -125,7 +125,7 @@
     
                                             <!-- 朗读偏好：所有引擎通用 -->
                                             <div class="space-y-4">
-                                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 ml-1">朗读偏好</label>
+                                                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2 ml-1">朗读偏好</label>
                                                 <div class="flex items-center justify-between">
                                                     <div>
                                                         <div class="text-sm font-bold text-gray-700">自动朗读</div>
@@ -158,7 +158,7 @@
                                                 </div>
                                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                                     <div>
-                                                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 ml-1">朗读内容</label>
+                                                        <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2 ml-1">朗读内容</label>
                                                         <select v-model="ttsReadMode"
                                                             class="w-full bg-gray-50/60 border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-teal-300 focus:bg-white transition-all">
                                                             <option value="full">全文朗读</option>
@@ -166,7 +166,7 @@
                                                         </select>
                                                     </div>
                                                     <div>
-                                                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 ml-1">最长朗读字数</label>
+                                                        <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2 ml-1">最长朗读字数</label>
                                                         <div class="flex items-center gap-2">
                                                             <input type="number" inputmode="numeric" v-model.number="settings.ttsMaxChars" min="100" max="5000" step="100"
                                                                 class="w-full bg-gray-50/60 border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-teal-300 focus:bg-white transition-all">

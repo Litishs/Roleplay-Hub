@@ -68,7 +68,7 @@
                     <div v-if="isWebActiveTool(editingActiveTool.data)"
                         class="max-w-2xl mx-auto bg-white border border-gray-200 rounded-2xl p-5 md:p-6 shadow-sm space-y-5">
                         <div>
-                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">Tavily API Key</label>
+                            <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">Tavily API Key</label>
                             <secret-input v-model.trim="editingActiveTool.data.tavilyApiKey" placeholder="tvly-..."
                                 input-class="w-full bg-white border border-gray-200 rounded-xl px-3 pr-16 py-2 text-sm text-gray-800 focus:ring-4 focus:ring-primary-500/10 focus:border-primary-500 focus:outline-none transition-all" />
                         </div>

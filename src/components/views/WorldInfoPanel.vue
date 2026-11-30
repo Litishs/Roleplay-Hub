@@ -199,19 +199,19 @@
                         <div class="space-y-4">
                             <div>
                                 <label
-                                    class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">名称/备注
+                                    class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">名称/备注
                                     (Comment)</label>
                                 <input v-model="editingWorldInfo.data.comment" type="text"
                                     class="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none transition-all shadow-sm font-medium"
                                     placeholder="例如：主城描述">
                             </div>
                             <div>
-                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">作用范围</label>
+                                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">作用范围</label>
                                 <custom-select v-model="editingWorldInfo.data.scope" :options="scopeOptions">
                                 </custom-select>
                             </div>
                             <div>
-                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">主关键词
+                                <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">主关键词
                                     (Keys)</label>
                                 <div class="relative">
                                     <input
@@ -267,7 +267,7 @@
                             <div class="space-y-4">
                                 <div>
                                     <label
-                                        class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">插入位置</label>
+                                        class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">插入位置</label>
                                     <custom-select v-model="editingWorldInfo.data.position" :options="worldInfoPositionOptions"
                                         button-class="bg-white text-sm focus:ring-4 focus:ring-primary-500/10"
                                         menu-class="text-sm">
@@ -282,7 +282,7 @@
                                     </div>
                                     <div>
                                         <label
-                                            class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">触发概率
+                                            class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">触发概率
                                             (%)</label>
                                         <div
                                             :class="['flex items-center border rounded-xl transition-all overflow-hidden shadow-sm',
@@ -306,7 +306,7 @@
                                 </div>
                                 <div>
                                     <label
-                                        class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">自定义扫描深度</label>
+                                        class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">自定义扫描深度</label>
                                     <input type="number" inputmode="numeric" v-model.number="editingWorldInfo.data.scanDepth"
                                         class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"
                                         placeholder="默认">
@@ -326,7 +326,7 @@
                     <!-- 2. Content (Central Area) -->
                     <div>
                         <label
-                            class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5 flex justify-between">
+                            class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5 flex justify-between">
                             <span>内容</span>
                             <span
                                 class="text-[10px] font-normal normal-case bg-gray-100 px-1.5 rounded text-gray-500">{{

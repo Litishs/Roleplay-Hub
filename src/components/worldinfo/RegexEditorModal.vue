@@ -30,13 +30,13 @@
                 <div class="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-6 bg-gray-50/30">
                     <!-- Name -->
                     <div>
-                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">脚本名称</label>
+                        <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">脚本名称</label>
                         <input v-model="editingRegex.data.name" type="text"
                             class="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none transition-all shadow-sm"
                             placeholder="例如：去除多余空行">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">作用范围</label>
+                        <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">作用范围</label>
                         <custom-select v-model="editingRegex.data.scope" :options="scopeOptions"
                             button-class="bg-white">
                         </custom-select>
@@ -45,7 +45,7 @@
                     <!-- Regex & Flags -->
                     <div class="grid grid-cols-4 gap-3">
                         <div class="col-span-3">
-                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">正则表达式</label>
+                            <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">正则表达式</label>
                             <div class="relative">
                                 <span
                                     class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 font-mono text-sm">/</span>
@@ -58,7 +58,7 @@
                         </div>
                         <div class="col-span-1">
                             <label
-                                class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">Flags</label>
+                                class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">Flags</label>
                             <input v-model="editingRegex.data.flags" type="text"
                                 class="w-full bg-white border border-gray-200 rounded-xl px-3 py-2.5 text-gray-800 font-mono text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none transition-all shadow-sm text-center"
                                 placeholder="gim">
@@ -67,7 +67,7 @@
 
                     <!-- Replacement -->
                     <div>
-                        <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">替换内容</label>
+                        <label class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">替换内容</label>
                         <textarea v-model="editingRegex.data.replacement" rows="9"
                             class="w-full bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-gray-800 font-mono text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none transition-all shadow-sm resize-y min-h-[190px]"
                             placeholder="支持 $1, $2 等捕获组引用"></textarea>
@@ -96,7 +96,7 @@
                             <!-- Placement -->
                             <div>
                                 <label
-                                    class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">生效位置</label>
+                                    class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-2">生效位置</label>
                                 <div class="flex gap-3">
                                     <label v-for="(label, val) in {1: '用户消息', 2: 'AI消息'}" :key="val"
                                         :class="['flex-1 flex items-center space-x-2 cursor-pointer p-2 rounded-xl border transition-all select-none shadow-sm active:scale-95',
@@ -145,14 +145,14 @@
                             <div class="grid grid-cols-2 gap-4 pt-2 border-t border-gray-200/50">
                                 <div>
                                     <label
-                                        class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">最小深度</label>
+                                        class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">最小深度</label>
                                     <input type="number" inputmode="numeric" v-model.number="editingRegex.data.minDepth"
                                         class="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-800 focus:ring-4 focus:ring-primary-500/10 focus:border-primary-500 focus:outline-none transition-all shadow-sm"
                                         placeholder="无限制">
                                 </div>
                                 <div>
                                     <label
-                                        class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1.5">最大深度</label>
+                                        class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">最大深度</label>
                                     <input type="number" inputmode="numeric" v-model.number="editingRegex.data.maxDepth"
                                         class="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-800 focus:ring-4 focus:ring-primary-500/10 focus:border-primary-500 focus:outline-none transition-all shadow-sm"
                                         placeholder="无限制">

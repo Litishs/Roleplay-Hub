@@ -57,7 +57,7 @@
                 <div
                     class="bg-gray-50/60 p-4 rounded-xl border border-gray-100 hover:bg-white hover:border-gray-200 hover:shadow-sm transition-all duration-200">
                     <label
-                        class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">界面字体</label>
+                        class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">界面字体</label>
                     <custom-select v-model="settings.fontFamily" :options="fontFamilyOptions"
                         button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-indigo-400 focus:ring-indigo-100"
                         menu-class="text-sm">
@@ -68,7 +68,7 @@
                 <div
                     class="bg-gray-50/60 p-4 rounded-xl border border-gray-100 hover:bg-white hover:border-gray-200 hover:shadow-sm transition-all duration-200">
                     <label
-                        class="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">外观主题</label>
+                        class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">外观主题</label>
                     <custom-select v-model="settings.themeMode" :options="themeModeOptions"
                         button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-indigo-400 focus:ring-indigo-100"
                         menu-class="text-sm">
@@ -82,7 +82,7 @@
                     class="bg-gray-50/60 p-4 rounded-xl border border-gray-100 hover:bg-white hover:border-gray-200 hover:shadow-sm transition-all duration-200">
                     <div class="flex flex-wrap items-center justify-between gap-y-1 mb-3">
                         <label
-                            class="text-xs font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap">对话字体大小</label>
+                            class="text-xs font-bold text-gray-600 uppercase tracking-wider whitespace-nowrap">对话字体大小</label>
                         <span
                             class="text-xs font-mono text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded border border-indigo-100 whitespace-nowrap">{{
                             settings.fontSize }}px</span>
@@ -101,7 +101,7 @@
                     class="bg-gray-50/60 p-4 rounded-xl border border-gray-100 hover:bg-white hover:border-gray-200 hover:shadow-sm transition-all duration-200">
                     <div class="flex justify-between items-center mb-3">
                         <label
-                            class="text-xs font-bold text-gray-500 uppercase tracking-wider">界面底图</label>
+                            class="text-xs font-bold text-gray-600 uppercase tracking-wider">界面底图</label>
                         <span class="text-xs text-gray-400">{{ pageBackgroundLabel }}</span>
                     </div>
                     <custom-select v-model="pageBackgroundChoice" :options="pageBackgroundOptions"
