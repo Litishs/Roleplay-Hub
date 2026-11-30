@@ -54,22 +54,23 @@ test('opaque view shells step aside only while a background is on', async () => 
     assert.match(app, /delete root\.dataset\.pageBg/, 'and removed when it is not');
 });
 
-test('the built-in preset is the East Lake photo, one file per theme', async () => {
+test('the built-in preset is the East Lake photo, shared by both themes', async () => {
     const module = await read('src/modules/page-background.mjs');
     // 2026-11-30 rework: the dawn/sea SVG mesh gradients were replaced by a
     // single photographic preset (a maintainer photo of East Lake, watermark
-    // cropped). A single light artwork would need a heavy overlay to survive
-    // dark mode; two files let the artwork itself match the theme.
-    assert.match(module, /'east-lake': \{ light: 'assets\/img\/east-lake-light\.jpg', dark: 'assets\/img\/east-lake-dark\.jpg' \}/);
+    // cropped). A darkened dark-theme variant was tried and rejected (it read
+    // yellowish), so one artwork serves both themes and the standard dark
+    // scrim does the dark-mode work, exactly like a custom image.
+    assert.match(module, /'east-lake': \{ light: 'assets\/img\/east-lake-light\.jpg' \}/);
+    assert.match(module, /theme === 'dark' \? \(preset\.dark \|\| preset\.light\) : preset\.light/,
+        'a preset without a dark file falls through to the light artwork');
     assert.doesNotMatch(module, /bg-dawn|bg-sea/, 'the SVG mesh presets are gone');
-    for (const file of ['east-lake-light', 'east-lake-dark']) {
-        // No encoding argument: the photo is binary and the shared read()
-        // helper forces utf8, which would turn the magic bytes into chars.
-        const jpeg = await readFile(new URL(`../assets/img/${file}.jpg`, import.meta.url));
-        assert.ok(jpeg.length > 40 * 1024, `${file} is the real photo (${jpeg.length} bytes)`);
-        // A JPEG starts with the FF D8 magic; guards against a mis-copied file.
-        assert.ok(jpeg[0] === 0xff && jpeg[1] === 0xd8, `${file} is a JPEG`);
-    }
+    // No dark variant ships: the file is gone from assets and from the map.
+    const jpeg = await readFile(new URL('../assets/img/east-lake-light.jpg', import.meta.url));
+    assert.ok(jpeg.length > 40 * 1024, `the photo is real (${jpeg.length} bytes)`);
+    // A JPEG starts with the FF D8 magic; guards against a mis-copied file.
+    assert.ok(jpeg[0] === 0xff && jpeg[1] === 0xd8, 'east-lake-light is a JPEG');
+    await assert.rejects(read('assets/img/east-lake-dark.jpg'), 'the rejected dark variant must not ship');
 });
 
 test('legacy preset choices keep resolving after the reworks', async () => {

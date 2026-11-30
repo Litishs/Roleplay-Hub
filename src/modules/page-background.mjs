@@ -19,14 +19,14 @@ const BACKGROUND_FILE = 'page-background.jpg';
 
 const BACKGROUND_CHOICES = Object.freeze(['off', 'east-lake', 'custom']);
 
-// Built-in preset, one file per theme so the artwork itself matches the theme
-// instead of relying on an overlay to rescue a light image in dark mode.
-// 2026-11-30 rework: the dawn/sea SVG mesh gradients were replaced by a single
-// photographic preset (East Lake, a maintainer photo; the timestamp watermark
-// was cropped away). Presets are resolved to a URL by the renderer via
-// presetUrl(); 'custom' is the only choice that touches the Filesystem.
+// Built-in preset. A single photographic artwork serves both themes: a
+// darkened variant was tried (2026-11-30) but read yellowish and dirty under
+// the dark theme, so per the maintainer's call the preset leans on the
+// standard dark scrim instead — same treatment as a custom image. Presets are
+// resolved to a URL by the renderer via presetUrl(); 'custom' is the only
+// choice that touches the Filesystem.
 const PRESET_FILES = Object.freeze({
-    'east-lake': { light: 'assets/img/east-lake-light.jpg', dark: 'assets/img/east-lake-dark.jpg' }
+    'east-lake': { light: 'assets/img/east-lake-light.jpg' }
 });
 
 // Choices persisted by older builds still say 'aurora' / 'dune' / 'dawn' /
@@ -139,7 +139,10 @@ const applyCustomBackground = async (file) => {
 const presetUrl = (choice, theme) => {
     const preset = PRESET_FILES[normalizeChoice(choice)];
     if (!preset) return '';
-    return theme === 'dark' ? preset.dark : preset.light;
+    // Single-artwork presets just fall through to the light file; the dark
+    // scrim on .page-bg::after provides the dark-mode treatment (same as a
+    // custom image).
+    return theme === 'dark' ? (preset.dark || preset.light) : preset.light;
 };
 
 const RPHPageBackground = {
