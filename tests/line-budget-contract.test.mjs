@@ -24,6 +24,9 @@
 // spinners, tool-title flow — and the dropdown/reveal convergence comments);
 // app.mjs 11194 → 11192 (−2: motion-preference import + Sortable/iframe
 // reduced-motion wiring, unused isDynamicCustomProvider removed).
+// 2026-12-01 (motion plan P3): styles.css 5795 → 5822 (+27: the collapse
+// retune comments, the button.details-trigger reset, cot transitions); the
+// four <details> moves are template-neutral (SFC files are not budgeted).
 // 2026-12-01 (motion plan P2): app.mjs 11194 → 11260 (+66: the transition
 // watcher — direction via pageTransitionFor, pageOriginHold holds, two-frame
 // slide classes, wide/generation guards) and styles.css 5740 → 5795 (+48: the
@@ -45,7 +48,7 @@ const countLines = async (path) => {
 
 const BUDGETS = [
     ['src/modules/app.mjs', 11260],
-    ['assets/css/styles.css', 5795],
+    ['assets/css/styles.css', 5822],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -67,7 +70,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 11260],
-        ['assets/css/styles.css', 5795],
+        ['assets/css/styles.css', 5822],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

@@ -154,22 +154,27 @@
                     class="p-5 overflow-y-auto flex-1 space-y-3 bg-gray-50 custom-scrollbar overscroll-contain relative">
 
                     <!-- World Info Summary (Now scrolls with content) -->
-                    <details class="group bg-blue-50/80 border border-blue-200/60 rounded-xl shadow-sm mb-4">
-                        <summary
-                            class="font-bold text-blue-800 flex items-center p-4 text-sm cursor-pointer select-none outline-none">
+                    <!-- Motion plan P3: native <details> folded nothing; the button + settings-collapse grid does. -->
+                    <div class="group bg-blue-50/80 border border-blue-200/60 rounded-xl shadow-sm mb-4">
+                        <button type="button"
+                            class="details-trigger font-bold text-blue-800 flex items-center p-4 text-sm cursor-pointer select-none outline-none"
+                            :aria-expanded="wiSummaryOpen" @click="wiSummaryOpen = !wiSummaryOpen">
                             <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <use href="#icon-book"></use>
                             </svg>
                             <span>本次插入的世界书 (共 {{ lastTriggeredWorldInfos.length }} 项)</span>
                             <div class="ml-auto flex items-center">
-                                <svg class="w-4 h-4 text-blue-500 group-open:rotate-180 transition-transform duration-300"
+                                <svg class="w-4 h-4 text-blue-500 transition-transform duration-300"
+                                    :class="{ 'rotate-180': wiSummaryOpen }"
                                     fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                         d="M19 9l-7 7-7-7"></path>
                                 </svg>
                             </div>
-                        </summary>
-                        <div class="px-4 pb-4 pt-0">
+                        </button>
+                        <div class="settings-collapse" :class="{ 'is-open': wiSummaryOpen }">
+                        <div class="settings-collapse__inner">
+                        <div class="settings-collapse__content px-4 pb-4 pt-0">
                             <div class="flex flex-wrap gap-2 max-h-32 overflow-y-auto custom-scrollbar">
                                 <div v-for="(wi, idx) in lastTriggeredWorldInfos" :key="'wi-'+idx"
                                     class="bg-blue-100 text-blue-700 border-blue-200 px-2.5 py-1.5 rounded-md text-xs shadow-sm border flex flex-col justify-center">
@@ -183,15 +188,19 @@
                                     class="text-blue-500/80 text-sm italic">未触发任何世界书或世界书功能关闭。</span>
                             </div>
                         </div>
-                    </details>
+                        </div>
+                        </div>
+                    </div>
 
                     <!-- Messages List -->
                     <div class="space-y-3 pb-4">
                         <div v-for="(msg, index) in lastContextMessages" :key="index"
                             class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden transition-all hover:shadow-md group/msg">
-                            <details class="group">
-                                <summary
-                                    class="flex flex-col p-3.5 bg-gray-50/50 hover:bg-gray-100/50 cursor-pointer select-none transition-colors gap-2">
+                            <!-- Motion plan P3: was a native <details>; the button + settings-collapse grid folds the message body. -->
+                            <div class="group">
+                                <button type="button"
+                                    class="details-trigger flex flex-col p-3.5 bg-gray-50/50 hover:bg-gray-100/50 cursor-pointer select-none transition-colors gap-2"
+                                    :aria-expanded="isContextMsgOpen(index)" @click="toggleContextMsg(index)">
                                     <div class="flex flex-row justify-between items-center w-full">
                                         <div class="flex items-center gap-2">
                                             <span :class="{
@@ -210,7 +219,8 @@
                                         </div>
 
                                         <div class="flex items-center flex-shrink-0 ml-2">
-                                            <svg class="w-4 h-4 text-gray-400 group-open:rotate-180 transition-transform duration-300"
+                                            <svg class="w-4 h-4 text-gray-400 transition-transform duration-300"
+                                                :class="{ 'rotate-180': isContextMsgOpen(index) }"
                                                 fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round"
                                                     stroke-width="2" d="M19 9l-7 7-7-7"></path>
@@ -231,12 +241,17 @@
                                                 trigger.triggers : '触发: ' + trigger.triggers }}</span>
                                         </div>
                                     </div>
-                                </summary>
-
+                                </button>
+                                <div class="settings-collapse" :class="{ 'is-open': isContextMsgOpen(index) }">
+                                <div class="settings-collapse__inner">
+                                <div class="settings-collapse__content">
                                 <div class="p-4 bg-white border-t border-gray-100 text-[13px] text-gray-700 whitespace-pre-wrap leading-relaxed max-h-[500px] overflow-y-auto custom-scrollbar decoration-clone selection:bg-blue-200 selection:text-blue-900 break-words"
                                     v-html="msg.renderedContent">
                                 </div>
-                            </details>
+                                </div>
+                                </div>
+                                </div>
+                            </div>
                         </div>
 
                         <div v-if="lastContextMessages.length === 0"
@@ -581,6 +596,18 @@ export default {
     const isSlotSelected = (modelId) =>
       isSlotMode.value && draftSlotModels.value[activeSlot.value] === modelId;
 
+    // Motion plan P3 (2026-12-01): the two remaining <details> accordions in
+    // the context viewer became button[aria-expanded] + the settings-collapse
+    // grid, so their bodies fold instead of popping. Local UI state only.
+    const wiSummaryOpen = ref(false);
+    const openContextMsgs = ref(new Set());
+    const isContextMsgOpen = (index) => openContextMsgs.value.has(index);
+    const toggleContextMsg = (index) => {
+      const next = new Set(openContextMsgs.value);
+      if (next.has(index)) next.delete(index); else next.add(index);
+      openContextMsgs.value = next;
+    };
+
     return {
       ...ctx,
       isSlotMode,
@@ -589,6 +616,9 @@ export default {
       chooseSlotModel,
       closeModelSelector,
       isSlotSelected,
+      wiSummaryOpen,
+      isContextMsgOpen,
+      toggleContextMsg,
     };
   }
 };

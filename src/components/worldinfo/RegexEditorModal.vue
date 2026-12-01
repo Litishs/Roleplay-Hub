@@ -75,9 +75,11 @@
                     </div>
 
                     <!-- Advanced Options Accordion -->
-                    <details class="group border border-gray-200 rounded-xl bg-white shadow-sm overflow-hidden">
-                        <summary
-                            class="flex items-center justify-between p-4 cursor-pointer bg-gray-50 hover:bg-gray-100 transition-colors select-none">
+                    <!-- Motion plan P3: was a native <details> whose content popped instantly; the
+                         button + settings-collapse grid folds it with the shared collapse recipe. -->
+                    <div class="group border border-gray-200 rounded-xl bg-white shadow-sm overflow-hidden">
+                        <button type="button" class="details-trigger flex items-center justify-between p-4 cursor-pointer bg-gray-50 hover:bg-gray-100 transition-colors select-none"
+                            :aria-expanded="regexAdvancedOpen" @click="regexAdvancedOpen = !regexAdvancedOpen">
                             <span class="text-sm font-bold text-gray-700 flex items-center">
                                 <svg class="w-4 h-4 mr-2 text-gray-500" fill="none" stroke="currentColor"
                                     viewBox="0 0 24 24">
@@ -87,13 +89,16 @@
                                 </svg>
                                 高级选项 (生效位置、深度、模式)
                             </span>
-                            <svg class="w-5 h-5 text-gray-400 group-open:rotate-180 transition-transform duration-300"
+                            <svg class="w-5 h-5 text-gray-400 transition-transform duration-300"
+                                :class="{ 'rotate-180': regexAdvancedOpen }"
                                 fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                     d="M19 9l-7 7-7-7"></path>
                             </svg>
-                        </summary>
-                        <div class="p-5 border-t border-gray-200 space-y-5 bg-gray-50/30">
+                        </button>
+                        <div class="settings-collapse" :class="{ 'is-open': regexAdvancedOpen }">
+                        <div class="settings-collapse__inner">
+                        <div class="settings-collapse__content p-5 border-t border-gray-200 space-y-5 bg-gray-50/30">
                             <!-- Placement -->
                             <div>
                                 <label
@@ -160,7 +165,10 @@
                                 </div>
                             </div>
                         </div>
-                    </details>
+                    </div>
+                        </div>
+                        </div>
+
                 </div>
 
                 <div
@@ -182,7 +190,7 @@
 </template>
 
 <script>
-import { inject } from "vue";
+import { inject, ref } from "vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 // Split from WorldInfoPanel.vue (2026-11-28, audit #9): this modal belongs
 // to its own domain; all state and handlers still come from the shared
@@ -192,7 +200,10 @@ export default {
   name: "RegexEditorModal",
   setup() {
     const ctx = inject("appContext");
-    return { ...(ctx || {}) };
+    // Motion plan P3: the advanced-options pane folds through the
+    // settings-collapse grid instead of the native <details> pop.
+    const regexAdvancedOpen = ref(false);
+    return { ...(ctx || {}), regexAdvancedOpen };
   }
 };
 </script>

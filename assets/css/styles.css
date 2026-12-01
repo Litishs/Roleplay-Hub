@@ -1044,9 +1044,13 @@
             grid-template-rows: 0fr;
             opacity: 0;
             pointer-events: none;
+            /* Motion plan P3: rows and opacity ride the same base duration and
+               the short-tail standard curve — the old slow+long-tail pair read
+               as "slow, still grinding" and the 0.2s opacity desynced from the
+               0.32s rows (review list §7.1). */
             transition:
-                grid-template-rows var(--motion-slow) var(--motion-standard),
-                opacity 0.2s ease;
+                grid-template-rows var(--motion-base) var(--motion-standard),
+                opacity var(--motion-base) var(--motion-standard);
         }
 
         .settings-collapse.is-open {
@@ -1072,9 +1076,26 @@
         .settings-collapse__content {
             opacity: 0.72;
             transform: translateY(-0.375rem);
+            /* P3: settle in step with the rows instead of trailing 0.36s. */
             transition:
-                transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-                opacity 0.24s ease;
+                transform var(--motion-base) var(--motion-standard),
+                opacity var(--motion-base) var(--motion-standard);
+        }
+
+        /* Motion plan P3: the four <details> accordions (thinking steps, world
+           info summary, context messages, regex/UI-template advanced panes)
+           became button[aria-expanded] + the settings-collapse grid above, so
+           their content folds instead of popping. The trigger keeps the
+           summary's box model: full-width, transparent, inherited font. */
+        button.details-trigger {
+            display: block;
+            width: 100%;
+            padding: 0;
+            border: 0;
+            background: none;
+            font: inherit;
+            color: inherit;
+            text-align: inherit;
         }
 
         .settings-collapse.is-open .settings-collapse__content {
@@ -3790,7 +3811,13 @@ opacity: 0;
             margin: 0.5rem 0.25rem;
             padding: 0 !important;
             overflow: hidden;
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            /* P3: the wild all/0.3s/(0.4,0,0.2,1) shorthand narrows to the
+               properties the open state actually changes, on token curves. */
+            transition:
+                background-color var(--motion-fast) ease,
+                border-color var(--motion-fast) ease,
+                box-shadow var(--motion-base) var(--motion-standard),
+                margin var(--motion-base) var(--motion-standard);
             width: calc(100% - 0.5rem);
             min-width: 0;
         }
@@ -3813,7 +3840,7 @@ opacity: 0;
             align-items: center;
             user-select: none;
             background-color: #ffffff;
-            transition: all 0.2s;
+            transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
             border-radius: 0.75rem;
         }
 
@@ -3861,7 +3888,9 @@ opacity: 0;
         .cot-body {
             display: grid;
             grid-template-rows: 0fr;
-            transition: grid-template-rows 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            /* P3: same base+standard pair as the settings collapse, so the
+               thinking card stops trailing its own open animation. */
+            transition: grid-template-rows var(--motion-base) var(--motion-standard);
         }
 
         .cot-body.is-open {

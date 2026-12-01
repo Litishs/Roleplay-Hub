@@ -307,7 +307,8 @@ test("motion and surface tokens drive the shared components", async () => {
   // sliding highlight was removed (2026-11-27).
   assert.match(css, /\.bottom-tab \{[^}]*transition: color var\(--motion-fast\) var\(--motion-standard\);/);
   assert.match(css, /\.bottom-tab__pill \{[^}]*transition: background-color var\(--motion-fast\) var\(--motion-standard\);/);
-  assert.match(css, /grid-template-rows var\(--motion-slow\) var\(--motion-standard\)/);
+  // P3 (2026-12-01): the collapse rows ride the base token now, not slow.
+  assert.match(css, /grid-template-rows var\(--motion-base\) var\(--motion-standard\)/);
   assert.match(css, /animation: fadeIn var\(--motion-slow\) ease-out;/);
   assert.match(css, /animation: message-in-elegant var\(--motion-slow\)/);
   // Reduced motion now also stops the message/live animations, the Vue

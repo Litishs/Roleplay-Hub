@@ -114,26 +114,34 @@
                         </div>
                     </div>
 
-                    <details class="group bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                        <summary
-                            class="list-none cursor-pointer select-none px-4 py-3 flex items-center justify-between gap-3 hover:bg-gray-50 transition-colors">
+                    <!-- Motion plan P3: was a native <details> whose content popped instantly; the
+                         button + settings-collapse grid folds it with the shared collapse recipe. -->
+                    <div class="group bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+                        <button type="button" class="details-trigger cursor-pointer select-none px-4 py-3 flex items-center justify-between gap-3 hover:bg-gray-50 transition-colors"
+                            :aria-expanded="htmlTemplateOpen" @click="htmlTemplateOpen = !htmlTemplateOpen">
                             <span class="text-xs font-bold text-gray-600 uppercase tracking-wide">
                                 HTML模板
                             </span>
                             <span class="flex items-center gap-2 text-[11px] font-bold text-gray-400">
-                                <span class="group-open:hidden">展开</span>
-                                <span class="hidden group-open:inline">折叠</span>
-                                <svg class="w-4 h-4 transition-transform group-open:rotate-180" fill="none"
+                                <span :class="htmlTemplateOpen ? 'hidden' : ''">展开</span>
+                                <span :class="htmlTemplateOpen ? '' : 'hidden'">折叠</span>
+                                <svg class="w-4 h-4 transition-transform" :class="{ 'rotate-180': htmlTemplateOpen }" fill="none"
                                     stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                         d="M19 9l-7 7-7-7"></path>
                                 </svg>
                             </span>
-                        </summary>
-                        <textarea v-model="editingUiTemplate.data.htmlTemplate" rows="22"
-                            class="w-full bg-white border-0 border-t border-gray-100 rounded-none px-4 py-3 text-gray-800 focus:ring-2 focus:ring-inset focus:ring-primary-500 focus:outline-none font-mono text-sm shadow-inner leading-relaxed resize-y min-h-[460px]"
-                            placeholder="<section>...</section>"></textarea>
-                    </details>
+                        </button>
+                        <div class="settings-collapse" :class="{ 'is-open': htmlTemplateOpen }">
+                            <div class="settings-collapse__inner">
+                                <div class="settings-collapse__content">
+                                    <textarea v-model="editingUiTemplate.data.htmlTemplate" rows="22"
+                                        class="w-full bg-white border-0 border-t border-gray-100 rounded-none px-4 py-3 text-gray-800 focus:ring-2 focus:ring-inset focus:ring-primary-500 focus:outline-none font-mono text-sm shadow-inner leading-relaxed resize-y min-h-[460px]"
+                                        placeholder="<section>...</section>"></textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                     <div v-if="hasUiTemplateScripts(editingUiTemplate.data.htmlTemplate)"
                         class="bg-red-50/70 border border-red-200 rounded-xl px-3 py-2 text-xs text-red-700 leading-relaxed">
                         该模板包含可执行脚本（&lt;script&gt;、内联事件属性或 iframe）。模板面板将在隔离的沙箱 iframe 中渲染（与角色卡脚本同一机制），仅在你信任其来源时保存使用。
@@ -180,7 +188,7 @@
 </template>
 
 <script>
-import { inject } from "vue";
+import { inject, ref } from "vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 import { UiTemplateFrame } from "../../modules/ui-template-frame.mjs";
 // Split from WorldInfoPanel.vue (2026-11-28, audit #9): this modal belongs
@@ -191,7 +199,10 @@ export default {
   components: { CustomSelect, UiTemplateFrame },
   setup() {
     const ctx = inject("appContext");
-    return { ...(ctx || {}) };
+    // Motion plan P3: the HTML template pane folds through the
+    // settings-collapse grid instead of the native <details> pop.
+    const htmlTemplateOpen = ref(false);
+    return { ...(ctx || {}), htmlTemplateOpen };
   }
 };
 </script>

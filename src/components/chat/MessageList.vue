@@ -252,8 +252,10 @@
                                                                         <div v-if="step.isReason" class="text-sm font-bold text-gray-700 leading-relaxed select-text whitespace-normal break-words">
                                                                             {{ step.title }}
                                                                         </div>
-                                                                        <details v-else class="group/detail" @toggle="markThinkingSummaryDetailOpened(msg, $event)">
-                                                                            <summary class="list-none outline-none cursor-pointer flex items-center justify-between gap-3 text-gray-500 text-xs leading-relaxed select-none hover:text-gray-900 transition-colors">
+                                                                        <!-- Motion plan P3: was a native <details>; the button + settings-collapse grid folds the step body. -->
+                                                                        <div v-else class="group/detail">
+                                                                        <button type="button" class="details-trigger list-none outline-none cursor-pointer flex items-center justify-between gap-3 text-gray-500 text-xs leading-relaxed select-none hover:text-gray-900 transition-colors"
+                                                                            :aria-expanded="isStepDetailOpen(index, step.id)" @click="toggleStepDetail(msg, index, step.id)">
                                                                                 <div class="flex items-center gap-2 min-w-0">
                                                                                     <span class="timeline-step-title-row text-sm font-bold text-gray-700 select-none">
                                                                                         <span class="timeline-step-title-text">{{ step.title }}</span>
@@ -267,11 +269,14 @@
                                                                                 </div>
                                                                                 <span class="text-[10px] text-primary-500 opacity-60 group-hover/detail:opacity-100 flex items-center gap-0.5 font-bold whitespace-nowrap flex-shrink-0 ml-auto">
                                                                                     详情
-                                                                                    <svg class="w-2.5 h-2.5 transform group-open/detail:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                                    <svg class="w-2.5 h-2.5 transform transition-transform" :class="{ 'rotate-180': isStepDetailOpen(index, step.id) }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                                                                                     </svg>
                                                                                 </span>
-                                                                            </summary>
+                                                                            </button>
+                                                                        <div class="settings-collapse" :class="{ 'is-open': isStepDetailOpen(index, step.id) }">
+                                                                        <div class="settings-collapse__inner">
+                                                                        <div class="settings-collapse__content">
                                                                             <div class="mt-2 bg-gray-50 border border-gray-100/60 rounded-xl p-3 text-[13px] text-gray-700 overflow-x-auto custom-scrollbar shadow-inner select-text"
                                                                                 :class="{ 'timeline-thinking-detail': step.type === 'thinking' }">
                                                                                 <div v-if="step.type === 'thinking'" class="markdown-body"
@@ -296,7 +301,10 @@
                                                                                     </div>
                                                                                 </div>
                                                                             </div>
-                                                                        </details>
+                                                                        </div>
+                                                                        </div>
+                                                                        </div>
+                                                                        </div>
                                                                     </div>
                                                                 </div>
                                                             </div>
@@ -559,6 +567,29 @@ export default {
       if (busy) return false;
       return true;
     };
+    // Motion plan P3: the per-step <details> became button[aria-expanded] +
+    // the settings-collapse grid. Open state is per rendered step key; opening
+    // one keeps the old toggle bookkeeping (hasOpenedSummaryDetail + save).
+    const openStepDetailKeys = ref(new Set());
+    const stepDetailKey = (msgIndex, stepId) => `${msgIndex}:${stepId}`;
+    const isStepDetailOpen = (msgIndex, stepId) => openStepDetailKeys.value.has(stepDetailKey(msgIndex, stepId));
+    const toggleStepDetail = (message, msgIndex, stepId) => {
+      const key = stepDetailKey(msgIndex, stepId);
+      const next = new Set(openStepDetailKeys.value);
+      if (next.has(key)) { next.delete(key); }
+      else {
+        next.add(key);
+        // Same bookkeeping the old @toggle handler ran on open.
+        if (message && !message.hasOpenedSummaryDetail) {
+          message.hasOpenedSummaryDetail = true;
+          if (message.isSummaryOpen === undefined && ctx.isMessageThinkingOrRunning
+              && ctx.isMessageThinkingOrRunning(message)) message.isSummaryOpen = true;
+          if (ctx.saveChatHistoryNow) ctx.saveChatHistoryNow();
+        }
+      }
+      openStepDetailKeys.value = next;
+    };
+
     // Safe edge math for messages whose swipes array may be absent (1/1):
     // a missing array counts as exactly one candidate.
     const swipeCandidateCount = (msg) => Array.isArray(msg.swipes) ? msg.swipes.length : 1;
