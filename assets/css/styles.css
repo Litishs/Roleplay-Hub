@@ -2641,6 +2641,7 @@
             .animate-spin,
             .animate-pulse,
             .timeline-tool-title-flow,
+            .stagger-batch > *,
             .rph-modal-enter-active .rph-modal-panel,
             .rph-modal-leave-active .rph-modal-panel {
                 /* !important: the animation shorthands are declared later in
@@ -3658,6 +3659,20 @@
 
         @keyframes page-pop {
             to { transform: translateX(100%); }
+        }
+
+        /* First-mount stagger (motion plan P4, 2026-12-01). Each surface adds
+           .stagger-batch for one mount window; --stagger-i comes from the
+           item's index. min() caps the run at 8 items (≤360ms total delay) so
+           long lists never turn into a waterfall, and the class is removed
+           after the window — later single inserts render without a delay. */
+        .stagger-batch > * {
+            animation: stagger-item-in var(--motion-base) var(--motion-standard) both;
+            animation-delay: calc(min(var(--stagger-i, 0), 8) * 45ms);
+        }
+
+        @keyframes stagger-item-in {
+            from { opacity: 0; transform: translateY(0.5rem); }
         }
 
 /* Fade Animation */

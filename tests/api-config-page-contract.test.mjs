@@ -60,8 +60,8 @@ test('the wizard keeps the three steps in provider → key → model order', () 
     // Provider chips: filtered+renamed built-ins + custom entries, key dots,
     // plus the "+ 新建" chip (2026-12-01 maintainer call — supersedes the
     // plan's no-add rule; it appends to settings.customApiProviders).
-    assert.match(page, /v-for="provider in builtinProviderOptions"/, 'built-in providers render as chips');
-    assert.match(page, /v-for="provider in customApiProviderOptions"/, 'custom providers render as chips');
+    assert.match(page, /v-for="\(provider, i\) in builtinProviderOptions"/, 'built-in providers render as chips (P4 stagger index)');
+    assert.match(page, /v-for="\(provider, i\) in customApiProviderOptions"/, 'custom providers render as chips (P4 stagger index)');
     assert.match(page, /class="apiw-chip-key" title="已配置 Key"/, 'chips show the per-provider key dot');
     assert.match(page, /@click="addCustomProvider"\s+class="apiw-chip apiw-chip--add" title="新建自定义供应商"/,
         'the + 新建 chip appends a custom provider');
@@ -70,7 +70,7 @@ test('the wizard keeps the three steps in provider → key → model order', () 
     // gets 重命名; dynamic entries also 删除, built-ins 隐藏. Built-in chips
     // iterate the override-aware builtinProviderOptions list, not the raw
     // catalogue. Delete/hide arms with a two-tap confirm inside the menu.
-    assert.match(page, /v-for="provider in builtinProviderOptions"/, 'built-in chips render the filtered + renamed list');
+    assert.match(page, /v-for="\(provider, i\) in builtinProviderOptions"/, 'built-in chips render the filtered + renamed list');
     assert.match(page, /@pointerdown="onChipPressStart\(\$event, provider, 'builtin'\)"/, 'built-in chips start the long-press timer');
     assert.match(page, /@pointerdown="onChipPressStart\(\$event, provider, 'custom'\)"/, 'custom chips start the long-press timer');
     assert.match(page, /@contextmenu\.prevent="onChipContextMenu\(\$event, provider, 'builtin'\)"/, 'built-in chips open the menu on right-click');

@@ -96,8 +96,10 @@
         </div>
         </div>
 
-        <div :class="compact ? 'px-1.5 pb-1.5 pt-1.5' : 'px-2 pb-2 pt-2'">
-            <button v-for="item in visibleConversations" :key="rowKey(item)" type="button"
+        <div :class="[compact ? 'px-1.5 pb-1.5 pt-1.5' : 'px-2 pb-2 pt-2', { 'stagger-batch': staggerOpen }]"
+            @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart">
+            <button v-for="(item, i) in visibleConversations" :key="rowKey(item)" type="button"
+                :style="{ '--stagger-i': i }"
                 @click="openConversation(item)"
                 @pointerdown="startPeek(item, $event)"
                 @pointerup="releasePeek"
@@ -159,7 +161,8 @@
 </template>
 
 <script>
-import { computed, inject, ref } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
+import { endStaggerWindow, staggerWindowOpen } from "../../modules/stagger-entrance.mjs";
 
 // Relative labels are enough for a conversation list: exact timestamps are one
 // tap away inside the chat.
@@ -342,7 +345,32 @@ export default {
       if (typeof ctx?.selectCharacter === 'function') ctx.selectCharacter(item.index);
     };
 
+          // Motion plan P4: stagger runs once per surface ("home-conversations"). The window
+      // closes when the last item finishes (animationend) or via the 700ms
+      // fallback scheduled when the batch actually starts animating — CSS
+      // animations wait for first display on v-show surfaces, so neither event
+      // fires while the view is still hidden.
+      const staggerOpen = ref(staggerWindowOpen('home-conversations'));
+      let staggerTimer = 0;
+      const endStagger = () => {
+          if (!staggerOpen.value) return;
+          clearTimeout(staggerTimer);
+          staggerOpen.value = false;
+          endStaggerWindow('home-conversations');
+      };
+      const endStaggerOnStart = () => {
+          if (!staggerOpen.value || staggerTimer) return;
+          staggerTimer = setTimeout(endStagger, 700);
+      };
+      const endStaggerOnLast = (event) => {
+          if (!staggerOpen.value || !event.currentTarget) return;
+          const children = event.currentTarget.children;
+          if (children.length && event.target === children[children.length - 1]) endStagger();
+      };
+
     return {
+      staggerOpen,
+      endStaggerOnLast,
       query,
       importInputRef,
       avatarFailed,

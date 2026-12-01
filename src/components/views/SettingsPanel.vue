@@ -13,10 +13,10 @@
                      dividers. Icons are monochrome so the list reads as one system;
                      state lives in a compact badge (red/green) instead of plain
                      gray text, which used to make "连接失败" look like any value. -->
-                <div class="settings-stack">
+                <div class="settings-stack" :class="{ 'stagger-batch': staggerOpen }" @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart">
 
                     <!-- 账户 -->
-                    <section class="settings-group" aria-labelledby="settings-group-account">
+                    <section class="settings-group" :style="{ '--stagger-i': 0 }" aria-labelledby="settings-group-account">
                         <h3 id="settings-group-account" class="settings-group-caption">账户</h3>
                         <div class="settings-group-card" :class="{ 'is-open': settingsSectionsOpen.user }">
                             <div class="settings-accordion">
@@ -58,7 +58,7 @@
                          keeping the live connection badge; wide screens enter
                          from the sidebar. Same link-row pattern as 用量统计
                          below (settings-link-row--narrow hides it on md+). -->
-                    <section class="settings-group" aria-labelledby="settings-group-connection">
+                    <section class="settings-group" :style="{ '--stagger-i': 1 }" aria-labelledby="settings-group-connection">
                         <h3 id="settings-group-connection" class="settings-group-caption">连接与模型</h3>
                         <div class="settings-group-card">
                             <button type="button" @click="currentView = 'apiconfig'"
@@ -83,7 +83,7 @@
                     </section>
 
                     <!-- 外观与语音 -->
-                    <section class="settings-group" aria-labelledby="settings-group-appearance">
+                    <section class="settings-group" :style="{ '--stagger-i': 2 }" aria-labelledby="settings-group-appearance">
                         <h3 id="settings-group-appearance" class="settings-group-caption">外观与语音</h3>
                         <div class="settings-group-card" :class="{ 'is-open': settingsSectionsOpen.advanced || ttsSettingsExpanded }">
                             <div class="settings-accordion">
@@ -152,7 +152,7 @@
                     </section>
 
                     <!-- 数据 -->
-                    <section class="settings-group" aria-labelledby="settings-group-data">
+                    <section class="settings-group" :style="{ '--stagger-i': 3 }" aria-labelledby="settings-group-data">
                         <h3 id="settings-group-data" class="settings-group-caption">数据</h3>
                         <div class="settings-group-card" :class="{ 'is-open': settingsSectionsOpen.localData }">
                             <div class="settings-accordion">
@@ -290,7 +290,8 @@
 </template>
 
 <script>
-import { computed, inject, ref } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
+import { endStaggerWindow, staggerWindowOpen } from "../../modules/stagger-entrance.mjs";
 import PresetManager from "../settings/PresetManager.vue";
 import DataManager from "../settings/DataManager.vue";
 import UpdateChecker from "../settings/UpdateChecker.vue";
@@ -309,6 +310,29 @@ export default {
     const ctx = inject("appContext");
     const diagnosticsHelpOpen = ref(false);
     const diagnosticsShowAll = ref(false);
+
+          // Motion plan P4: stagger runs once per surface ("settings-groups"). The window
+      // closes when the last item finishes (animationend) or via the 700ms
+      // fallback scheduled when the batch actually starts animating — CSS
+      // animations wait for first display on v-show surfaces, so neither event
+      // fires while the view is still hidden.
+      const staggerOpen = ref(staggerWindowOpen('settings-groups'));
+      let staggerTimer = 0;
+      const endStagger = () => {
+          if (!staggerOpen.value) return;
+          clearTimeout(staggerTimer);
+          staggerOpen.value = false;
+          endStaggerWindow('settings-groups');
+      };
+      const endStaggerOnStart = () => {
+          if (!staggerOpen.value || staggerTimer) return;
+          staggerTimer = setTimeout(endStagger, 700);
+      };
+      const endStaggerOnLast = (event) => {
+          if (!staggerOpen.value || !event.currentTarget) return;
+          const children = event.currentTarget.children;
+          if (children.length && event.target === children[children.length - 1]) endStagger();
+      };
 
     // Connection state as a semantic badge: the old plain-gray summary made an
     // error ("连接失败") indistinguishable from a benign value.
@@ -332,7 +356,7 @@ export default {
       return mode === 'dark' ? '深色' : (mode === 'light' ? '浅色' : '跟随系统');
     });
 
-    return { ...(ctx || {}), diagnosticsHelpOpen, diagnosticsShowAll, apiBadge, themeModeLabel };
+    return { ...(ctx || {}), diagnosticsHelpOpen, diagnosticsShowAll, apiBadge, themeModeLabel, staggerOpen, endStaggerOnLast };
   }
 };
 </script>

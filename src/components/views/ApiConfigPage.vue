@@ -35,11 +35,12 @@
                                 <span class="apiw-state-dot" :class="{ 'is-bad': apiwProviderState.bad }"></span>{{ apiwProviderState.text }}
                             </span>
                         </div>
-                        <div ref="chipsEl" class="apiw-chips" role="group" aria-label="API 提供商"
+                        <div ref="chipsEl" class="apiw-chips" :class="{ 'stagger-batch': staggerOpen }" role="group" aria-label="API 提供商"
                             @pointerdown="onChipsPointerDown" @pointermove="onChipsPointerMove"
                             @pointerup="onChipsPointerUp" @pointercancel="onChipsPointerUp"
-                            @click.capture="onChipsClickCapture">
-                            <button v-for="provider in builtinProviderOptions" :key="provider.id"
+                            @click.capture="onChipsClickCapture" @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart">
+                            <button v-for="(provider, i) in builtinProviderOptions" :key="provider.id"
+                                :style="{ '--stagger-i': i }"
                                 type="button" @click="onChipTap($event, provider, 'builtin')"
                                 @pointerdown="onChipPressStart($event, provider, 'builtin')"
                                 @contextmenu.prevent="onChipContextMenu($event, provider, 'builtin')"
@@ -58,7 +59,8 @@
                                 <span v-if="settings.apiProviderKeys && settings.apiProviderKeys[provider.id]"
                                     class="apiw-chip-key" title="已配置 Key"></span>
                             </button>
-                            <button v-for="provider in customApiProviderOptions" :key="provider.id"
+                            <button v-for="(provider, i) in customApiProviderOptions" :key="provider.id"
+                                :style="{ '--stagger-i': builtinProviderOptions.length + i }"
                                 type="button" @click="onChipTap($event, provider, 'custom')"
                                 @pointerdown="onChipPressStart($event, provider, 'custom')"
                                 @contextmenu.prevent="onChipContextMenu($event, provider, 'custom')"
@@ -705,7 +707,8 @@
 </template>
 
 <script>
-import { inject, ref, computed } from "vue";
+import { inject, ref, computed, onBeforeUnmount, onMounted } from "vue";
+import { endStaggerWindow, staggerWindowOpen } from "../../modules/stagger-entrance.mjs";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 import SecretInput from "../common/SecretInput.vue";
@@ -754,6 +757,28 @@ export default {
   components: { SettingsPageHeader, CustomSelect, SecretInput },
     setup() {
         const ctx = inject("appContext");
+                // Motion plan P4: stagger runs once per surface ("api-chips"). The window
+        // closes when the last item finishes (animationend) or via the 700ms
+        // fallback scheduled when the batch actually starts animating — CSS
+        // animations wait for first display on v-show surfaces, so neither event
+        // fires while the view is still hidden.
+        const staggerOpen = ref(staggerWindowOpen('api-chips'));
+        let staggerTimer = 0;
+        const endStagger = () => {
+            if (!staggerOpen.value) return;
+            clearTimeout(staggerTimer);
+            staggerOpen.value = false;
+            endStaggerWindow('api-chips');
+        };
+        const endStaggerOnStart = () => {
+            if (!staggerOpen.value || staggerTimer) return;
+            staggerTimer = setTimeout(endStagger, 700);
+        };
+        const endStaggerOnLast = (event) => {
+            if (!staggerOpen.value || !event.currentTarget) return;
+            const children = event.currentTarget.children;
+            if (children.length && event.target === children[children.length - 1]) endStagger();
+        };
         // Provider chips pan: touch pans the row natively, but a mouse has no
         // affordance (the scrollbar is hidden by design) — drag-to-scroll makes
         // the row pannable with a pointer in the desktop preview too. Touch and
@@ -1039,6 +1064,8 @@ export default {
         // goes through the same secret storage. Never log the value.
         return {
             ...(ctx || {}),
+            staggerOpen,
+            endStaggerOnLast,
             openExternal,
             chipsEl,
             onChipsPointerDown,

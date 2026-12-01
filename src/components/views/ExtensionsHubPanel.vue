@@ -19,8 +19,8 @@
                 </svg>
             </template>
         </settings-page-header>
-        <div class="tab-hub-cards">
-            <div v-for="entry in entries" :key="entry.view" class="tab-hub-row-card">
+        <div class="tab-hub-cards" :class="{ 'stagger-batch': staggerOpen }" @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart">
+            <div v-for="(entry, i) in entries" :key="entry.view" class="tab-hub-row-card" :style="{ '--stagger-i': i }">
                 <button type="button" class="settings-accordion-trigger settings-link-row"
                     @click="currentView = entry.view">
                     <span class="settings-accordion-icon">
@@ -61,7 +61,8 @@
 </template>
 
 <script>
-import { inject } from "vue";
+import { inject, onBeforeUnmount, onMounted, ref } from "vue";
+import { endStaggerWindow, staggerWindowOpen } from "../../modules/stagger-entrance.mjs";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 
 // Icons are the sidebar's (SideNav.vue) so each destination keeps the glyph
@@ -91,6 +92,28 @@ export default {
   components: { SettingsPageHeader },
   setup() {
     const ctx = inject("appContext") || {};
+          // Motion plan P4: stagger runs once per surface ("ext-hub"). The window
+      // closes when the last item finishes (animationend) or via the 700ms
+      // fallback scheduled when the batch actually starts animating — CSS
+      // animations wait for first display on v-show surfaces, so neither event
+      // fires while the view is still hidden.
+      const staggerOpen = ref(staggerWindowOpen('ext-hub'));
+      let staggerTimer = 0;
+      const endStagger = () => {
+          if (!staggerOpen.value) return;
+          clearTimeout(staggerTimer);
+          staggerOpen.value = false;
+          endStaggerWindow('ext-hub');
+      };
+      const endStaggerOnStart = () => {
+          if (!staggerOpen.value || staggerTimer) return;
+          staggerTimer = setTimeout(endStagger, 700);
+      };
+      const endStaggerOnLast = (event) => {
+          if (!staggerOpen.value || !event.currentTarget) return;
+          const children = event.currentTarget.children;
+          if (children.length && event.target === children[children.length - 1]) endStagger();
+      };
     // Right-hand status: read straight from the state the detail pages use, so
     // the hub shows the same numbers without a second source of truth. Counts
     // always render (0 included) so an empty feature reads as empty, not broken.
@@ -127,7 +150,7 @@ export default {
           return '';
       }
     };
-    return { ...ctx, entries, statusFor };
+    return { staggerOpen, endStaggerOnLast,  ...ctx, entries, statusFor };
   }
 };
 </script>

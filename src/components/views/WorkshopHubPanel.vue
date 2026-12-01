@@ -16,9 +16,9 @@
                 </svg>
             </template>
         </settings-page-header>
-        <div class="tab-hub-cards">
-            <button v-for="entry in entries" :key="entry.view" type="button"
-                class="tab-hub-card" @click="currentView = entry.view">
+        <div class="tab-hub-cards" :class="{ 'stagger-batch': staggerOpen }" @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart">
+            <button v-for="(entry, i) in entries" :key="entry.view" type="button"
+                class="tab-hub-card" :style="{ '--stagger-i': i }" @click="currentView = entry.view">
                 <span class="tab-hub-card__icon">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <use v-if="entry.symbol" :href="entry.symbol"></use>
@@ -39,7 +39,8 @@
 </template>
 
 <script>
-import { inject } from "vue";
+import { inject, onBeforeUnmount, onMounted, ref } from "vue";
+import { endStaggerWindow, staggerWindowOpen } from "../../modules/stagger-entrance.mjs";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 
 // Icons follow the sidebar entries these replace (SideNav.vue); 万相广场 takes
@@ -56,7 +57,29 @@ export default {
   components: { SettingsPageHeader },
   setup() {
     const ctx = inject("appContext");
-    return { ...(ctx || {}), entries: ENTRIES };
+          // Motion plan P4: stagger runs once per surface ("workshop-hub"). The window
+      // closes when the last item finishes (animationend) or via the 700ms
+      // fallback scheduled when the batch actually starts animating — CSS
+      // animations wait for first display on v-show surfaces, so neither event
+      // fires while the view is still hidden.
+      const staggerOpen = ref(staggerWindowOpen('workshop-hub'));
+      let staggerTimer = 0;
+      const endStagger = () => {
+          if (!staggerOpen.value) return;
+          clearTimeout(staggerTimer);
+          staggerOpen.value = false;
+          endStaggerWindow('workshop-hub');
+      };
+      const endStaggerOnStart = () => {
+          if (!staggerOpen.value || staggerTimer) return;
+          staggerTimer = setTimeout(endStagger, 700);
+      };
+      const endStaggerOnLast = (event) => {
+          if (!staggerOpen.value || !event.currentTarget) return;
+          const children = event.currentTarget.children;
+          if (children.length && event.target === children[children.length - 1]) endStagger();
+      };
+    return { ...(ctx || {}), entries: ENTRIES, staggerOpen, endStaggerOnLast };
   }
 };
 </script>

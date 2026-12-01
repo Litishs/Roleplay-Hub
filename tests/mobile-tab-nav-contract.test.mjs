@@ -211,8 +211,8 @@ test('the 扩展 tab lists the six destinations in the chosen order', async () =
   assert.match(hub, /v-show="currentView === 'ext'" class="management-view tab-hub-view"/);
   assert.match(hub, /<settings-page-header title="扩展" :back="false">[\s\S]{0,700}<template #icon>[\s\S]{0,700}<\/settings-page-header>/);
   // 2026-11-24 follow-up: each entry is its own card instead of one shared
-  // settings panel with dividers.
-  assert.match(hub, /<div class="tab-hub-cards">/);
+  // settings panel with dividers. P4 adds the stagger batch to the container.
+  assert.match(hub, /<div class="tab-hub-cards" :class="\{ 'stagger-batch': staggerOpen \}" @animationend="endStaggerOnLast\(\$event\)" @animationstart\.capture="endStaggerOnStart">/);
   assert.match(hub, /class="tab-hub-row-card"/);
   assert.doesNotMatch(hub, /settings-group-card/, '扩展 no longer shares one card');
   assert.match(hub, /@click="currentView = entry\.view"/);
@@ -241,8 +241,8 @@ test('the 工坊 tab lists the three online workshops as separate cards', async 
   assert.match(hub, /<settings-page-header title="工坊" :back="false">[\s\S]{0,700}<template #icon>[\s\S]{0,700}<\/settings-page-header>/);
   // Reference 2026-11-24: one card per workshop, each with its tinted icon
   // tile, instead of the single settings card used by 扩展.
-  assert.match(hub, /<div class="tab-hub-cards">/);
-  assert.match(hub, /class="tab-hub-card" @click="currentView = entry\.view"/);
+  assert.match(hub, /<div class="tab-hub-cards" :class="\{ 'stagger-batch': staggerOpen \}" @animationend="endStaggerOnLast\(\$event\)" @animationstart\.capture="endStaggerOnStart">/);
+  assert.match(hub, /class="tab-hub-card" :style="\{ '--stagger-i': i \}" @click="currentView = entry\.view"/);
   assert.match(hub, /class="tab-hub-card__icon"/);
   assert.deepEqual(entryOrder(hub), ['generator', 'square', 'novel']);
 });
