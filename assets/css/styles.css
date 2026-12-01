@@ -13,11 +13,17 @@
             --tab-bar-inset: 0.75rem;
             --tab-bar-gap: 0.5rem;
             /* Shared motion tokens (2026-11-24): three speeds, one standard
-               curve, so new components do not add another 0.18s/.22s variant. */
+               curve, so new components do not add another 0.18s/.22s variant.
+               2026-12-01 (motion plan D2): standard swapped to the short-tail
+               deceleration curve — the old (0.22,1,0.36,1) tail read "grindy"
+               on device after the element had visually settled. --motion-spring
+               adds a ~10% overshoot for pop-in panels, toggle knobs, segmented
+               indicators and per-item stagger entries. */
             --motion-fast: 0.15s;
             --motion-base: 0.22s;
             --motion-slow: 0.32s;
-            --motion-standard: cubic-bezier(0.22, 1, 0.36, 1);
+            --motion-standard: cubic-bezier(0.22, 0.61, 0.36, 1);
+            --motion-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
             /* One card recipe (settings cards and hub cards share it). */
             --surface-card-bg: #ffffff;
             --surface-card-border: #e2e8f0;
@@ -2138,7 +2144,11 @@
             border: 1px solid #d1d5db;
             border-radius: 999px;
             background: #fff;
-            transition: none;
+            /* 2026-12-01 (motion plan P0): the knob used to hard-jump between
+               states because this said `transition: none` — the checked state
+               already moves it via transform: translateX(100%). A short spring
+               gives the slide the same feel as the segmented indicator. */
+            transition: transform var(--motion-base) var(--motion-spring);
         }
 
         .settings-toggle-input:focus-visible + .settings-toggle {
@@ -2586,6 +2596,11 @@
             .settings-icon-button,
             .tab-hub-card,
             .embedded-back-ball,
+            .list-enter-active,
+            .list-leave-active,
+            .list-move,
+            .fade-enter-active,
+            .fade-leave-active,
             .bottom-tab {
                 transition-duration: 0.01ms !important;
                 transition-delay: 0s !important;
@@ -2596,7 +2611,13 @@
             .animate-message-fade-in,
             .typing-indicator span,
             .live-dots i,
-            .memory-extracting {
+            .memory-extracting,
+            .dropdown-enter-active,
+            .dropdown-leave-active,
+            .animate-fade-in,
+            .animate-spin,
+            .animate-pulse,
+            .timeline-tool-title-flow {
                 /* !important: the animation shorthands are declared later in
                    this file and would otherwise win on equal specificity. */
                 animation: none !important;
@@ -3506,12 +3527,16 @@
         }
 
         /* Enhanced Dropdown Animation */
-.dropdown-enter-active {
-animation: dropdown-in 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.dropdown-leave-active {
-animation: dropdown-out 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
+        /* 2026-12-01 (motion plan P0): 0.4s/0.3s with a wild curve exceeded
+           the interaction budget (enter ≤320ms, leave 150-200ms); durations
+           now ride the fast/base tokens and the standard curve. */
+        .dropdown-enter-active {
+            animation: dropdown-in var(--motion-base) var(--motion-standard);
+        }
+
+        .dropdown-leave-active {
+            animation: dropdown-out var(--motion-fast) ease-in;
+        }
 
 @keyframes dropdown-in {
 0% { opacity: 0; transform: translateY(-10px) scale(0.98); }
@@ -4501,21 +4526,23 @@ opacity: 0;
 .scroll-reveal-left {
     opacity: 0;
     transform: translateX(-150px);
-    transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    /* 2026-12-01 (motion plan P0): was 0.5s — over the 320ms interaction
+       budget; now the slow token with the short-tail standard curve. */
+    transition: transform var(--motion-slow) var(--motion-standard), opacity var(--motion-slow) var(--motion-standard);
     will-change: transform, opacity;
 }
 
 .scroll-reveal-right {
     opacity: 0;
     transform: translateX(150px);
-    transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--motion-slow) var(--motion-standard), opacity var(--motion-slow) var(--motion-standard);
     will-change: transform, opacity;
 }
 
 .scroll-reveal-center {
     opacity: 0;
     transform: translateY(18px) scale(0.98);
-    transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform var(--motion-slow) var(--motion-standard), opacity var(--motion-slow) var(--motion-standard);
     will-change: transform, opacity;
 }
 

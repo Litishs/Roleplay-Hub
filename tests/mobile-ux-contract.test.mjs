@@ -298,7 +298,11 @@ test("motion and surface tokens drive the shared components", async () => {
   assert.match(css, /--motion-fast: 0\.15s;/);
   assert.match(css, /--motion-base: 0\.22s;/);
   assert.match(css, /--motion-slow: 0\.32s;/);
-  assert.match(css, /--motion-standard: cubic-bezier\(0\.22, 1, 0\.36, 1\);/);
+  // 2026-12-01 (motion plan D2): standard is the short-tail deceleration
+  // curve (device diagnosis: the old long tail kept grinding after settle);
+  // --motion-spring is the ~10% overshoot curve for pop-ins and knobs.
+  assert.match(css, /--motion-standard: cubic-bezier\(0\.22, 0\.61, 0\.36, 1\);/);
+  assert.match(css, /--motion-spring: cubic-bezier\(0\.34, 1\.56, 0\.64, 1\);/);
   // The tab bar's active-state transition joined the token system when the
   // sliding highlight was removed (2026-11-27).
   assert.match(css, /\.bottom-tab \{[^}]*transition: color var\(--motion-fast\) var\(--motion-standard\);/);
@@ -306,8 +310,13 @@ test("motion and surface tokens drive the shared components", async () => {
   assert.match(css, /grid-template-rows var\(--motion-slow\) var\(--motion-standard\)/);
   assert.match(css, /animation: fadeIn var\(--motion-slow\) ease-out;/);
   assert.match(css, /animation: message-in-elegant var\(--motion-slow\)/);
-  // Reduced motion now also stops the message/live animations.
-  assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]{0,1600}\.animate-message-in,[\s\S]{0,500}animation: none !important;/);
+  // Reduced motion now also stops the message/live animations, the Vue
+  // transition helpers (toast list / fade / dropdown), the Tailwind infinite
+  // spinners and the tool-title flow (motion plan P0 expansion).
+  assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]{0,1600}\.animate-message-in,[\s\S]{0,800}animation: none !important;/);
+  assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]{0,1600}\.list-enter-active,[\s\S]{0,120}\.fade-enter-active,[\s\S]{0,400}\.dropdown-enter-active,[\s\S]{0,400}animation: none !important;/);
+  // The settings-toggle knob slides instead of hard-jumping (P0 bugfix).
+  assert.match(css, /\.settings-toggle::after \{[^}]*transition: transform var\(--motion-base\) var\(--motion-spring\);/);
   // One card recipe, no duplicated light/dark values per component.
   assert.match(css, /--surface-card-bg: #ffffff;/);
   assert.match(css, /\.settings-group-card \{[\s\S]{0,220}background: var\(--surface-card-bg\)/);
