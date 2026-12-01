@@ -318,6 +318,10 @@ test("motion and surface tokens drive the shared components", async () => {
   assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]{0,1600}\.list-enter-active,[\s\S]{0,120}\.fade-enter-active,[\s\S]{0,600}\.dropdown-enter-active,[\s\S]{0,900}animation: none !important;/);
   // The settings-toggle knob slides instead of hard-jumping (P0 bugfix).
   assert.match(css, /\.settings-toggle::after \{[^}]*transition: transform var\(--motion-base\) var\(--motion-spring\);/);
+  // P5 (2026-12-01): the segmented indicator and the card press release ride
+  // the same spring token.
+  assert.match(css, /\.segmented-switch__indicator \{[^}]*transition: transform var\(--motion-base\) var\(--motion-spring\);/);
+  assert.match(css, /\.char-grid-item\.is-card-releasing \{[^}]*transition: transform 180ms var\(--motion-spring\);/);
   // One card recipe, no duplicated light/dark values per component.
   assert.match(css, /--surface-card-bg: #ffffff;/);
   assert.match(css, /\.settings-group-card \{[\s\S]{0,220}background: var\(--surface-card-bg\)/);
