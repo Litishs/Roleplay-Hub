@@ -128,10 +128,27 @@ const getTtsProviderById = (id) => ttsProviderOptions.find(provider => provider.
     const getCustomProviderById = (id) => (
         Array.isArray(settings?.customApiProviders) ? settings.customApiProviders : []
     ).find(provider => provider.id === id) || null;
-    const customApiProviderOptions = computed(() => [
-        customApiProviderOption,
-        ...(Array.isArray(settings?.customApiProviders) ? settings.customApiProviders : [])
-    ]);
+    // Name overrides (settings.apiProviderNameOverrides, id -> display name)
+    // let the long-press menu rename built-ins without touching the pure
+    // catalogue; hiddenApiProviders drops built-ins from the chips while
+    // id/url resolution keeps working.
+    const builtinNameOf = (id, fallback) => (
+        settings?.apiProviderNameOverrides && settings.apiProviderNameOverrides[id]
+    ) || fallback;
+    const isHiddenBuiltin = (id) => (
+        Array.isArray(settings?.hiddenApiProviders) && settings.hiddenApiProviders.includes(id)
+    );
+    const builtinProviderOptions = computed(() => apiProviderOptions
+        .filter(provider => !isHiddenBuiltin(provider.id))
+        .map(provider => ({ ...provider, name: builtinNameOf(provider.id, provider.name) })));
+    const customApiProviderOptions = computed(() => {
+        const entries = Array.isArray(settings?.customApiProviders) ? settings.customApiProviders : [];
+        const fixedName = builtinNameOf(customApiProviderOption.id, customApiProviderOption.name);
+        const fixed = fixedName === customApiProviderOption.name
+            ? customApiProviderOption
+            : { ...customApiProviderOption, name: fixedName };
+        return [fixed, ...entries];
+    });
     const isCustomApiProviderId = (id) => customApiProviderOptions.value.some(provider => provider.id === id);
     // URL storage: the legacy 'custom' slot keeps settings.customApiUrl;
     // dynamic entries carry their URL on the entry itself. Centralized here so
@@ -195,6 +212,7 @@ const getTtsProviderById = (id) => ttsProviderOptions.find(provider => provider.
         providerBalances,
         balancesLoading,
         customApiProviderOption,
+        builtinProviderOptions,
         customApiProviderOptions,
         isCustomApiProviderId,
         getCustomProviderById,

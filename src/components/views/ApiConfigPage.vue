@@ -39,8 +39,10 @@
                             @pointerdown="onChipsPointerDown" @pointermove="onChipsPointerMove"
                             @pointerup="onChipsPointerUp" @pointercancel="onChipsPointerUp"
                             @click.capture="onChipsClickCapture">
-                            <button v-for="provider in apiProviderOptions" :key="provider.id"
-                                type="button" @click="selectApiProvider(provider)"
+                            <button v-for="provider in builtinProviderOptions" :key="provider.id"
+                                type="button" @click="onChipTap($event, provider, 'builtin')"
+                                @pointerdown="onChipPressStart($event, provider, 'builtin')"
+                                @contextmenu.prevent="onChipContextMenu($event, provider, 'builtin')"
                                 :class="['apiw-chip', selectedApiProvider.id === provider.id ? 'is-on' : '']">
                                 <span class="apiw-chip-icon">
                                     <img v-if="provider.icon" :src="provider.icon" :alt="provider.name"
@@ -57,7 +59,9 @@
                                     class="apiw-chip-key" title="已配置 Key"></span>
                             </button>
                             <button v-for="provider in customApiProviderOptions" :key="provider.id"
-                                type="button" @click="selectApiProvider(provider)"
+                                type="button" @click="onChipTap($event, provider, 'custom')"
+                                @pointerdown="onChipPressStart($event, provider, 'custom')"
+                                @contextmenu.prevent="onChipContextMenu($event, provider, 'custom')"
                                 :class="['apiw-chip', selectedApiProvider.id === provider.id ? 'is-on' : '']">
                                 <span class="apiw-chip-icon">
                                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -82,22 +86,33 @@
                                 <span class="apiw-chip-name">新建</span>
                             </button>
                         </div>
-                        <!-- 选中的动态自定义条目：重命名 / 删除（两击确认）。
-                             固定「自定义」槽与内置供应商不显示此行。 -->
+                        <!-- 长按/右键菜单：重命名 + 删除(动态)/隐藏(内置)。
+                             两击确认；点空白或再次长按关闭。 -->
+                        <div v-if="chipMenu" class="apiw-menu-backdrop" @pointerdown="closeChipMenu" @contextmenu.prevent="closeChipMenu"></div>
+                        <div v-if="chipMenu" class="apiw-chip-menu"
+                            :style="{ left: chipMenu.x + 'px', top: chipMenu.y + 'px' }" @contextmenu.prevent>
+                            <button type="button" class="apiw-menu-item" @click="menuRename">
+                                重命名
+                            </button>
+                            <button v-if="chipMenu.removable" type="button"
+                                :class="['apiw-menu-item is-danger', { 'is-armed': chipMenu.armed }]"
+                                @click="menuRemove">
+                                {{ chipMenu.armed ? (chipMenu.kind === 'builtin' ? '确认隐藏' : '确认删除') : (chipMenu.kind === 'builtin' ? '隐藏' : '删除') }}
+                            </button>
+                        </div>
+                        <!-- 重命名编辑器（菜单触发，目标 id 记在 renameTargetId） -->
                         <div v-if="renameOpen" class="apiw-custom-actions">
                             <input v-model="renameDraft" class="apiw-rename-input" maxlength="24"
-                                @keydown="onRenameKeydown" :placeholder="selectedApiProvider.name"
+                                @keydown="onRenameKeydown" :placeholder="renameTargetName"
                                 aria-label="供应商名称">
                             <button type="button" @click="commitRenameProvider" class="apiw-custom-action is-ok">保存</button>
                             <button type="button" @click="cancelRenameProvider" class="apiw-custom-action">取消</button>
                         </div>
-                        <div v-else-if="isDynamicCustomProvider" class="apiw-custom-actions">
-                            <button type="button" @click="startRenameProvider" class="apiw-custom-action">重命名</button>
-                            <button type="button" @click="tapDeleteProvider"
-                                :class="['apiw-custom-action is-danger', { 'is-armed': deleteArmed }]">
-                                {{ deleteArmed ? '确认删除' : '删除' }}
-                            </button>
-                        </div>
+                        <!-- 隐藏过的内置供应商：一键全部恢复 -->
+                        <button v-if="hiddenProviderCount > 0 && !renameOpen" type="button"
+                            @click="ctxRestoreHidden" class="apiw-restore-hidden">
+                            恢复隐藏的供应商（{{ hiddenProviderCount }}）
+                        </button>
                         <button type="button" v-if="selectedApiProvider.id === 'sta1n'"
                             @click="openExternal('https://cdn.sta1n.cn/keys')"
                             class="mt-2 ml-auto text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium flex items-center hit-expand [--hit-out:-14px]">
@@ -768,6 +783,10 @@ export default {
             // and plain chip taps would never reach their button.
         };
         const onChipsPointerMove = (event) => {
+            // Any real movement cancels a pending touch long-press.
+            if (pressTimer && pressPoint && Math.hypot(event.clientX - pressPoint.x, event.clientY - pressPoint.y) > 8) {
+                cancelChipPress();
+            }
             if (!chipsDrag.active || event.pointerId !== chipsDrag.pointerId || !chipsEl.value) return;
             const delta = event.clientX - chipsDrag.startX;
             // A 6px slop separates a pan from a shaky click.
@@ -779,8 +798,11 @@ export default {
             if (chipsDrag.moved) chipsEl.value.scrollLeft = chipsDrag.startLeft - delta;
         };
         const onChipsPointerUp = (event) => {
-            if (event.pointerId !== chipsDrag.pointerId) return;
+            cancelChipPress();
+            // Reset the pan state unconditionally: a stale `moved` flag would
+            // swallow the next legit chip click via the capture handler.
             chipsDrag.active = false;
+            chipsDrag.moved = false;
             chipsEl.value?.classList.remove('is-dragging');
         };
         // A pan is not a tap: swallow the click that follows a drag so the chip
@@ -792,16 +814,92 @@ export default {
                 chipsDrag.moved = false;
             }
         };
-        // Rename/delete for the selected dynamic custom provider. The rename
-        // input keys off a composition-aware handler: Enter during IME
-        // composition commits the candidate text, not the rename.
+        // Long-press / right-click menu on provider chips (2026-12-01): rename
+        // every provider, delete dynamic entries, hide built-ins. Touch holds
+        // 500ms; a mouse right-clicks. The rename editor still lives under the
+        // chips and keys off a composition-aware keydown handler.
+        const chipMenu = ref(null);
         const renameOpen = ref(false);
         const renameDraft = ref('');
-        const deleteArmed = ref(false);
-        let deleteArmTimer = null;
-        const startRenameProvider = () => {
-            renameDraft.value = apiwSelectedProvider.value.name || '';
+        const renameTargetId = ref('');
+        const renameTargetName = ref('');
+        let pressTimer = null;
+        let pressPoint = null;
+        let suppressNextClick = false;
+        let menuArmTimer = null;
+        const cancelChipPress = () => {
+            if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+        };
+        const openChipMenu = (provider, kind, x, y) => {
+            suppressNextClick = true;
+            const maxX = window.innerWidth - 150;
+            const maxY = window.innerHeight - 110;
+            chipMenu.value = {
+                id: provider.id,
+                name: provider.name,
+                kind,
+                // The fixed 自定义 slot is part of the manual-URL flow and
+                // cannot be removed; built-ins hide, dynamic entries delete.
+                removable: !(kind === 'custom' && provider.id === 'custom'),
+                x: Math.max(8, Math.min(x, maxX)),
+                y: Math.max(8, Math.min(y, maxY)),
+                armed: false
+            };
+        };
+        const closeChipMenu = () => {
+            if (menuArmTimer) { clearTimeout(menuArmTimer); menuArmTimer = null; }
+            chipMenu.value = null;
+            // The click guard only needs to survive until the pointerup that
+            // follows the long-press; once the menu closes for any other
+            // reason the next chip tap must go through.
+            suppressNextClick = false;
+        };
+        const onChipPressStart = (event, provider, kind) => {
+            if (event.pointerType === 'mouse') return; // mouse uses right-click
+            pressPoint = { x: event.clientX, y: event.clientY };
+            cancelChipPress();
+            pressTimer = setTimeout(() => {
+                pressTimer = null;
+                closeChipMenu();
+                openChipMenu(provider, kind, pressPoint ? pressPoint.x : event.clientX, pressPoint ? pressPoint.y : event.clientY);
+            }, 500);
+        };
+        const onChipContextMenu = (event, provider, kind) => {
+            if (event.pointerType && event.pointerType !== 'mouse') return; // touch long-press opens it already
+            closeChipMenu();
+            openChipMenu(provider, kind, event.clientX, event.clientY);
+        };
+        const onChipTap = (event, provider, kind) => {
+            if (suppressNextClick) { suppressNextClick = false; return; }
+            ctx?.selectApiProvider?.(provider);
+        };
+        const menuRename = () => {
+            if (!chipMenu.value) return;
+            renameTargetId.value = chipMenu.value.id;
+            renameTargetName.value = chipMenu.value.name;
+            renameDraft.value = chipMenu.value.name;
+            closeChipMenu();
             renameOpen.value = true;
+        };
+        const menuRemove = () => {
+            if (!chipMenu.value) return;
+            if (!chipMenu.value.armed) {
+                chipMenu.value = { ...chipMenu.value, armed: true };
+                if (menuArmTimer) clearTimeout(menuArmTimer);
+                menuArmTimer = setTimeout(() => {
+                    if (chipMenu.value) chipMenu.value = { ...chipMenu.value, armed: false };
+                }, 3500);
+                return;
+            }
+            if (menuArmTimer) clearTimeout(menuArmTimer);
+            ctx?.removeProvider?.(chipMenu.value.id);
+            closeChipMenu();
+        };
+        const hiddenProviderCount = computed(() => (
+            Array.isArray(ctx?.settings?.hiddenApiProviders) ? ctx.settings.hiddenApiProviders.length : 0
+        ));
+        const ctxRestoreHidden = () => {
+            ctx?.restoreHiddenProviders?.();
         };
         const cancelRenameProvider = () => {
             renameOpen.value = false;
@@ -810,7 +908,7 @@ export default {
         const commitRenameProvider = () => {
             // ctx-hopping like the old ApiConfig: these actions live on
             // appContext, not in this file's lexical scope.
-            if (ctx?.renameCustomProvider?.(renameDraft.value)) {
+            if (ctx?.renameProvider?.(renameTargetId.value, renameDraft.value)) {
                 renameOpen.value = false;
                 renameDraft.value = '';
             }
@@ -824,21 +922,6 @@ export default {
                 event.preventDefault();
                 cancelRenameProvider();
             }
-        };
-        // Delete is destructive and silently drops the entry's key + bindings,
-        // so the first tap only arms the button (3.5s window).
-        const tapDeleteProvider = () => {
-            if (!deleteArmed.value) {
-                deleteArmed.value = true;
-                if (deleteArmTimer) clearTimeout(deleteArmTimer);
-                deleteArmTimer = setTimeout(() => { deleteArmed.value = false; }, 3500);
-                return;
-            }
-            if (deleteArmTimer) clearTimeout(deleteArmTimer);
-            deleteArmed.value = false;
-            ctx?.deleteCustomProvider?.();
-            renameOpen.value = false;
-            renameDraft.value = '';
         };
         const openExternal = async (url) => {
             const browser = window.Capacitor?.Plugins?.Browser;
@@ -990,14 +1073,21 @@ export default {
             onChipsPointerMove,
             onChipsPointerUp,
             onChipsClickCapture,
+            chipMenu,
+            onChipPressStart,
+            onChipContextMenu,
+            onChipTap,
+            closeChipMenu,
+            menuRename,
+            menuRemove,
             renameOpen,
             renameDraft,
-            deleteArmed,
-            startRenameProvider,
+            renameTargetName,
             cancelRenameProvider,
             commitRenameProvider,
             onRenameKeydown,
-            tapDeleteProvider,
+            hiddenProviderCount,
+            ctxRestoreHidden,
             chatParamsOpen,
             timeoutsOpen,
             genSectionOpen,

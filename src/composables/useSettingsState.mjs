@@ -93,6 +93,10 @@ export function useSettingsState() {
         // 2026-12-01: user-added custom providers ({ id, name, apiUrl }); the
         // legacy customApiUrl2 slot migrates into this list on first load.
         customApiProviders: [],
+        // Long-press menu (2026-12-01): display-name overrides for built-in
+        // providers (id -> name) and built-in ids hidden from the chips row.
+        apiProviderNameOverrides: {},
+        hiddenApiProviders: [],
         customApiUrl2: '',
         model: DEFAULT_API_CONFIG.qualityModel,
         contextSize: MAX_CONTEXT_SIZE,

@@ -57,31 +57,40 @@ test('the wizard keeps the three steps in provider → key → model order', () 
     assert.match(page, /class="apiw-step" :class="\{ 'is-done': apiwStep2Done \}"/, 'step 2 tracks completion');
     assert.match(page, /class="apiw-step" :class="\{ 'is-done': apiwStep3Done \}"/, 'step 3 tracks completion');
     assert.match(styles, /\.apiw-step\.is-done::before \{/, 'the connector line recolors for done steps');
-    // Provider chips: catalogue + custom entries, key dots, plus the "+ 新建"
-    // chip (2026-12-01 maintainer call — supersedes the plan's no-add rule;
-    // it appends to settings.customApiProviders and selects the entry).
-    assert.match(page, /v-for="provider in apiProviderOptions"/, 'catalogue providers render as chips');
+    // Provider chips: filtered+renamed built-ins + custom entries, key dots,
+    // plus the "+ 新建" chip (2026-12-01 maintainer call — supersedes the
+    // plan's no-add rule; it appends to settings.customApiProviders).
+    assert.match(page, /v-for="provider in builtinProviderOptions"/, 'built-in providers render as chips');
     assert.match(page, /v-for="provider in customApiProviderOptions"/, 'custom providers render as chips');
     assert.match(page, /class="apiw-chip-key" title="已配置 Key"/, 'chips show the per-provider key dot');
     assert.match(page, /@click="addCustomProvider"\s+class="apiw-chip apiw-chip--add" title="新建自定义供应商"/,
         'the + 新建 chip appends a custom provider');
     assert.ok(page.includes('<span class="apiw-chip-name">新建</span>'), 'the add chip is labeled 新建');
-    // Rename/delete live on the selected dynamic entry only; delete uses a
-    // two-tap confirm and the rename input is composition-safe.
-    assert.match(app, /const isDynamicCustomProvider = computed/, 'selected-entry guard exists');
-    assert.match(app, /const renameCustomProvider = \(name\) => \{/, 'rename action exists');
-    assert.match(app, /const deleteCustomProvider = \(\) => \{/, 'delete action exists');
-    assert.match(app, /selectApiProvider, addCustomProvider, isDynamicCustomProvider, renameCustomProvider, deleteCustomProvider,/,
-        'the actions are exposed through appContext');
-    assert.match(page, /@click="startRenameProvider"/, '重命名 entry point');
-    assert.match(page, /@click="tapDeleteProvider"/, '删除 entry point');
-    assert.match(page, /deleteArmed \? '确认删除' : '删除'/, 'delete arms with a two-tap confirm');
+    // Long-press / right-click menu (2026-12-01, second ruling): every chip
+    // gets 重命名; dynamic entries also 删除, built-ins 隐藏. Built-in chips
+    // iterate the override-aware builtinProviderOptions list, not the raw
+    // catalogue. Delete/hide arms with a two-tap confirm inside the menu.
+    assert.match(page, /v-for="provider in builtinProviderOptions"/, 'built-in chips render the filtered + renamed list');
+    assert.match(page, /@pointerdown="onChipPressStart\(\$event, provider, 'builtin'\)"/, 'built-in chips start the long-press timer');
+    assert.match(page, /@pointerdown="onChipPressStart\(\$event, provider, 'custom'\)"/, 'custom chips start the long-press timer');
+    assert.match(page, /@contextmenu\.prevent="onChipContextMenu\(\$event, provider, 'builtin'\)"/, 'built-in chips open the menu on right-click');
+    assert.match(page, /class="apiw-menu-backdrop" @pointerdown="closeChipMenu"/, 'the menu dismisses on outside press');
+    assert.match(page, /chipMenu\.armed \? \(chipMenu\.kind === 'builtin' \? '确认隐藏' : '确认删除'\)/, 'remove arms with a two-tap confirm');
     assert.match(page, /@keydown="onRenameKeydown"/, 'rename input uses the composition-aware keydown handler');
-    // The two flows invoke the actions from setup closures, where the ctx
+    assert.match(page, /v-if="hiddenProviderCount > 0/, 'hidden built-ins get a restore entry point');
+    assert.match(page, /Array\.isArray\(ctx\?\.settings\?\.hiddenApiProviders\)/, 'the restore counter reads settings through ctx (setup closures have no settings binding)');
+    assert.match(app, /const renameProvider = \(id, name\) => \{/, 'rename action exists (id-targeted)');
+    assert.match(app, /const removeProvider = \(id\) => \{/, 'remove action exists (dynamic delete / built-in hide)');
+    assert.match(app, /const restoreHiddenProviders = \(\) => \{/, 'restore action exists');
+    assert.match(app, /selectApiProvider, addCustomProvider, renameProvider, removeProvider, restoreHiddenProviders,/,
+        'the actions are exposed through appContext');
+    // The menu flows invoke the actions from setup closures, where the ctx
     // spread is NOT in lexical scope — they must hop through ctx (a free
     // identifier here is a runtime ReferenceError Vue swallows silently).
-    assert.match(page, /ctx\?\.renameCustomProvider\?\.\(/, 'rename hops through appContext');
-    assert.match(page, /ctx\?\.deleteCustomProvider\?\.\(/, 'delete hops through appContext');
+    assert.match(page, /ctx\?\.renameProvider\?\.\(/, 'rename hops through appContext');
+    assert.match(page, /ctx\?\.removeProvider\?\.\(/, 'remove hops through appContext');
+    assert.match(page, /ctx\?\.restoreHiddenProviders\?\.\(/, 'restore hops through appContext');
+    assert.match(page, /ctx\?\.selectApiProvider\?\.\(/, 'the tap handler hops through appContext too (no bare ctx identifiers in closures)');
     // The key step keeps the description line.
     assert.ok(page.includes('仅保存在本机，不随对话发送。提供商切换后 Key 分开记忆。'),
         'the key privacy description is carried over');

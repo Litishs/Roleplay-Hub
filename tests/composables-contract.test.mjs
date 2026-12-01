@@ -448,11 +448,12 @@ test('useApiConfig composable exists and is pure state', () => {
     assert.ok(!apiConfigSource.includes('watch('), 'no watchers (belong to app.mjs for now)');
     assert.ok(!apiConfigSource.includes('saveData('), 'no persistence logic');
     // 2026-12-01: the custom-provider catalogue grew settings-aware (dynamic
-    // entries via settings.customApiProviders + the legacy customApiUrl slot);
-    // those are still the only settings touches allowed in the composable.
+    // entries via settings.customApiProviders, the legacy customApiUrl slot,
+    // and the long-press menu's name overrides / hidden built-ins); those are
+    // still the only settings touches allowed in the composable.
     const settingsTouches = apiConfigSource.match(/settings\??\.\w+/g) || [];
     for (const touch of settingsTouches) {
-        assert.match(touch, /^settings\??\.(customApiProviders|customApiUrl)$/, `unexpected settings access: ${touch}`);
+        assert.match(touch, /^settings\??\.(customApiProviders|customApiUrl|apiProviderNameOverrides|hiddenApiProviders)$/, `unexpected settings access: ${touch}`);
     }
 });
 

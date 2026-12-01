@@ -946,7 +946,7 @@ const __app = createApp({
 
         const {
             showApiProviderSelector,
-            customApiProviderOption, customApiProviderOptions,
+            customApiProviderOption, customApiProviderOptions, builtinProviderOptions,
             isCustomApiProviderId, getCustomProviderById,
             readCustomProviderUrl, writeCustomProviderUrl,
             getApiProviderById, getApiProviderByUrl
@@ -1012,6 +1012,8 @@ const __app = createApp({
                 : '';
         };
         const getProviderDisplayName = (id) => {
+            const override = settings.apiProviderNameOverrides?.[id];
+            if (override) return override;
             const named = getApiProviderById(id);
             if (named) return named.name;
             if (id === 'custom') return '自定义';
@@ -1069,14 +1071,14 @@ const __app = createApp({
                 return `聊天供应商（${chatProvider ? chatProvider.name : settings.apiProviderId}）`;
             }
             const named = getApiProviderById(provider.providerId);
-            if (named) return named.name;
+            if (named) return applyProviderNameOverride(named).name;
             if (provider.providerId === 'custom') return '自定义';
             if (provider.providerId === 'custom2') return '自定义2';
             return provider.providerId;
         });
         const memoryProviderSelectOptions = computed(() => [
             { id: '', name: '聊天供应商（默认）' },
-            ...apiProviderOptions.map(provider => ({ id: provider.id, name: provider.name })),
+            ...apiProviderOptions.map(provider => ({ id: provider.id, name: applyProviderNameOverride(provider).name })),
             ...customApiProviderOptions.value.map(provider => ({ id: provider.id, name: provider.name }))
         ]);
         let _modelListProviderId = '';
@@ -1117,7 +1119,7 @@ const __app = createApp({
             }
         };
         const fetchAllConfiguredProviderModels = () => {
-            const providerIds = [...apiProviderOptions, ...customApiProviderOptions]
+            const providerIds = [...apiProviderOptions, ...customApiProviderOptions.value]
                 .map(provider => provider.id)
                 .filter(id => settings.apiProviderKeys && String(settings.apiProviderKeys[id] || '').trim());
             if (providerIds.length === 0) {
@@ -1132,7 +1134,7 @@ const __app = createApp({
             ));
             if (customProvider) return customProvider;
             const selectedProvider = getApiProviderById(settings.apiProviderId) || getApiProviderById(selectedApiProviderId.value);
-            if (selectedProvider) return selectedProvider;
+            if (selectedProvider) return applyProviderNameOverride(selectedProvider);
             return getApiProviderByUrl(settings.apiUrl) || customApiProviderOption;
         });
         const isCustomApiProvider = computed(() => isCustomApiProviderId(selectedApiProvider.value.id));
@@ -1168,39 +1170,75 @@ const __app = createApp({
             selectApiProvider(entry);
             showToast(`已新建「${entry.name}」，填入 API 地址即可使用`, 'success');
         };
-        // True when the SELECTED provider is a user-added dynamic entry — the
-        // fixed 自定义 slot (and the built-ins) cannot be renamed or deleted.
+        // True when the SELECTED provider is a user-added dynamic entry.
         const isDynamicCustomProvider = computed(() => {
             const id = selectedApiProvider.value.id;
             return id !== customApiProviderOption.id && !!getCustomProviderById(id);
         });
-        const renameCustomProvider = (name) => {
-            const entry = getCustomProviderById(selectedApiProvider.value.id);
+        // Long-press menu actions (2026-12-01): both dynamic entries AND
+        // built-ins. Renaming a built-in stores a display-name override; the
+        // pure catalogue stays untouched so id/url resolution keeps working.
+        const renameProvider = (id, name) => {
             const clean = String(name || '').trim();
-            if (!entry || !clean) return false;
-            entry.name = clean;
-            showToast(`已重命名为「${clean}」`, 'success');
-            return true;
+            if (!clean) return false;
+            const custom = getCustomProviderById(id);
+            if (custom) {
+                custom.name = clean;
+                showToast(`已重命名为「${clean}」`, 'success');
+                return true;
+            }
+            if (getApiProviderById(id)) {
+                if (!settings.apiProviderNameOverrides || typeof settings.apiProviderNameOverrides !== 'object' || Array.isArray(settings.apiProviderNameOverrides)) {
+                    settings.apiProviderNameOverrides = {};
+                }
+                settings.apiProviderNameOverrides[id] = clean;
+                showToast(`已重命名为「${clean}」`, 'success');
+                return true;
+            }
+            return false;
         };
-        const deleteCustomProvider = () => {
-            const id = selectedApiProvider.value.id;
-            const entry = getCustomProviderById(id);
-            if (!entry) return;
-            const name = entry.name;
-            settings.customApiProviders = settings.customApiProviders.filter(provider => provider.id !== id);
-            if (settings.apiProviderKeys && typeof settings.apiProviderKeys === 'object') {
-                delete settings.apiProviderKeys[id];
+        const removeProvider = (id) => {
+            const custom = getCustomProviderById(id);
+            if (custom) {
+                const name = custom.name;
+                settings.customApiProviders = settings.customApiProviders.filter(provider => provider.id !== id);
+                if (settings.apiProviderKeys && typeof settings.apiProviderKeys === 'object') {
+                    delete settings.apiProviderKeys[id];
+                }
+                // Bindings that point at the deleted id fall back to their defaults.
+                if (settings.chatProviderId === id) settings.chatProviderId = '';
+                if (memorySettings.memoryProviderId === id) memorySettings.memoryProviderId = '';
+                ['qualityModelProvider', 'balancedModelProvider', 'fastModelProvider'].forEach(field => {
+                    if (settings[field] === id) settings[field] = '';
+                });
+                if (settings.apiProviderId === id) {
+                    selectApiProvider(getApiProviderById(DEFAULT_API_PROVIDER_ID));
+                }
+                showToast(`已删除「${name}」`, 'success');
+                return;
             }
-            // Bindings that point at the deleted id fall back to their defaults.
-            if (settings.chatProviderId === id) settings.chatProviderId = '';
-            if (memorySettings.memoryProviderId === id) memorySettings.memoryProviderId = '';
-            ['qualityModelProvider', 'balancedModelProvider', 'fastModelProvider'].forEach(field => {
-                if (settings[field] === id) settings[field] = '';
-            });
-            if (settings.apiProviderId === id) {
-                selectApiProvider(getApiProviderById(DEFAULT_API_PROVIDER_ID));
+            if (getApiProviderById(id)) {
+                if (!Array.isArray(settings.hiddenApiProviders)) settings.hiddenApiProviders = [];
+                if (settings.hiddenApiProviders.includes(id)) return;
+                settings.hiddenApiProviders.push(id);
+                // Hiding the selected provider moves the selection to the
+                // default so no chip silently stays active while unlisted.
+                if (selectedApiProvider.value.id === id) {
+                    selectApiProvider(getApiProviderById(DEFAULT_API_PROVIDER_ID));
+                }
+                showToast('已隐藏该供应商，可随时恢复显示', 'success');
             }
-            showToast(`已删除「${name}」`, 'success');
+        };
+        const restoreHiddenProviders = () => {
+            const count = Array.isArray(settings.hiddenApiProviders) ? settings.hiddenApiProviders.length : 0;
+            if (!count) return;
+            settings.hiddenApiProviders = [];
+            showToast(`已恢复 ${count} 个隐藏的供应商`, 'success');
+        };
+        const applyProviderNameOverride = (provider) => {
+            if (!provider) return provider;
+            const override = settings.apiProviderNameOverrides?.[provider.id];
+            return override ? { ...provider, name: override } : provider;
         };
         normalizeApiProviderSettings();
 
@@ -4807,7 +4845,7 @@ const __app = createApp({
         // cache entry, see getProviderConnection).
         const getBalanceQueryableProviderIds = () => {
             const ids = new Set([
-                ...[...apiProviderOptions, ...customApiProviderOptions].map(provider => provider.id),
+                ...[...apiProviderOptions, ...customApiProviderOptions.value].map(provider => provider.id),
                 ...Object.keys(providerBalances)
             ]);
             return [...ids].filter(id => String(settings.apiProviderKeys?.[id] || '').trim());
@@ -10512,7 +10550,7 @@ const __app = createApp({
             showAuthorNoticeModal, closeAuthorNoticeModal, // Author Notice Modal
             modelsLoading,
             isGenerating, isRemoteGenerating, remoteEstimatedTime, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
-            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, addCustomProvider, isDynamicCustomProvider, renameCustomProvider, deleteCustomProvider, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, chatHistory, sortedConversations, conversationSummaries, displayedChatMessages, chatTopSpacerHeight, chatBottomSpacerHeight, handleChatScroll, presets, presetRoleOptions, fontFamilyOptions, themeModeOptions, imageStyleOptions, imageModelOptions, availableImageStyleOptions, imageSizeOptions, imageGenCountOptions, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, regexScripts, worldInfo,
+            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, builtinProviderOptions, showApiProviderSelector, selectApiProvider, addCustomProvider, renameProvider, removeProvider, restoreHiddenProviders, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, chatHistory, sortedConversations, conversationSummaries, displayedChatMessages, chatTopSpacerHeight, chatBottomSpacerHeight, handleChatScroll, presets, presetRoleOptions, fontFamilyOptions, themeModeOptions, imageStyleOptions, imageModelOptions, availableImageStyleOptions, imageSizeOptions, imageGenCountOptions, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, regexScripts, worldInfo,
             materialEffectsTier,
             pageBackgroundUrl, pageBackgroundIsPreset, selectCustomPageBackground, clearPageBackground,
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,
