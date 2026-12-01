@@ -4181,13 +4181,11 @@ opacity: 0;
 
         [data-theme='dark'] .settings-panel-body .bg-teal-50,
         [data-theme='dark'] .settings-panel-body .bg-teal-50\/50,
-        [data-theme='dark'] .settings-panel-body .bg-teal-50\/60,
-        [data-theme='dark'] .apiw-page .bg-teal-50 {
+        [data-theme='dark'] .settings-panel-body .bg-teal-50\/60 {
             background-color: #19332f !important;
         }
 
-        [data-theme='dark'] .settings-panel-body .bg-teal-100,
-        [data-theme='dark'] .apiw-page .bg-teal-100 {
+        [data-theme='dark'] .settings-panel-body .bg-teal-100 {
             background-color: #21433c !important;
         }
 
@@ -4202,9 +4200,7 @@ opacity: 0;
         }
 
         [data-theme='dark'] .settings-panel-body .text-teal-700,
-        [data-theme='dark'] .settings-panel-body .text-teal-600,
-        [data-theme='dark'] .apiw-page .text-teal-700,
-        [data-theme='dark'] .apiw-page .text-teal-600 {
+        [data-theme='dark'] .settings-panel-body .text-teal-600 {
             color: #76d6c7 !important;
         }
 
@@ -5147,16 +5143,16 @@ opacity: 0;
    --apiw-* 变量承载、深色只换值。
    ========================================================================== */
 .apiw-page {
-    --apiw-accent: #0d9488;      /* teal-600：选中 chips / 完成步骤 */
-    --apiw-accent-deep: #0f766e; /* teal-700：强调文字 */
-    --apiw-accent-soft: #f0fdfa; /* teal-50：选中底色 */
+    /* 高亮色跟应用主色（蓝）走（维护者 2026-12-01 裁决，方案原 teal 弃用）。
+       soft 直接消费 bg-primary-50 令牌，深浅色自动翻转。 */
+    --apiw-accent: #2563eb;      /* primary-600：选中 chips 边 / 完成步骤填充 */
+    --apiw-accent-deep: rgb(var(--text-primary-700)); /* 强调文字，深浅自动翻转 */
+    --apiw-accent-soft: rgb(var(--bg-primary-50)); /* primary-50 选中底色 */
     --apiw-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 }
 
 [data-theme='dark'] .apiw-page {
-    --apiw-accent: #2dd4bf;
-    --apiw-accent-deep: #76d6c7;
-    --apiw-accent-soft: #19332f;
+    --apiw-accent: #3b82f6;      /* primary-500：深色下填充/描边，保住白勾对比度 */
 }
 
 .apiw-card {

@@ -416,7 +416,9 @@ test('chat parameter rows put label, slider and value on one line', () => {
     // right-aligned readout beside it.
     assert.ok(!chatSection.includes('bg-teal-50 px-1.5 py-0.5 rounded border border-teal-100'),
         'the old stacked value pills are gone');
-    assert.ok(chatSection.includes('w-9 flex-none text-right text-xs font-mono text-teal-600'),
+    // 2026-12-01: the value readout followed the page accent from teal to the
+    // app primary blue (maintainer call after seeing the standalone page).
+    assert.ok(chatSection.includes('w-9 flex-none text-right text-xs font-mono text-primary-600'),
         'values render right-aligned on the same line as the slider');
 });
 

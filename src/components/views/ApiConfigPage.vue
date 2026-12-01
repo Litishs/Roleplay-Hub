@@ -7,7 +7,7 @@
                         </svg>
                     </template>
                     <button type="button" @pointerdown="syncApiKeyInput" @click="checkAllStatuses"
-                        class="flex-shrink-0 rounded-xl border border-gray-200 bg-white p-2.5 text-teal-600 shadow-sm transition-all hover:bg-gray-50 active:scale-95"
+                        class="flex-shrink-0 rounded-xl border border-gray-200 bg-white p-2.5 text-primary-600 shadow-sm transition-all hover:bg-gray-50 active:scale-95"
                         title="立即检测连接状态" aria-label="立即检测连接状态">
                         <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -70,7 +70,7 @@
                         </div>
                         <button type="button" v-if="selectedApiProvider.id === 'sta1n'"
                             @click="openExternal('https://cdn.sta1n.cn/keys')"
-                            class="mt-2 ml-auto text-teal-600 hover:text-teal-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium flex items-center hit-expand [--hit-out:-14px]">
+                            class="mt-2 ml-auto text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium flex items-center hit-expand [--hit-out:-14px]">
                             <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                     d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14">
@@ -80,7 +80,7 @@
                         </button>
                         <div v-if="isCustomApiProvider" class="relative mt-2">
                             <input v-model="settings.apiUrl" type="text" inputmode="url"
-                                class="w-full h-12 bg-gray-50/60 border-2 border-gray-100 rounded-xl px-4 py-0 text-gray-800 font-medium focus:bg-white focus:border-teal-500 focus:ring-4 focus:ring-teal-100 focus:outline-none transition-all placeholder-gray-400 font-mono text-sm"
+                                class="w-full h-12 bg-gray-50/60 border-2 border-gray-100 rounded-xl px-4 py-0 text-gray-800 font-medium focus:bg-white focus:border-primary-500 focus:ring-4 focus:ring-primary-100 focus:outline-none transition-all placeholder-gray-400 font-mono text-sm"
                                 placeholder="https://your-api.example/v1">
                         </div>
                     </div>
@@ -106,13 +106,13 @@
                                 @input="syncApiKeyInput" @change="syncApiKeyInput"
                                 @compositionend="syncApiKeyInput" @blur="syncApiKeyInput"
                                 autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
-                                class="w-full h-12 bg-gray-50/60 border-2 border-gray-100 rounded-xl pl-4 pr-40 py-0 text-gray-800 font-medium focus:bg-white focus:border-teal-500 focus:ring-4 focus:ring-teal-100 focus:outline-none transition-all placeholder-gray-400 font-mono text-sm"
+                                class="w-full h-12 bg-gray-50/60 border-2 border-gray-100 rounded-xl pl-4 pr-40 py-0 text-gray-800 font-medium focus:bg-white focus:border-primary-500 focus:ring-4 focus:ring-primary-100 focus:outline-none transition-all placeholder-gray-400 font-mono text-sm"
                                 placeholder="sk-...">
                             <div
                                 class="absolute right-1.5 top-0 bottom-0 flex items-center gap-1">
                                 <button type="button" @click="pasteApiKeyFromClipboard"
                                     title="从剪贴板粘贴 API Key"
-                                    class="h-9 px-2 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-700 text-xs font-bold border border-teal-100 transition-all active:scale-95 flex items-center gap-1 leading-none hit-expand [--hit-out:-4px]"
+                                    class="h-9 px-2 rounded-lg bg-primary-50 hover:bg-primary-100 text-primary-700 text-xs font-bold border border-primary-100 transition-all active:scale-95 flex items-center gap-1 leading-none hit-expand [--hit-out:-4px]"
                                     style="line-height: 1;">
                                     <svg class="flex-shrink-0" style="display:block;width:1em;height:1em" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -206,7 +206,7 @@
                 <div class="apiw-section-row">
                     <h3 class="settings-group-caption">服务状态 · 打开页面自动检测</h3>
                     <button @pointerdown="syncApiKeyInput" @click="refreshBalances" :disabled="balancesLoading"
-                        class="text-teal-600 hover:text-teal-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium flex items-center hit-expand [--hit-out:-14px] disabled:opacity-50 disabled:cursor-default">
+                        class="text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium flex items-center hit-expand [--hit-out:-14px] disabled:opacity-50 disabled:cursor-default">
                         <svg :class="['w-3 h-3 mr-1', balancesLoading ? 'animate-spin' : '']" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                 d="M12 3v2m0 14v2m9-9h-2M5 12H3m13.66-6.66l-1.42 1.42M8.76 15.24l-1.42 1.42m10.32 0l-1.42-1.42M8.76 8.76L7.34 7.34">
@@ -263,7 +263,7 @@
                             <div v-if="item.detail" class="text-[10px] text-gray-400 truncate">{{ item.detail }}</div>
                         </div>
                         <span :class="['apiw-strip-value whitespace-nowrap',
-                            item.guardState === 'blocked' ? 'text-red-600' : (item.guardState === 'warn' ? 'text-amber-600' : 'text-teal-600')]">
+                            item.guardState === 'blocked' ? 'text-red-600' : (item.guardState === 'warn' ? 'text-amber-600' : 'text-primary-600')]">
                             {{ item.display }}
                         </span>
                     </div>
@@ -294,7 +294,7 @@
                             </svg>
                             </button>
                             <button type="button" @click="restoreChatParamsDefaults"
-                                class="shrink-0 text-xs normal-case font-medium text-gray-400 hover:text-teal-600 transition-colors hit-expand [--hit-out:-14px]">
+                                class="shrink-0 text-xs normal-case font-medium text-gray-400 hover:text-primary-600 transition-colors hit-expand [--hit-out:-14px]">
                                 恢复默认
                             </button>
                         </div>
@@ -324,7 +324,7 @@
                                         <input v-model.number="settings.temperature" type="range" min="0" max="1" step="0.01"
                                             aria-label="温度"
                                             class="min-w-0 flex-1 touch-range cursor-pointer">
-                                        <span class="w-9 flex-none text-right text-xs font-mono text-teal-600">{{ settings.temperature }}</span>
+                                        <span class="w-9 flex-none text-right text-xs font-mono text-primary-600">{{ settings.temperature }}</span>
                                     </div>
 
                                     <div class="flex items-center gap-2.5 rounded-xl bg-gray-50/60 border border-gray-100 px-3 py-2">
@@ -348,7 +348,7 @@
                                         <input v-model.number="settings.maxOutputTokens" type="range" min="256" max="8192" step="256"
                                             aria-label="输出长度上限"
                                             class="min-w-0 flex-1 touch-range cursor-pointer">
-                                        <span class="w-9 flex-none text-right text-xs font-mono text-teal-600">{{ settings.maxOutputTokens }}</span>
+                                        <span class="w-9 flex-none text-right text-xs font-mono text-primary-600">{{ settings.maxOutputTokens }}</span>
                                     </div>
 
                                     <!-- 网络超时：低频设置，默认收起；4 个滑杆各 44px 触摸高度，
@@ -401,7 +401,7 @@
                                                             step="10" @change="normalizeRequestTimeout(item.key)"
                                                             :aria-label="item.label"
                                                             class="min-w-0 flex-1 touch-range cursor-pointer">
-                                                        <span class="w-9 flex-none text-right text-[11px] font-mono text-teal-600 whitespace-nowrap">{{ settings[item.key] }}s</span>
+                                                        <span class="w-9 flex-none text-right text-[11px] font-mono text-primary-600 whitespace-nowrap">{{ settings[item.key] }}s</span>
                                                     </div>
                                                 </div>
                                             </div>
@@ -434,7 +434,7 @@
                                 </svg>
                             </button>
                             <button type="button" @click="restoreBalanceGuardDefaults"
-                                class="shrink-0 text-xs normal-case font-medium text-gray-400 hover:text-teal-600 transition-colors hit-expand [--hit-out:-14px]">
+                                class="shrink-0 text-xs normal-case font-medium text-gray-400 hover:text-primary-600 transition-colors hit-expand [--hit-out:-14px]">
                                 恢复默认
                             </button>
                         </div>
@@ -518,10 +518,10 @@
                                                     <span class="settings-help-popover-content">余额低于此值时提示（按供应商币种）。</span>
                                                 </div>
                                             </span>
-                                            <span class="text-xs font-mono text-teal-600 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-100">{{ settings.balanceWarnBelow }}</span>
+                                            <span class="text-xs font-mono text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-100">{{ settings.balanceWarnBelow }}</span>
                                         </div>
                                         <input v-model.number="settings.balanceWarnBelow" type="number" min="0" step="1"
-                                            class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-gray-700 text-sm focus:ring-2 focus:ring-teal-100 focus:border-teal-400 focus:outline-none transition-all shadow-sm">
+                                            class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-gray-700 text-sm focus:ring-2 focus:ring-primary-100 focus:border-primary-400 focus:outline-none transition-all shadow-sm">
                                     </div>
                                     <div v-if="settings.balanceGuardMode === 'block'"
                                         class="bg-gray-50/60 p-4 rounded-xl border border-gray-100 hover:bg-white hover:border-gray-200 hover:shadow-sm transition-all duration-200">
@@ -543,10 +543,10 @@
                                                     <span class="settings-help-popover-content">余额低于此值后发送前会弹一次确认，可继续。</span>
                                                 </div>
                                             </span>
-                                            <span class="text-xs font-mono text-teal-600 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-100">{{ settings.balanceBlockBelow }}</span>
+                                            <span class="text-xs font-mono text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-100">{{ settings.balanceBlockBelow }}</span>
                                         </div>
                                         <input v-model.number="settings.balanceBlockBelow" type="number" min="0" step="1"
-                                            class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-gray-700 text-sm focus:ring-2 focus:ring-teal-100 focus:border-teal-400 focus:outline-none transition-all shadow-sm">
+                                            class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-gray-700 text-sm focus:ring-2 focus:ring-primary-100 focus:border-primary-400 focus:outline-none transition-all shadow-sm">
                                     </div>
                                 </div>
                             </div>
@@ -573,11 +573,11 @@
                                 </svg>
                             </button>
                             <button type="button" @click="restoreImageGenDefaults"
-                                class="shrink-0 text-xs normal-case font-medium text-gray-400 hover:text-teal-600 transition-colors hit-expand [--hit-out:-14px]">
+                                class="shrink-0 text-xs normal-case font-medium text-gray-400 hover:text-primary-600 transition-colors hit-expand [--hit-out:-14px]">
                                 恢复默认
                             </button>
                             <button type="button" @click="openExternal('https://cdn.sta1n.cn/keys')"
-                                class="text-teal-600 hover:text-teal-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium">
+                                class="text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium">
                                 获取生图密钥
                             </button>
                         </div>
@@ -607,10 +607,10 @@
                                         </div>
                                     </span>
                                     <button type="button" @click="openExternal('https://cdn.sta1n.cn/keys')"
-                                        class="shrink-0 text-teal-600 hover:underline cursor-pointer text-[10px] font-medium hit-expand [--hit-out:-10px]">获取密钥</button>
+                                        class="shrink-0 text-primary-600 hover:underline cursor-pointer text-[10px] font-medium hit-expand [--hit-out:-10px]">获取密钥</button>
                                 </div>
                                 <secret-input v-model="settings.imageGenKey" placeholder="STA1N-..."
-                                    input-class="w-full bg-white border border-gray-200 rounded-lg pl-3 pr-16 py-1.5 text-gray-700 text-sm focus:ring-2 focus:ring-teal-100 focus:border-teal-400 focus:outline-none transition-all shadow-sm" />
+                                    input-class="w-full bg-white border border-gray-200 rounded-lg pl-3 pr-16 py-1.5 text-gray-700 text-sm focus:ring-2 focus:ring-primary-100 focus:border-primary-400 focus:outline-none transition-all shadow-sm" />
                             </div>
 
                             <!-- Image Model (生图版本) -->
@@ -619,7 +619,7 @@
                                 <label
                                     class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">生图版本</label>
                                 <custom-select v-model="settings.imageModel" :options="imageModelOptions" :disabled="imageGenUnavailable"
-                                    button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-teal-400 focus:ring-teal-100"
+                                    button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-primary-400 focus:ring-primary-100"
                                     menu-class="text-sm">
                                 </custom-select>
                             </div>
@@ -630,12 +630,12 @@
                                 <label
                                     class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">生图风格</label>
                                 <custom-select v-model="settings.imageStyle" :options="availableImageStyleOptions" :disabled="imageGenUnavailable"
-                                    button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-teal-400 focus:ring-teal-100"
+                                    button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-primary-400 focus:ring-primary-100"
                                     menu-class="text-sm">
                                 </custom-select>
                                 <textarea v-if="settings.imageStyle === 'custom'"
                                     v-model="settings.customImageArtists" rows="3"
-                                    class="mt-3 w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-gray-700 text-sm focus:ring-2 focus:ring-teal-100 focus:border-teal-400 focus:outline-none transition-all shadow-sm resize-y custom-scrollbar"
+                                    class="mt-3 w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-gray-700 text-sm focus:ring-2 focus:ring-primary-100 focus:border-primary-400 focus:outline-none transition-all shadow-sm resize-y custom-scrollbar"
                                     placeholder="输入自定义画师串"></textarea>
                             </div>
 
@@ -645,7 +645,7 @@
                                 <label
                                     class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">生图比例</label>
                                 <custom-select v-model="settings.imageSize" :options="imageSizeOptions" :disabled="imageGenUnavailable"
-                                    button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-teal-400 focus:ring-teal-100"
+                                    button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-primary-400 focus:ring-primary-100"
                                     menu-class="text-sm">
                                 </custom-select>
                             </div>
@@ -656,7 +656,7 @@
                                 <label
                                     class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">期望生图数量</label>
                                 <custom-select v-model="settings.imageGenCount" :options="imageGenCountOptions" :disabled="imageGenUnavailable"
-                                    button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-teal-400 focus:ring-teal-100"
+                                    button-class="rounded-lg px-3 py-1.5 text-sm text-gray-700 focus:border-primary-400 focus:ring-primary-100"
                                     menu-class="text-sm">
                                 </custom-select>
                             </div>
