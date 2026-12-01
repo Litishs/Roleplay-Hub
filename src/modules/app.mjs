@@ -1184,11 +1184,6 @@ const __app = createApp({
             selectApiProvider(entry);
             showToast(`已新建「${entry.name}」，填入 API 地址即可使用`, 'success');
         };
-        // True when the SELECTED provider is a user-added dynamic entry.
-        const isDynamicCustomProvider = computed(() => {
-            const id = selectedApiProvider.value.id;
-            return id !== customApiProviderOption.id && !!getCustomProviderById(id);
-        });
         // Long-press menu actions (2026-12-01): both dynamic entries AND
         // built-ins. Renaming a built-in stores a display-name override; the
         // pure catalogue stays untouched so id/url resolution keeps working.

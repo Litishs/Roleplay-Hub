@@ -19,6 +19,12 @@
 // (+59). Then the flows consolidated into the chip long-press menu (built-ins
 // get rename + hide with restore): app.mjs 11156 → 11194 (+38) and
 // styles.css 5603 → 5669 (+66: menu popover, backdrop, restore link).
+// 2026-12-01 (device findings fixes): app.mjs 11194 → 11209 (+15 net:
+// provider switch resets the stale connection status, the outgoing-key sync
+// refuses deleted providers plus the removeProvider sweep, dynamic names
+// resolve in getProviderDisplayName; an unused isDynamicCustomProvider
+// computed from the long-press menu work went out the same day). styles.css
+// unchanged — the chip menu teleports to body and reuses its classes.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -32,7 +38,7 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11194],
+    ['src/modules/app.mjs', 11209],
     ['assets/css/styles.css', 5669],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
@@ -54,7 +60,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11194],
+        ['src/modules/app.mjs', 11209],
         ['assets/css/styles.css', 5669],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
