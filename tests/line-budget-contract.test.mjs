@@ -6,6 +6,19 @@
 // note the reason in the change (the audit's止涨 rule — 新功能优先抽独立模块).
 // 2026-11-30: app.mjs 11074 → 11084 (+10) — settings-page auto re-check hook
 // in the currentView watcher (silent connection probe + balance refresh).
+// 2026-12-01: API 连接与服务 moved to the standalone ApiConfigPage view.
+// app.mjs 11084 → 11088 (+4: async component + registration + kebab alias +
+// watcher condition). styles.css 5134 → 5532 (+398): the page-level apiw-*
+// wizard/status/summary classes; the old in-accordion ApiConfig.vue styles
+// were reused, not duplicated. 5532 → 5536 (+4): provider-chips drag-to-scroll
+// affordance (mouse panning; the scrollbar stays hidden on the chips row).
+// 2026-12-01 (later): dynamic custom providers ("+ 新建" chip) — app.mjs
+// 11088 → 11122 (+34: migration, URL-memory helpers, addCustomProvider) and
+// styles.css 5536 → 5544 (+8: the dashed add chip). Same day, rename/delete
+// for those entries: app.mjs 11122 → 11156 (+34) and styles.css 5544 → 5603
+// (+59). Then the flows consolidated into the chip long-press menu (built-ins
+// get rename + hide with restore): app.mjs 11156 → 11194 (+38) and
+// styles.css 5603 → 5669 (+66: menu popover, backdrop, restore link).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -19,8 +32,8 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11084],
-    ['assets/css/styles.css', 5134],
+    ['src/modules/app.mjs', 11194],
+    ['assets/css/styles.css', 5669],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -41,8 +54,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11084],
-        ['assets/css/styles.css', 5134],
+        ['src/modules/app.mjs', 11194],
+        ['assets/css/styles.css', 5669],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

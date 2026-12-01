@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 const [apiConfigHtml, modalDialogHtml, app, settingsStateSource, apiConfigSource, uiSelectSource] = await Promise.all([
-    readFile(new URL('../src/components/settings/ApiConfig.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/views/ApiConfigPage.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/common/ModalDialog.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8'),
@@ -98,8 +98,10 @@ test('entering the settings page silently re-checks the connection and balances'
     // the last probe said, going stale silently. The view-change watcher now
     // renews it on every visit to the settings page; balances follow the
     // balance-query switch and refresh silently (no '已关闭余额查询' toast).
-    assert.match(app, /if \(newView === 'settings'\) \{\s+checkAllStatuses\(\);\s+refreshAllProviderBalances\(\{ silent: true \}\)\.catch\(\(\) => \{\}\);\s+\}/,
-        'the settings view triggers a silent checkAllStatuses + balance refresh');
+    // 2026-12-01: the standalone apiconfig detail page shows the same live
+    // statuses, so entering it renews the probe too.
+    assert.match(app, /if \(newView === 'settings' \|\| newView === 'apiconfig'\) \{\s+checkAllStatuses\(\);\s+refreshAllProviderBalances\(\{ silent: true \}\)\.catch\(\(\) => \{\}\);\s+\}/,
+        'the settings/apiconfig views trigger a silent checkAllStatuses + balance refresh');
     assert.match(app, /const refreshAllProviderBalances = async \(options = \{\}\) => \{\s+if \(!settings\.providerBalanceQueryEnabled\) \{\s+if \(!options\.silent\) showToast\('已在设置中关闭余额查询', 'info'\)/,
         'the silent flag suppresses the disabled-feature toast');
 });

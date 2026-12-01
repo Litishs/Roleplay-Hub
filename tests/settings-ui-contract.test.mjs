@@ -17,9 +17,14 @@ const settingsStart = 0;
 const settingsEnd = html.length;
 const settingsView = html;
 
-test('设置页五个区块按四组排列并保持原有顺序', () => {
+test('设置页四个区块按四组排列并保持原有顺序', () => {
     assert.ok(settingsEnd > settingsStart);
-    assert.equal((settingsView.match(/class="settings-accordion-trigger"/g) || []).length, 5);
+    // 2026-12-01: API 连接与服务 became the apiconfig detail page — its link
+    // row carries settings-link-row classes, so it does not count as an
+    // accordion trigger; the four collapsible sections remain.
+    assert.equal((settingsView.match(/class="settings-accordion-trigger"/g) || []).length, 4);
+    assert.match(settingsView, /@click="currentView = 'apiconfig'"\s+class="settings-accordion-trigger settings-link-row settings-link-row--narrow"/, 'the API 连接与服务 entry is a link row');
+    assert.match(settingsView, /:class="apiBadge\.className" :title="apiBadge\.title">\{\{ apiBadge\.text \}\}<\/span>/, 'the entry row keeps the live connection badge');
 
     // 2026-11-12 grouped redesign: section captions carry the grouping.
     const captions = ['账户', '连接与模型', '外观与语音', '数据'];
@@ -36,7 +41,6 @@ test('设置页五个区块按四组排列并保持原有顺序', () => {
 
     const panelIds = [
         'user-settings-panel',
-        'api-settings-panel',
         'advanced-settings-panel',
         'tts-settings-panel',
         'local-data-panel'
@@ -61,10 +65,11 @@ test('plugin marketplace is a standalone sidebar view', () => {
     );
 });
 
-test('用户与 API 设置默认折叠且语音区保持默认折叠', () => {
+test('用户与高级设置默认折叠且语音区保持默认折叠', () => {
     assert.match(app, /const ttsSettingsExpanded = ref\(false\);/);
-    // settingsSectionsOpen lives in useSettingsState (Phase 2)
-    assert.match(settingsState, /const settingsSectionsOpen = reactive\(\{\s*user: false,\s*api: false,\s*advanced: false,\s*localData: false\s*\}\);/);
+    // settingsSectionsOpen lives in useSettingsState (Phase 2). The `api`
+    // section is gone (2026-12-01): it became the apiconfig detail page.
+    assert.match(settingsState, /const settingsSectionsOpen = reactive\(\{\s*user: false,\s*advanced: false,\s*localData: false\s*\}\);/);
 });
 
 test('紧凑用户设置保留人设管理和全部编辑能力', () => {
@@ -128,14 +133,16 @@ test('状态用胶囊表达，错误不再与被美化数值同色', () => {
 
 test('每个可折叠行都保留 aria 与 inert 契约', () => {
     const triggers = settingsView.match(/class="settings-accordion-trigger"/g) || [];
-    assert.equal(triggers.length, 5);
-    // Four rows read settingsSectionsOpen.*, the voice row reads ttsSettingsExpanded;
+    // The apiconfig entry row (2026-12-01) is a link, not an accordion, and
+    // carries extra classes so it never matches the exact-attribute count.
+    assert.equal(triggers.length, 4);
+    // Three rows read settingsSectionsOpen.*, the voice row reads ttsSettingsExpanded;
     // the diagnostics help toggle is the only other aria-expanded in this view.
     const sectionExpanded = (settingsView.match(/:aria-expanded="settingsSectionsOpen\./g) || []).length;
     const ttsExpanded = (settingsView.match(/:aria-expanded="ttsSettingsExpanded"/g) || []).length;
-    assert.equal(sectionExpanded + ttsExpanded, 5, 'every row reports its expanded state');
-    assert.equal((settingsView.match(/class="settings-collapse"/g) || []).length, 5);
-    assert.equal((settingsView.match(/:inert="/g) || []).length, 5, 'collapsed panels stay inert');
+    assert.equal(sectionExpanded + ttsExpanded, 4, 'every row reports its expanded state');
+    assert.equal((settingsView.match(/class="settings-collapse"/g) || []).length, 4);
+    assert.equal((settingsView.match(/:inert="/g) || []).length, 4, 'collapsed panels stay inert');
     // 本机数据 keeps its own value instead of restating the description.
     assert.match(settingsView, /<span class="settings-accordion-value">备份 · 恢复<\/span>/);
 });

@@ -22,7 +22,7 @@
 
 import { ref, reactive, computed } from 'vue';
 
-export function useApiConfig() {
+export function useApiConfig(settings = null) {
 // --- Image generation provider options (STA1N image-hosting service) ---
 // enforceSpecialRules (useSpecialRules.mjs) resolves the provider through
 // getImageGenProviderById(<persisted imageGenProviderId>) and reads .apiUrl as
@@ -121,15 +121,48 @@ const getTtsProviderById = (id) => ttsProviderOptions.find(provider => provider.
         apiUrl: '',
         icon: ''
     };
-    const customApiProviderOption2 = {
-        id: 'custom2',
-        name: '自定义2',
-        apiUrl: '',
-        icon: ''
+    // 2026-12-01 (maintainer call): 自定义2 stopped being a fixed slot — the
+    // settings page grew a "+ 新建" chip that appends entries to
+    // settings.customApiProviders (persisted with settings; each entry owns
+    // its URL). A legacy customApiUrl2 is migrated once in app.mjs.
+    const getCustomProviderById = (id) => (
+        Array.isArray(settings?.customApiProviders) ? settings.customApiProviders : []
+    ).find(provider => provider.id === id) || null;
+    // Name overrides (settings.apiProviderNameOverrides, id -> display name)
+    // let the long-press menu rename built-ins without touching the pure
+    // catalogue; hiddenApiProviders drops built-ins from the chips while
+    // id/url resolution keeps working.
+    const builtinNameOf = (id, fallback) => (
+        settings?.apiProviderNameOverrides && settings.apiProviderNameOverrides[id]
+    ) || fallback;
+    const isHiddenBuiltin = (id) => (
+        Array.isArray(settings?.hiddenApiProviders) && settings.hiddenApiProviders.includes(id)
+    );
+    const builtinProviderOptions = computed(() => apiProviderOptions
+        .filter(provider => !isHiddenBuiltin(provider.id))
+        .map(provider => ({ ...provider, name: builtinNameOf(provider.id, provider.name) })));
+    const customApiProviderOptions = computed(() => {
+        const entries = Array.isArray(settings?.customApiProviders) ? settings.customApiProviders : [];
+        const fixedName = builtinNameOf(customApiProviderOption.id, customApiProviderOption.name);
+        const fixed = fixedName === customApiProviderOption.name
+            ? customApiProviderOption
+            : { ...customApiProviderOption, name: fixedName };
+        return [fixed, ...entries];
+    });
+    const isCustomApiProviderId = (id) => customApiProviderOptions.value.some(provider => provider.id === id);
+    // URL storage: the legacy 'custom' slot keeps settings.customApiUrl;
+    // dynamic entries carry their URL on the entry itself. Centralized here so
+    // every reader/writer uses the same rule.
+    const readCustomProviderUrl = (id) => {
+        if (id === customApiProviderOption.id) return String(settings?.customApiUrl || '');
+        const entry = getCustomProviderById(id);
+        return entry ? String(entry.apiUrl || '') : '';
     };
-    const customApiProviderOptions = [customApiProviderOption, customApiProviderOption2];
-    const isCustomApiProviderId = (id) => customApiProviderOptions.some(provider => provider.id === id);
-    const getCustomApiUrlKey = (id) => id === 'custom2' ? 'customApiUrl2' : 'customApiUrl';
+    const writeCustomProviderUrl = (id, url) => {
+        if (id === customApiProviderOption.id) { settings.customApiUrl = String(url || ''); return; }
+        const entry = getCustomProviderById(id);
+        if (entry) entry.apiUrl = String(url || '');
+    };
     const normalizeApiProviderUrl = (url) => String(url || '').replace(/\/+$/, '').toLowerCase();
     const getApiProviderById = (id) => apiProviderOptions.find(provider => provider.id === id);
     const getApiProviderByUrl = (url) => {
@@ -179,10 +212,12 @@ const getTtsProviderById = (id) => ttsProviderOptions.find(provider => provider.
         providerBalances,
         balancesLoading,
         customApiProviderOption,
-        customApiProviderOption2,
+        builtinProviderOptions,
         customApiProviderOptions,
         isCustomApiProviderId,
-        getCustomApiUrlKey,
+        getCustomProviderById,
+        readCustomProviderUrl,
+        writeCustomProviderUrl,
         normalizeApiProviderUrl,
         getApiProviderById,
         getApiProviderByUrl,

@@ -20,7 +20,7 @@ test('every view belongs to exactly one of the four tabs', () => {
     home: ['home', 'chat', 'characters'],
     workshop: ['workshop', 'generator', 'square', 'novel'],
     ext: ['ext', 'memory', 'presets', 'worldinfo', 'regex', 'uitemplates', 'tools', 'plugins'],
-    settings: ['settings', 'usage']
+    settings: ['settings', 'usage', 'apiconfig']
   };
   for (const [tab, views] of Object.entries(expected)) {
     for (const view of views) assert.equal(tabOfView(view), tab, `${view} belongs to ${tab}`);
@@ -313,7 +313,7 @@ test('the sidebar is desktop-only and keeps every desktop destination', async ()
   const nav = await read('src/components/common/SideNav.vue');
   assert.match(nav, /class="app-sidebar hidden md:flex /);
   assert.doesNotMatch(nav, /mobile-overlay|closeMobileMenu|toggleMobileMenu/);
-  for (const view of ['home', 'memory', 'uitemplates', 'usage', 'generator', 'square', 'novel',
+  for (const view of ['home', 'memory', 'uitemplates', 'usage', 'apiconfig', 'generator', 'square', 'novel',
     'presets', 'worldinfo', 'regex', 'tools', 'settings']) {
     assert.ok(nav.includes(`currentView = '${view}'`), `the sidebar still lists ${view}`);
   }
@@ -334,7 +334,7 @@ test('detail page headers lead with the shared Back helper', async () => {
   assert.match(plugins, /@click="goBack" class="settings-back-button"/);
 
   for (const file of ['MemoryPanel', 'PresetsPanel', 'RegexPanel', 'ToolsPanel', 'UiTemplatePanel',
-    'WorldInfoPanel', 'UsageStatsPanel', 'GeneratorPanel', 'SquarePanel', 'NovelPanel']) {
+    'WorldInfoPanel', 'UsageStatsPanel', 'ApiConfigPage', 'GeneratorPanel', 'SquarePanel', 'NovelPanel']) {
     const panel = await read(`src/components/views/${file}.vue`);
     assert.match(panel, /@back="goBack"/, `${file} must handle the header's back event`);
   }

@@ -69,7 +69,7 @@ test("numeric and URL inputs declare inputmode for the right soft keyboard", asy
   assert.match(tts, /type="number" inputmode="numeric" v-model\.number="settings\.ttsMaxChars"/, "TTS max-chars input needs inputmode");
   assert.match(tts, /type="text" inputmode="url" v-model\.trim="settings\.ttsCloudBaseUrl"/, "TTS base URL input needs inputmode=url");
 
-  const api = await read("src/components/settings/ApiConfig.vue");
+  const api = await read("src/components/views/ApiConfigPage.vue");
   assert.match(api, /settings\.apiUrl" type="text" inputmode="url"/, "main API endpoint input needs inputmode=url");
 
   const plugins = await read("src/components/settings/PluginMarketplace.vue");
@@ -153,7 +153,7 @@ test("all range sliders use the touch-range class with track styling in styles.c
   const expected = [
     ["src/components/chat/MessageInput.vue", 2],
     ["src/components/settings/AdvancedSettings.vue", 1],
-    ["src/components/settings/ApiConfig.vue", 3],
+    ["src/components/views/ApiConfigPage.vue", 3],
     ["src/components/settings/TtsSettings.vue", 3],
     ["src/components/views/MemoryPanel.vue", 5],
     ["src/components/views/UiTemplatePanel.vue", 2],

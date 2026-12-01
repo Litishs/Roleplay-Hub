@@ -6,7 +6,7 @@ const [_html, _settingsHtml, app, apiConfigHtml, apiConfigState] = await Promise
     readFile(new URL('../index.html', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/views/SettingsPanel.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
-    readFile(new URL('../src/components/settings/ApiConfig.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/views/ApiConfigPage.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useApiConfig.mjs', import.meta.url), 'utf8'),
 ]);
 

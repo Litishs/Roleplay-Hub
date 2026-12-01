@@ -244,6 +244,8 @@
 
                 <usage-stats-panel v-if="currentView === 'usage'"></usage-stats-panel>
 
+                <api-config-page v-if="currentView === 'apiconfig'"></api-config-page>
+
                 <memory-panel v-if="currentView === 'memory'"></memory-panel>
 
                 <!-- WorldInfoPanel is always mounted: it hosts shared editor modals

@@ -53,40 +53,32 @@
                     </section>
 
                     <!-- 连接与模型 -->
+                    <!-- API 连接与服务 moved to the standalone apiconfig detail
+                         page (2026-12-01): this row is the narrow-screen entry,
+                         keeping the live connection badge; wide screens enter
+                         from the sidebar. Same link-row pattern as 用量统计
+                         below (settings-link-row--narrow hides it on md+). -->
                     <section class="settings-group" aria-labelledby="settings-group-connection">
                         <h3 id="settings-group-connection" class="settings-group-caption">连接与模型</h3>
-                        <div class="settings-group-card" :class="{ 'is-open': settingsSectionsOpen.api }">
-                            <div class="settings-accordion">
-                                <button type="button" @click="settingsSectionsOpen.api = !settingsSectionsOpen.api; settingsHelpTopic = ''"
-                                    class="settings-accordion-trigger"
-                                    :aria-expanded="settingsSectionsOpen.api" aria-controls="api-settings-panel">
-                                    <span class="settings-accordion-icon">
-                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                d="M13 10V3L4 14h7v7l9-11h-7z"></path>
-                                        </svg>
-                                    </span>
-                                    <span class="settings-accordion-copy">
-                                        <span class="settings-accordion-title">API 连接与服务</span>
-                                        <span class="settings-accordion-description">提供商、密钥与模型服务</span>
-                                    </span>
-                                    <span class="settings-accordion-badge" :class="apiBadge.className" :title="apiBadge.title">{{ apiBadge.text }}</span>
-                                    <svg :class="{'rotate-180': settingsSectionsOpen.api}"
-                                        class="settings-collapse-chevron settings-accordion-chevron" fill="none"
-                                        stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                        <div class="settings-group-card">
+                            <button type="button" @click="currentView = 'apiconfig'"
+                                class="settings-accordion-trigger settings-link-row settings-link-row--narrow">
+                                <span class="settings-accordion-icon">
+                                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M13 10V3L4 14h7v7l9-11h-7z"></path>
                                     </svg>
-                                </button>
-
-                                <div id="api-settings-panel" class="settings-collapse" :class="{'is-open': settingsSectionsOpen.api}"
-                                    :aria-hidden="!settingsSectionsOpen.api" :inert="!settingsSectionsOpen.api">
-                                    <div class="settings-collapse__inner">
-                                        <div class="settings-collapse__content settings-panel-body">
-                                            <ApiConfig />
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+                                </span>
+                                <span class="settings-accordion-copy">
+                                    <span class="settings-accordion-title">API 连接与服务</span>
+                                    <span class="settings-accordion-description">提供商、密钥与模型服务</span>
+                                </span>
+                                <span class="settings-accordion-badge" :class="apiBadge.className" :title="apiBadge.title">{{ apiBadge.text }}</span>
+                                <svg class="settings-collapse-chevron settings-accordion-chevron" fill="none"
+                                    stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                                </svg>
+                            </button>
                         </div>
                     </section>
 
@@ -299,7 +291,6 @@
 
 <script>
 import { computed, inject, ref } from "vue";
-import ApiConfig from "../settings/ApiConfig.vue";
 import PresetManager from "../settings/PresetManager.vue";
 import DataManager from "../settings/DataManager.vue";
 import UpdateChecker from "../settings/UpdateChecker.vue";
@@ -313,7 +304,7 @@ const readCtx = (value) => (value && typeof value === 'object' && 'value' in val
 // 2026-08-28 Phase 1.6: shared components are declared locally now that the
 // app-level global registration workaround has been removed.
 export default {
-  components: { ApiConfig, PresetManager, DataManager, UpdateChecker, AdvancedSettings, TtsSettings },
+  components: { PresetManager, DataManager, UpdateChecker, AdvancedSettings, TtsSettings },
   setup() {
     const ctx = inject("appContext");
     const diagnosticsHelpOpen = ref(false);

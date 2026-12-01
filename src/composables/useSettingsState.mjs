@@ -90,6 +90,13 @@ export function useSettingsState() {
         apiProviderId: DEFAULT_API_PROVIDER_ID,
         apiProviderKeys: {},
         customApiUrl: '',
+        // 2026-12-01: user-added custom providers ({ id, name, apiUrl }); the
+        // legacy customApiUrl2 slot migrates into this list on first load.
+        customApiProviders: [],
+        // Long-press menu (2026-12-01): display-name overrides for built-in
+        // providers (id -> name) and built-in ids hidden from the chips row.
+        apiProviderNameOverrides: {},
+        hiddenApiProviders: [],
         customApiUrl2: '',
         model: DEFAULT_API_CONFIG.qualityModel,
         contextSize: MAX_CONTEXT_SIZE,
@@ -249,9 +256,10 @@ export function useSettingsState() {
 
     // --- Settings panel UI state ---
     const settingsHelpTopic = ref('');
+    // `api` is gone (2026-12-01): API 连接与服务 became the standalone
+    // apiconfig detail page, so its accordion state has no consumer left.
     const settingsSectionsOpen = reactive({
         user: false,
-        api: false,
         advanced: false,
         localData: false
     });

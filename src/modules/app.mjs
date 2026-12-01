@@ -124,6 +124,7 @@ const AsyncUiTemplatePanel = defineAsyncComponent(() => import('../components/vi
 const AsyncRegexPanel = defineAsyncComponent(() => import('../components/views/RegexPanel.vue'));
 const AsyncToolsPanel = defineAsyncComponent(() => import('../components/views/ToolsPanel.vue'));
 const AsyncUsageStatsPanel = defineAsyncComponent(() => import('../components/views/UsageStatsPanel.vue'));
+const AsyncApiConfigPage = defineAsyncComponent(() => import('../components/views/ApiConfigPage.vue'));
 const AsyncMemoryPanel = defineAsyncComponent(() => import('../components/views/MemoryPanel.vue'));
 import { generateUUID, parseCot } from './utils.mjs';
 import { buildConversationEntry, markConversationRead, mergeConversationEntry, sortConversations } from './conversation-summary.mjs';
@@ -155,7 +156,7 @@ import { createPluginRegistry } from '../plugins/plugin-registry.mjs';
 
 const __app = createApp({
     components: {
-        CharacterPanel: AsyncCharacterPanel, GeneratorPanel: AsyncGeneratorPanel, SquarePanel: AsyncSquarePanel, NovelPanel: AsyncNovelPanel, SettingsPanel: AsyncSettingsPanel, PluginsPanel: AsyncPluginsPanel, PresetsPanel: AsyncPresetsPanel, UiTemplatePanel: AsyncUiTemplatePanel, RegexPanel: AsyncRegexPanel, ToolsPanel: AsyncToolsPanel, UsageStatsPanel: AsyncUsageStatsPanel, MemoryPanel: AsyncMemoryPanel, WorldInfoPanel,
+        CharacterPanel: AsyncCharacterPanel, GeneratorPanel: AsyncGeneratorPanel, SquarePanel: AsyncSquarePanel, NovelPanel: AsyncNovelPanel, SettingsPanel: AsyncSettingsPanel, PluginsPanel: AsyncPluginsPanel, PresetsPanel: AsyncPresetsPanel, UiTemplatePanel: AsyncUiTemplatePanel, RegexPanel: AsyncRegexPanel, ToolsPanel: AsyncToolsPanel, UsageStatsPanel: AsyncUsageStatsPanel, ApiConfigPage: AsyncApiConfigPage, MemoryPanel: AsyncMemoryPanel, WorldInfoPanel,
         UiTemplatePending, EmbeddedViewContent, GenerationTimer, SettingsPageHeader,
         SideNav, BottomTabBar, WorkshopHubPanel, ExtensionsHubPanel, ToastNotification, ConfirmDialog, ModalDialog,
         CharacterInfo, MessageList, MessageInput, ConversationList,
@@ -166,6 +167,7 @@ const __app = createApp({
         'ui-template-pending': UiTemplatePending,
         'embedded-view-content': EmbeddedViewContent,
         'custom-select': RPHubCustomSelect,
+        'api-config-page': AsyncApiConfigPage,
         'ui-template-frame': UiTemplateFrame,
         'character-info': CharacterInfo,
         'message-list': MessageList,
@@ -193,7 +195,9 @@ const __app = createApp({
         // Settings state lives in src/composables/useSettingsState.mjs (Phase 2); same pattern.
         const settingsState = useSettingsState();
         // API config state lives in src/composables/useApiConfig.mjs (Phase 2); same pattern.
-        const apiConfigState = useApiConfig();
+        // settings rides along so the custom-provider catalogue can grow at
+        // runtime (settings.customApiProviders, 2026-12-01 "+ 新建" chip).
+        const apiConfigState = useApiConfig(settingsState.settings);
         // Chat state lives in src/composables/useChatState.mjs (Phase 2); same pattern.
         const chatState = useChatState();
 
@@ -942,8 +946,9 @@ const __app = createApp({
 
         const {
             showApiProviderSelector,
-            customApiProviderOption, customApiProviderOptions,
-            isCustomApiProviderId, getCustomApiUrlKey,
+            customApiProviderOption, customApiProviderOptions, builtinProviderOptions,
+            isCustomApiProviderId, getCustomProviderById,
+            readCustomProviderUrl, writeCustomProviderUrl,
             getApiProviderById, getApiProviderByUrl
         } = apiConfigState;
         const selectedApiProviderId = ref(DEFAULT_API_PROVIDER_ID);
@@ -954,18 +959,30 @@ const __app = createApp({
             }
             settings.apiProviderKeys[providerId] = settings.apiKey || '';
             if (isCustomApiProviderId(providerId)) {
-                settings[getCustomApiUrlKey(providerId)] = settings.apiUrl || '';
+                writeCustomProviderUrl(providerId, settings.apiUrl || '');
             }
         };
         const normalizeApiProviderSettings = () => {
             if (!settings.apiProviderKeys || typeof settings.apiProviderKeys !== 'object' || Array.isArray(settings.apiProviderKeys)) {
                 settings.apiProviderKeys = {};
             }
-            [...apiProviderOptions, ...customApiProviderOptions].forEach(provider => {
+            [...apiProviderOptions, ...customApiProviderOptions.value].forEach(provider => {
                 if (typeof settings.apiProviderKeys[provider.id] !== 'string') {
                     settings.apiProviderKeys[provider.id] = '';
                 }
             });
+
+            // 2026-12-01: 自定义2 became a dynamic entry. Carry a legacy URL
+            // over once so existing installs keep their configured provider,
+            // then retire the old key so the migration cannot replay.
+            if (String(settings.customApiUrl2 || '').trim()) {
+                if (!Array.isArray(settings.customApiProviders)) settings.customApiProviders = [];
+                if (!settings.customApiProviders.some(provider => provider.id === 'custom2')) {
+                    settings.customApiProviders.unshift({ id: 'custom2', name: '自定义2', apiUrl: String(settings.customApiUrl2).trim() });
+                }
+                settings.customApiUrl2 = '';
+            }
+            if (!Array.isArray(settings.customApiProviders)) settings.customApiProviders = [];
 
             let provider = getApiProviderById(settings.apiProviderId);
             if (!provider && !isCustomApiProviderId(settings.apiProviderId)) {
@@ -973,9 +990,9 @@ const __app = createApp({
                 settings.apiProviderId = provider?.id || DEFAULT_API_PROVIDER_ID;
             }
             if (isCustomApiProviderId(settings.apiProviderId)) {
-                const urlKey = getCustomApiUrlKey(settings.apiProviderId);
-                settings[urlKey] = settings[urlKey] || settings.apiUrl || '';
-                settings.apiUrl = settings[urlKey];
+                const remembered = readCustomProviderUrl(settings.apiProviderId) || settings.apiUrl || '';
+                writeCustomProviderUrl(settings.apiProviderId, remembered);
+                settings.apiUrl = remembered;
             } else {
                 provider = getApiProviderById(settings.apiProviderId) || getApiProviderById(DEFAULT_API_PROVIDER_ID);
                 settings.apiProviderId = provider.id;
@@ -995,6 +1012,8 @@ const __app = createApp({
                 : '';
         };
         const getProviderDisplayName = (id) => {
+            const override = settings.apiProviderNameOverrides?.[id];
+            if (override) return override;
             const named = getApiProviderById(id);
             if (named) return named.name;
             if (id === 'custom') return '自定义';
@@ -1010,7 +1029,7 @@ const __app = createApp({
                 : fallbackId;
             let apiUrl = '';
             if (isCustomApiProviderId(providerId)) {
-                apiUrl = settings[getCustomApiUrlKey(providerId)] || '';
+                apiUrl = readCustomProviderUrl(providerId);
             } else {
                 const provider = getApiProviderById(providerId);
                 apiUrl = provider ? provider.apiUrl : settings.apiUrl;
@@ -1032,7 +1051,7 @@ const __app = createApp({
                 : fallbackId;
             let apiUrl = '';
             if (isCustomApiProviderId(providerId)) {
-                apiUrl = settings[getCustomApiUrlKey(providerId)] || '';
+                apiUrl = readCustomProviderUrl(providerId);
             } else {
                 const provider = getApiProviderById(providerId);
                 apiUrl = provider ? provider.apiUrl : settings.apiUrl;
@@ -1052,15 +1071,15 @@ const __app = createApp({
                 return `聊天供应商（${chatProvider ? chatProvider.name : settings.apiProviderId}）`;
             }
             const named = getApiProviderById(provider.providerId);
-            if (named) return named.name;
+            if (named) return applyProviderNameOverride(named).name;
             if (provider.providerId === 'custom') return '自定义';
             if (provider.providerId === 'custom2') return '自定义2';
             return provider.providerId;
         });
         const memoryProviderSelectOptions = computed(() => [
             { id: '', name: '聊天供应商（默认）' },
-            ...apiProviderOptions.map(provider => ({ id: provider.id, name: provider.name })),
-            ...customApiProviderOptions.map(provider => ({ id: provider.id, name: provider.name }))
+            ...apiProviderOptions.map(provider => ({ id: provider.id, name: applyProviderNameOverride(provider).name })),
+            ...customApiProviderOptions.value.map(provider => ({ id: provider.id, name: provider.name }))
         ]);
         let _modelListProviderId = '';
         const fetchModelsForProvider = async (providerId, options = {}) => {
@@ -1068,7 +1087,7 @@ const __app = createApp({
             const resolvedId = String(providerId || '');
             let apiUrl = '';
             if (isCustomApiProviderId(resolvedId)) {
-                apiUrl = settings[getCustomApiUrlKey(resolvedId)] || '';
+                apiUrl = readCustomProviderUrl(resolvedId);
             } else {
                 const provider = getApiProviderById(resolvedId);
                 apiUrl = provider ? provider.apiUrl : settings.apiUrl;
@@ -1100,7 +1119,7 @@ const __app = createApp({
             }
         };
         const fetchAllConfiguredProviderModels = () => {
-            const providerIds = [...apiProviderOptions, ...customApiProviderOptions]
+            const providerIds = [...apiProviderOptions, ...customApiProviderOptions.value]
                 .map(provider => provider.id)
                 .filter(id => settings.apiProviderKeys && String(settings.apiProviderKeys[id] || '').trim());
             if (providerIds.length === 0) {
@@ -1110,12 +1129,12 @@ const __app = createApp({
             providerIds.forEach(id => fetchModelsForProvider(id, { isManual: false }));
         };
         const selectedApiProvider = computed(() => {
-            const customProvider = customApiProviderOptions.find(provider => (
+            const customProvider = customApiProviderOptions.value.find(provider => (
                 provider.id === settings.apiProviderId || provider.id === selectedApiProviderId.value
             ));
             if (customProvider) return customProvider;
             const selectedProvider = getApiProviderById(settings.apiProviderId) || getApiProviderById(selectedApiProviderId.value);
-            if (selectedProvider) return selectedProvider;
+            if (selectedProvider) return applyProviderNameOverride(selectedProvider);
             return getApiProviderByUrl(settings.apiUrl) || customApiProviderOption;
         });
         const isCustomApiProvider = computed(() => isCustomApiProviderId(selectedApiProvider.value.id));
@@ -1125,12 +1144,101 @@ const __app = createApp({
             selectedApiProviderId.value = provider.id;
             settings.apiProviderId = provider.id;
             settings.apiUrl = isCustomApiProviderId(provider.id)
-                ? settings[getCustomApiUrlKey(provider.id)] || ''
+                ? readCustomProviderUrl(provider.id)
                 : provider.apiUrl;
             settings.apiKey = settings.apiProviderKeys[provider.id] || '';
             // 强制同步输入框 DOM，避免旧 Key 残留被 change/blur 写回新供应商槽（跨供应商串 Key）
             if (apiKeyInput.value) apiKeyInput.value.value = settings.apiKey;
             showApiProviderSelector.value = false;
+        };
+        // 2026-12-01: the "+ 新建" chip appends a user-defined custom provider
+        // (persisted in settings.customApiProviders) and selects it so the URL
+        // input shows up right away. IDs are stable `custom_dyn_N`; names keep
+        // the 自定义N sequence counting the fixed 自定义 slot as #1.
+        const addCustomProvider = () => {
+            if (!Array.isArray(settings.customApiProviders)) settings.customApiProviders = [];
+            const usedIds = new Set(settings.customApiProviders.map(provider => provider.id));
+            let maxSeq = 1;
+            settings.customApiProviders.forEach(provider => {
+                const match = /^自定义(\d+)$/.exec(String(provider.name || ''));
+                if (match) maxSeq = Math.max(maxSeq, Number(match[1]));
+            });
+            let n = maxSeq + 1;
+            while (usedIds.has(`custom_dyn_${n}`)) n += 1;
+            const entry = { id: `custom_dyn_${n}`, name: `自定义${n}`, apiUrl: '' };
+            settings.customApiProviders.push(entry);
+            selectApiProvider(entry);
+            showToast(`已新建「${entry.name}」，填入 API 地址即可使用`, 'success');
+        };
+        // True when the SELECTED provider is a user-added dynamic entry.
+        const isDynamicCustomProvider = computed(() => {
+            const id = selectedApiProvider.value.id;
+            return id !== customApiProviderOption.id && !!getCustomProviderById(id);
+        });
+        // Long-press menu actions (2026-12-01): both dynamic entries AND
+        // built-ins. Renaming a built-in stores a display-name override; the
+        // pure catalogue stays untouched so id/url resolution keeps working.
+        const renameProvider = (id, name) => {
+            const clean = String(name || '').trim();
+            if (!clean) return false;
+            const custom = getCustomProviderById(id);
+            if (custom) {
+                custom.name = clean;
+                showToast(`已重命名为「${clean}」`, 'success');
+                return true;
+            }
+            if (getApiProviderById(id)) {
+                if (!settings.apiProviderNameOverrides || typeof settings.apiProviderNameOverrides !== 'object' || Array.isArray(settings.apiProviderNameOverrides)) {
+                    settings.apiProviderNameOverrides = {};
+                }
+                settings.apiProviderNameOverrides[id] = clean;
+                showToast(`已重命名为「${clean}」`, 'success');
+                return true;
+            }
+            return false;
+        };
+        const removeProvider = (id) => {
+            const custom = getCustomProviderById(id);
+            if (custom) {
+                const name = custom.name;
+                settings.customApiProviders = settings.customApiProviders.filter(provider => provider.id !== id);
+                if (settings.apiProviderKeys && typeof settings.apiProviderKeys === 'object') {
+                    delete settings.apiProviderKeys[id];
+                }
+                // Bindings that point at the deleted id fall back to their defaults.
+                if (settings.chatProviderId === id) settings.chatProviderId = '';
+                if (memorySettings.memoryProviderId === id) memorySettings.memoryProviderId = '';
+                ['qualityModelProvider', 'balancedModelProvider', 'fastModelProvider'].forEach(field => {
+                    if (settings[field] === id) settings[field] = '';
+                });
+                if (settings.apiProviderId === id) {
+                    selectApiProvider(getApiProviderById(DEFAULT_API_PROVIDER_ID));
+                }
+                showToast(`已删除「${name}」`, 'success');
+                return;
+            }
+            if (getApiProviderById(id)) {
+                if (!Array.isArray(settings.hiddenApiProviders)) settings.hiddenApiProviders = [];
+                if (settings.hiddenApiProviders.includes(id)) return;
+                settings.hiddenApiProviders.push(id);
+                // Hiding the selected provider moves the selection to the
+                // default so no chip silently stays active while unlisted.
+                if (selectedApiProvider.value.id === id) {
+                    selectApiProvider(getApiProviderById(DEFAULT_API_PROVIDER_ID));
+                }
+                showToast('已隐藏该供应商，可随时恢复显示', 'success');
+            }
+        };
+        const restoreHiddenProviders = () => {
+            const count = Array.isArray(settings.hiddenApiProviders) ? settings.hiddenApiProviders.length : 0;
+            if (!count) return;
+            settings.hiddenApiProviders = [];
+            showToast(`已恢复 ${count} 个隐藏的供应商`, 'success');
+        };
+        const applyProviderNameOverride = (provider) => {
+            if (!provider) return provider;
+            const override = settings.apiProviderNameOverrides?.[provider.id];
+            return override ? { ...provider, name: override } : provider;
         };
         normalizeApiProviderSettings();
 
@@ -1146,7 +1254,7 @@ const __app = createApp({
 
         watch(() => settings.apiUrl, (newUrl) => {
             if (isCustomApiProviderId(settings.apiProviderId)) {
-                settings[getCustomApiUrlKey(settings.apiProviderId)] = newUrl || '';
+                writeCustomProviderUrl(settings.apiProviderId, newUrl || '');
             }
         });
 
@@ -2164,13 +2272,15 @@ const __app = createApp({
             settingsHelpTopic.value = '';
             // Entering the chat means the user is looking at it: clear the unread marker.
             if (newView === 'chat') refreshConversationSummary({ read: true });
-            // Entering the settings page silently re-checks the connection
-            // badge and, when balance querying is on, refreshes the balances
-            // too (2026-11-30): the accordion shows 连接失败/latency from the
-            // last probe, which goes stale silently — the page visit is the
-            // natural moment to renew it. Silent = no '已关闭余额查询' toast;
-            // failures keep the previous value by design.
-            if (newView === 'settings') {
+            // Entering the settings page (or the API 连接与服务 detail page,
+            // which shows the same live statuses) silently re-checks the
+            // connection badge and, when balance querying is on, refreshes
+            // the balances too (2026-11-30): the badge and the status rows
+            // show 连接失败/latency from the last probe, which goes stale
+            // silently — the page visit is the natural moment to renew it.
+            // Silent = no '已关闭余额查询' toast; failures keep the previous
+            // value by design.
+            if (newView === 'settings' || newView === 'apiconfig') {
                 checkAllStatuses();
                 refreshAllProviderBalances({ silent: true }).catch(() => {});
             }
@@ -4632,7 +4742,7 @@ const __app = createApp({
             if (!id) return null;
             let apiUrl = '';
             if (isCustomApiProviderId(id)) {
-                apiUrl = settings[getCustomApiUrlKey(id)] || '';
+                apiUrl = readCustomProviderUrl(id);
             } else {
                 const provider = getApiProviderById(id);
                 apiUrl = provider ? provider.apiUrl : '';
@@ -4735,7 +4845,7 @@ const __app = createApp({
         // cache entry, see getProviderConnection).
         const getBalanceQueryableProviderIds = () => {
             const ids = new Set([
-                ...[...apiProviderOptions, ...customApiProviderOptions].map(provider => provider.id),
+                ...[...apiProviderOptions, ...customApiProviderOptions.value].map(provider => provider.id),
                 ...Object.keys(providerBalances)
             ]);
             return [...ids].filter(id => String(settings.apiProviderKeys?.[id] || '').trim());
@@ -10440,7 +10550,7 @@ const __app = createApp({
             showAuthorNoticeModal, closeAuthorNoticeModal, // Author Notice Modal
             modelsLoading,
             isGenerating, isRemoteGenerating, remoteEstimatedTime, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
-            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, chatHistory, sortedConversations, conversationSummaries, displayedChatMessages, chatTopSpacerHeight, chatBottomSpacerHeight, handleChatScroll, presets, presetRoleOptions, fontFamilyOptions, themeModeOptions, imageStyleOptions, imageModelOptions, availableImageStyleOptions, imageSizeOptions, imageGenCountOptions, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, regexScripts, worldInfo,
+            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, builtinProviderOptions, showApiProviderSelector, selectApiProvider, addCustomProvider, renameProvider, removeProvider, restoreHiddenProviders, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, chatHistory, sortedConversations, conversationSummaries, displayedChatMessages, chatTopSpacerHeight, chatBottomSpacerHeight, handleChatScroll, presets, presetRoleOptions, fontFamilyOptions, themeModeOptions, imageStyleOptions, imageModelOptions, availableImageStyleOptions, imageSizeOptions, imageGenCountOptions, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, regexScripts, worldInfo,
             materialEffectsTier,
             pageBackgroundUrl, pageBackgroundIsPreset, selectCustomPageBackground, clearPageBackground,
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,

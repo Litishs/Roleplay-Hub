@@ -17,7 +17,7 @@ const VIEW_TAB = Object.freeze({
     workshop: 'workshop', generator: 'workshop', square: 'workshop', novel: 'workshop',
     ext: 'ext', memory: 'ext', presets: 'ext', worldinfo: 'ext',
     regex: 'ext', uitemplates: 'ext', tools: 'ext', plugins: 'ext',
-    settings: 'settings', usage: 'settings'
+    settings: 'settings', usage: 'settings', apiconfig: 'settings'
 });
 
 // Only a safety net: real flows are two or three levels deep. On wide screens
