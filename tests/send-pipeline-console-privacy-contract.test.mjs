@@ -59,6 +59,26 @@ test('the request logger that printed the system prompt is gone', async () => {
         'utils.mjs must not keep the request-detail console group');
 });
 
+test('the UI-template analysis pipeline must not print model raw returns', async () => {
+    // 2026-12-01 device finding: the batch and per-template analysis paths
+    // logged the model's raw return (full reply text), and JSON.parse
+    // SyntaxErrors carried quoted reply text into console.warn diagnostics
+    // and the visible failure banner.
+    const source = await read('../src/composables/useUiTemplatePipeline.mjs');
+    assert.ok(!source.includes('原始返回'),
+        'the UI-template analysis must not console.log the model raw return — it is full reply text');
+    assert.ok(source.includes('parseUpdateJsonWithoutPlaintext'),
+        'parse failures must travel through the content-free wrapper');
+    // Exactly one direct engine-parser call is allowed: inside the wrapper
+    // (after its definition). Any other call site would let the raw
+    // SyntaxError — which quotes reply text — escape into warns and banners.
+    const wrapperAt = source.indexOf('const parseUpdateJsonWithoutPlaintext');
+    const directCalls = [...source.matchAll(/parseUiTemplateUpdateJson\(content\)/g)];
+    assert.equal(directCalls.length, 1, 'the engine parser is called exactly once');
+    assert.ok(directCalls.every(m => m.index > wrapperAt),
+        'the engine parser call must stay inside the wrapper');
+});
+
 test('the send pipeline keeps only content-free console output', async () => {
     // Every remaining console.* call in the composable AND its stage modules
     // must be one of the audited content-free sites: status messages,
