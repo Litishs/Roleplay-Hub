@@ -954,6 +954,11 @@ const __app = createApp({
         const selectedApiProviderId = ref(DEFAULT_API_PROVIDER_ID);
         const syncCurrentApiKeyToProvider = () => {
             const providerId = settings.apiProviderId || selectedApiProvider.value.id || DEFAULT_API_PROVIDER_ID;
+            // A provider that no longer exists (e.g. deleted moments ago in
+            // removeProvider) has no slot to sync into: writing would resurrect
+            // the key entry that was just cleared. Normal switches always
+            // target a live provider, so skipping here only guards that path.
+            if (!getApiProviderById(providerId) && !getCustomProviderById(providerId)) return;
             if (!settings.apiProviderKeys || typeof settings.apiProviderKeys !== 'object' || Array.isArray(settings.apiProviderKeys)) {
                 settings.apiProviderKeys = {};
             }
@@ -1141,6 +1146,13 @@ const __app = createApp({
         const selectApiProvider = (provider) => {
             syncApiKeyInput();
             syncCurrentApiKeyToProvider();
+            // The connection status belongs to the outgoing provider. Carrying
+            // it over made a freshly selected provider display "已连接" with
+            // the previous provider's probe result until the next check ran.
+            if (selectedApiProviderId.value !== provider.id) {
+                apiStatus.value = 'unknown';
+                apiLatency.value = 0;
+            }
             selectedApiProviderId.value = provider.id;
             settings.apiProviderId = provider.id;
             settings.apiUrl = isCustomApiProviderId(provider.id)
@@ -1213,6 +1225,12 @@ const __app = createApp({
                 });
                 if (settings.apiProviderId === id) {
                     selectApiProvider(getApiProviderById(DEFAULT_API_PROVIDER_ID));
+                }
+                // The re-selection above runs the outgoing-key sync, so sweep
+                // the deleted id again: no write-back path may resurrect the
+                // removed provider's key entry (device bug 2026-12-01).
+                if (settings.apiProviderKeys && typeof settings.apiProviderKeys === 'object') {
+                    delete settings.apiProviderKeys[id];
                 }
                 showToast(`已删除「${name}」`, 'success');
                 return;
