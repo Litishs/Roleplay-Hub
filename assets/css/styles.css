@@ -5181,17 +5181,15 @@ opacity: 0;
     padding: 0.875rem 0.875rem 0.875rem 3rem;
 }
 
-.apiw-step + .apiw-step {
-    border-top: 1px solid rgb(var(--border-gray-100));
-}
-
-/* 连接竖线：挂在圆号中轴（左 24px）上，贯穿到下一步。 */
+/* 连接竖线：从本步圆号圆心贯穿到下一步圆号圆心（bottom 负值跨过步骤边界，
+   圆号不透明底色盖住线头），视觉上是一根连续的引导线。步骤间不放横线，
+   线本身就是步骤的衔接（维护者 2026-12-01）。 */
 .apiw-step::before {
     content: "";
     position: absolute;
     left: 1.4375rem;
-    top: 2.625rem;
-    bottom: -0.125rem;
+    top: 1.5625rem;
+    bottom: -1.5625rem;
     width: 2px;
     background: rgb(var(--border-gray-100));
 }
