@@ -87,19 +87,25 @@
                             </button>
                         </div>
                         <!-- 长按/右键菜单：重命名 + 删除(动态)/隐藏(内置)。
-                             两击确认；点空白或再次长按关闭。 -->
-                        <div v-if="chipMenu" class="apiw-menu-backdrop" @pointerdown="closeChipMenu" @contextmenu.prevent="closeChipMenu"></div>
-                        <div v-if="chipMenu" class="apiw-chip-menu"
-                            :style="{ left: chipMenu.x + 'px', top: chipMenu.y + 'px' }" @contextmenu.prevent>
-                            <button type="button" class="apiw-menu-item" @click="menuRename">
-                                重命名
-                            </button>
-                            <button v-if="chipMenu.removable" type="button"
-                                :class="['apiw-menu-item is-danger', { 'is-armed': chipMenu.armed }]"
-                                @click="menuRemove">
-                                {{ chipMenu.armed ? (chipMenu.kind === 'builtin' ? '确认隐藏' : '确认删除') : (chipMenu.kind === 'builtin' ? '隐藏' : '删除') }}
-                            </button>
-                        </div>
+                             两击确认；点空白或再次长按关闭。
+                             Teleport 到 body：position:fixed 菜单留在滚动容器
+                             内时，Android WebView 会把它当合成子层裁剪/错位
+                             绘制（真机 2026-12-01），portal 出去与 ui-select
+                             下拉同一拓扑，桌面/真机都正常。 -->
+                        <teleport to="body">
+                            <div v-if="chipMenu" class="apiw-menu-backdrop" @pointerdown="closeChipMenu" @contextmenu.prevent="closeChipMenu"></div>
+                            <div v-if="chipMenu" class="apiw-chip-menu"
+                                :style="{ left: chipMenu.x + 'px', top: chipMenu.y + 'px' }" @contextmenu.prevent>
+                                <button type="button" class="apiw-menu-item" @click="menuRename">
+                                    重命名
+                                </button>
+                                <button v-if="chipMenu.removable" type="button"
+                                    :class="['apiw-menu-item is-danger', { 'is-armed': chipMenu.armed }]"
+                                    @click="menuRemove">
+                                    {{ chipMenu.armed ? (chipMenu.kind === 'builtin' ? '确认隐藏' : '确认删除') : (chipMenu.kind === 'builtin' ? '隐藏' : '删除') }}
+                                </button>
+                            </div>
+                        </teleport>
                         <!-- 重命名编辑器（菜单触发，目标 id 记在 renameTargetId） -->
                         <div v-if="renameOpen" class="apiw-custom-actions">
                             <input v-model="renameDraft" class="apiw-rename-input" maxlength="24"
