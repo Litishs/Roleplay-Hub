@@ -66,6 +66,22 @@ test('the wizard keeps the three steps in provider → key → model order', () 
     assert.match(page, /@click="addCustomProvider"\s+class="apiw-chip apiw-chip--add" title="新建自定义供应商"/,
         'the + 新建 chip appends a custom provider');
     assert.ok(page.includes('<span class="apiw-chip-name">新建</span>'), 'the add chip is labeled 新建');
+    // Rename/delete live on the selected dynamic entry only; delete uses a
+    // two-tap confirm and the rename input is composition-safe.
+    assert.match(app, /const isDynamicCustomProvider = computed/, 'selected-entry guard exists');
+    assert.match(app, /const renameCustomProvider = \(name\) => \{/, 'rename action exists');
+    assert.match(app, /const deleteCustomProvider = \(\) => \{/, 'delete action exists');
+    assert.match(app, /selectApiProvider, addCustomProvider, isDynamicCustomProvider, renameCustomProvider, deleteCustomProvider,/,
+        'the actions are exposed through appContext');
+    assert.match(page, /@click="startRenameProvider"/, '重命名 entry point');
+    assert.match(page, /@click="tapDeleteProvider"/, '删除 entry point');
+    assert.match(page, /deleteArmed \? '确认删除' : '删除'/, 'delete arms with a two-tap confirm');
+    assert.match(page, /@keydown="onRenameKeydown"/, 'rename input uses the composition-aware keydown handler');
+    // The two flows invoke the actions from setup closures, where the ctx
+    // spread is NOT in lexical scope — they must hop through ctx (a free
+    // identifier here is a runtime ReferenceError Vue swallows silently).
+    assert.match(page, /ctx\?\.renameCustomProvider\?\.\(/, 'rename hops through appContext');
+    assert.match(page, /ctx\?\.deleteCustomProvider\?\.\(/, 'delete hops through appContext');
     // The key step keeps the description line.
     assert.ok(page.includes('仅保存在本机，不随对话发送。提供商切换后 Key 分开记忆。'),
         'the key privacy description is carried over');

@@ -5364,6 +5364,65 @@ opacity: 0;
     color: var(--apiw-accent-deep);
 }
 
+/* —— 动态自定义供应商的重命名/删除（选中条目才显示） —— */
+.apiw-custom-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.apiw-custom-action {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid rgb(var(--border-gray-200));
+    border-radius: 9999px;
+    background: rgb(var(--bg-surface));
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: rgb(var(--text-gray-500));
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.apiw-custom-action:hover {
+    border-color: var(--apiw-accent);
+    color: var(--apiw-accent-deep);
+}
+
+.apiw-custom-action.is-danger.is-armed {
+    border-color: #ef4444;
+    color: #ef4444;
+}
+
+.apiw-rename-input {
+    flex: 1;
+    min-width: 0;
+    height: 2.5rem;
+    padding: 0 0.75rem;
+    border: 1.5px solid rgb(var(--border-gray-200));
+    border-radius: 0.625rem;
+    background: rgb(var(--bg-gray-50) / 0.6);
+    color: rgb(var(--text-gray-800));
+    font-size: 0.8125rem;
+    font-weight: 600;
+    outline: none;
+    transition: all 0.15s;
+}
+
+.apiw-rename-input:focus {
+    border-color: var(--apiw-accent);
+    background: rgb(var(--bg-surface));
+}
+
+[data-theme='dark'] .apiw-custom-action.is-danger.is-armed {
+    border-color: #fca5a5;
+    color: #fca5a5;
+}
+
 .apiw-chip-key {
     width: 0.375rem;
     height: 0.375rem;

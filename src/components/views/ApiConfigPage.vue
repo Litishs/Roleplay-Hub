@@ -82,6 +82,22 @@
                                 <span class="apiw-chip-name">新建</span>
                             </button>
                         </div>
+                        <!-- 选中的动态自定义条目：重命名 / 删除（两击确认）。
+                             固定「自定义」槽与内置供应商不显示此行。 -->
+                        <div v-if="renameOpen" class="apiw-custom-actions">
+                            <input v-model="renameDraft" class="apiw-rename-input" maxlength="24"
+                                @keydown="onRenameKeydown" :placeholder="selectedApiProvider.name"
+                                aria-label="供应商名称">
+                            <button type="button" @click="commitRenameProvider" class="apiw-custom-action is-ok">保存</button>
+                            <button type="button" @click="cancelRenameProvider" class="apiw-custom-action">取消</button>
+                        </div>
+                        <div v-else-if="isDynamicCustomProvider" class="apiw-custom-actions">
+                            <button type="button" @click="startRenameProvider" class="apiw-custom-action">重命名</button>
+                            <button type="button" @click="tapDeleteProvider"
+                                :class="['apiw-custom-action is-danger', { 'is-armed': deleteArmed }]">
+                                {{ deleteArmed ? '确认删除' : '删除' }}
+                            </button>
+                        </div>
                         <button type="button" v-if="selectedApiProvider.id === 'sta1n'"
                             @click="openExternal('https://cdn.sta1n.cn/keys')"
                             class="mt-2 ml-auto text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium flex items-center hit-expand [--hit-out:-14px]">
@@ -776,6 +792,54 @@ export default {
                 chipsDrag.moved = false;
             }
         };
+        // Rename/delete for the selected dynamic custom provider. The rename
+        // input keys off a composition-aware handler: Enter during IME
+        // composition commits the candidate text, not the rename.
+        const renameOpen = ref(false);
+        const renameDraft = ref('');
+        const deleteArmed = ref(false);
+        let deleteArmTimer = null;
+        const startRenameProvider = () => {
+            renameDraft.value = apiwSelectedProvider.value.name || '';
+            renameOpen.value = true;
+        };
+        const cancelRenameProvider = () => {
+            renameOpen.value = false;
+            renameDraft.value = '';
+        };
+        const commitRenameProvider = () => {
+            // ctx-hopping like the old ApiConfig: these actions live on
+            // appContext, not in this file's lexical scope.
+            if (ctx?.renameCustomProvider?.(renameDraft.value)) {
+                renameOpen.value = false;
+                renameDraft.value = '';
+            }
+        };
+        const onRenameKeydown = (event) => {
+            if (event.isComposing) return;
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                commitRenameProvider();
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                cancelRenameProvider();
+            }
+        };
+        // Delete is destructive and silently drops the entry's key + bindings,
+        // so the first tap only arms the button (3.5s window).
+        const tapDeleteProvider = () => {
+            if (!deleteArmed.value) {
+                deleteArmed.value = true;
+                if (deleteArmTimer) clearTimeout(deleteArmTimer);
+                deleteArmTimer = setTimeout(() => { deleteArmed.value = false; }, 3500);
+                return;
+            }
+            if (deleteArmTimer) clearTimeout(deleteArmTimer);
+            deleteArmed.value = false;
+            ctx?.deleteCustomProvider?.();
+            renameOpen.value = false;
+            renameDraft.value = '';
+        };
         const openExternal = async (url) => {
             const browser = window.Capacitor?.Plugins?.Browser;
             if (browser) await browser.open({ url });
@@ -926,6 +990,14 @@ export default {
             onChipsPointerMove,
             onChipsPointerUp,
             onChipsClickCapture,
+            renameOpen,
+            renameDraft,
+            deleteArmed,
+            startRenameProvider,
+            cancelRenameProvider,
+            commitRenameProvider,
+            onRenameKeydown,
+            tapDeleteProvider,
             chatParamsOpen,
             timeoutsOpen,
             genSectionOpen,

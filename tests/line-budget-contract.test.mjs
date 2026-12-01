@@ -14,7 +14,10 @@
 // affordance (mouse panning; the scrollbar stays hidden on the chips row).
 // 2026-12-01 (later): dynamic custom providers ("+ 新建" chip) — app.mjs
 // 11088 → 11122 (+34: migration, URL-memory helpers, addCustomProvider) and
-// styles.css 5536 → 5544 (+8: the dashed add chip).
+// styles.css 5536 → 5544 (+8: the dashed add chip). Same day, rename/delete
+// for those entries: app.mjs 11122 → 11156 (+34: guard computed, rename and
+// delete actions with binding cleanup) and styles.css 5544 → 5603 (+59: the
+// inline action row, armed-danger state, rename input).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -28,8 +31,8 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11122],
-    ['assets/css/styles.css', 5544],
+    ['src/modules/app.mjs', 11156],
+    ['assets/css/styles.css', 5603],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -50,8 +53,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11122],
-        ['assets/css/styles.css', 5544],
+        ['src/modules/app.mjs', 11156],
+        ['assets/css/styles.css', 5603],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

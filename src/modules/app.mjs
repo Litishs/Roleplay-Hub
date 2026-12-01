@@ -1168,6 +1168,40 @@ const __app = createApp({
             selectApiProvider(entry);
             showToast(`已新建「${entry.name}」，填入 API 地址即可使用`, 'success');
         };
+        // True when the SELECTED provider is a user-added dynamic entry — the
+        // fixed 自定义 slot (and the built-ins) cannot be renamed or deleted.
+        const isDynamicCustomProvider = computed(() => {
+            const id = selectedApiProvider.value.id;
+            return id !== customApiProviderOption.id && !!getCustomProviderById(id);
+        });
+        const renameCustomProvider = (name) => {
+            const entry = getCustomProviderById(selectedApiProvider.value.id);
+            const clean = String(name || '').trim();
+            if (!entry || !clean) return false;
+            entry.name = clean;
+            showToast(`已重命名为「${clean}」`, 'success');
+            return true;
+        };
+        const deleteCustomProvider = () => {
+            const id = selectedApiProvider.value.id;
+            const entry = getCustomProviderById(id);
+            if (!entry) return;
+            const name = entry.name;
+            settings.customApiProviders = settings.customApiProviders.filter(provider => provider.id !== id);
+            if (settings.apiProviderKeys && typeof settings.apiProviderKeys === 'object') {
+                delete settings.apiProviderKeys[id];
+            }
+            // Bindings that point at the deleted id fall back to their defaults.
+            if (settings.chatProviderId === id) settings.chatProviderId = '';
+            if (memorySettings.memoryProviderId === id) memorySettings.memoryProviderId = '';
+            ['qualityModelProvider', 'balancedModelProvider', 'fastModelProvider'].forEach(field => {
+                if (settings[field] === id) settings[field] = '';
+            });
+            if (settings.apiProviderId === id) {
+                selectApiProvider(getApiProviderById(DEFAULT_API_PROVIDER_ID));
+            }
+            showToast(`已删除「${name}」`, 'success');
+        };
         normalizeApiProviderSettings();
 
         watch(() => settings.apiKey, (newKey) => {
@@ -10478,7 +10512,7 @@ const __app = createApp({
             showAuthorNoticeModal, closeAuthorNoticeModal, // Author Notice Modal
             modelsLoading,
             isGenerating, isRemoteGenerating, remoteEstimatedTime, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
-            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, addCustomProvider, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, chatHistory, sortedConversations, conversationSummaries, displayedChatMessages, chatTopSpacerHeight, chatBottomSpacerHeight, handleChatScroll, presets, presetRoleOptions, fontFamilyOptions, themeModeOptions, imageStyleOptions, imageModelOptions, availableImageStyleOptions, imageSizeOptions, imageGenCountOptions, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, regexScripts, worldInfo,
+            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, showApiProviderSelector, selectApiProvider, addCustomProvider, isDynamicCustomProvider, renameCustomProvider, deleteCustomProvider, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, chatHistory, sortedConversations, conversationSummaries, displayedChatMessages, chatTopSpacerHeight, chatBottomSpacerHeight, handleChatScroll, presets, presetRoleOptions, fontFamilyOptions, themeModeOptions, imageStyleOptions, imageModelOptions, availableImageStyleOptions, imageSizeOptions, imageGenCountOptions, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, regexScripts, worldInfo,
             materialEffectsTier,
             pageBackgroundUrl, pageBackgroundIsPreset, selectCustomPageBackground, clearPageBackground,
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,
