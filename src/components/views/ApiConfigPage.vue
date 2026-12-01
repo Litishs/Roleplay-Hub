@@ -157,21 +157,10 @@
                                 class="absolute right-1.5 top-0 bottom-0 flex items-center gap-1">
                                 <button type="button" @click="pasteApiKeyFromClipboard"
                                     title="从剪贴板粘贴 API Key"
-                                    class="h-9 px-2 rounded-lg bg-primary-50 hover:bg-primary-100 text-primary-700 text-xs font-bold border border-primary-100 transition-all active:scale-95 flex items-center gap-1 leading-none hit-expand [--hit-out:-4px]"
-                                    style="line-height: 1;">
-                                    <svg class="flex-shrink-0" style="display:block;width:1em;height:1em" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path>
-                                    </svg>
-                                    <span class="flex-shrink-0" style="line-height:1">粘贴</span>
-                                </button>
-                                <button type="button" @click="copyApiKeyToClipboard"
-                                    title="复制 API Key"
                                     class="w-9 h-9 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-500 border border-gray-200 flex items-center justify-center transition-all active:scale-95 flex-shrink-0 hit-expand [--hit-out:-4px]">
                                     <svg class="w-4 h-4" style="display:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M8 7V5a2 2 0 012-2h7a2 2 0 012 2v9a2 2 0 01-2 2h-2M5 9h7a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2v-8a2 2 0 012-2z">
-                                        </path>
+                                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path>
                                     </svg>
                                 </button>
                                 <button type="button" @click="toggleApiKeyVisibility"
@@ -1048,23 +1037,6 @@ export default {
         };
         // Copy is display-only convenience: the key still lives in settings and
         // goes through the same secret storage. Never log the value.
-        const copyApiKeyToClipboard = async () => {
-            const value = String(ctx?.settings?.apiKey || '');
-            if (!value) return;
-            try {
-                await navigator.clipboard.writeText(value);
-            } catch {
-                const area = document.createElement('textarea');
-                area.value = value;
-                area.style.position = 'fixed';
-                area.style.opacity = '0';
-                document.body.appendChild(area);
-                area.select();
-                try { document.execCommand('copy'); } catch { /* nothing else to try */ }
-                area.remove();
-            }
-            ctx.showToast?.('已复制 API Key', 'success');
-        };
         return {
             ...(ctx || {}),
             openExternal,
@@ -1108,8 +1080,7 @@ export default {
             requestTimeoutItems,
             normalizeRequestTimeout: (key) => normalizeRequestTimeout(key, ctx?.settings),
             restoreChatParamsDefaults,
-            restoreImageGenDefaults,
-            copyApiKeyToClipboard
+            restoreImageGenDefaults
         };
     }
 };

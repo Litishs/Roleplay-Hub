@@ -59,10 +59,14 @@ test('every key field goes through SecretInput', async () => {
         assert.doesNotMatch(source, /type="password"/, `${file} still has a raw password input`);
     }
 
-    // The main API key field keeps its paste/visibility buttons; copy joins them.
+    // The main API key field keeps its paste/visibility buttons. 2026-12-01
+    // (maintainer call): the copy button is gone and paste became an
+    // icon-only neutral button — no accent highlight next to the key field.
     const api = await read('src/components/views/ApiConfigPage.vue');
-    assert.match(api, /copyApiKeyToClipboard/);
-    assert.match(api, /title="复制 API Key"/);
+    assert.doesNotMatch(api, /copyApiKeyToClipboard/, 'the copy button and its handler are removed');
+    assert.ok(!api.includes('title="复制 API Key"'), 'no copy button on the key field');
+    assert.match(api, /title="从剪贴板粘贴 API Key"\s+class="w-9 h-9 rounded-lg bg-gray-50/, 'paste is an icon-only neutral button');
+    assert.ok(!/title="从剪贴板粘贴 API Key"[^>]*bg-primary-50/.test(api), 'paste button carries no accent highlight');
 });
 
 test('SecretInput actions reveal on focus or hover only', async () => {
