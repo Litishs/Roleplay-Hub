@@ -27,7 +27,7 @@
                         <button v-for="tag in providerTags" :key="tag.id" @click="activeProviderTag = tag.id" :class="[
                                 'flex items-center px-3 py-1.5 text-xs font-bold rounded-full transition-all border outline-none active:scale-95 whitespace-nowrap hit-expand [--hit-out:-4px]',
                                 activeProviderTag === tag.id
-                                    ? 'bg-teal-600 text-white border-teal-600 shadow-sm'
+                                    ? 'bg-primary-50 text-primary-700 border-primary-300 shadow-sm'
                                     : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50 hover:text-gray-700 hover:border-gray-300 shadow-sm'
                             ]">
                             <span class="leading-none">{{ tag.name }}</span>

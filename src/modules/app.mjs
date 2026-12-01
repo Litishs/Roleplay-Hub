@@ -1021,6 +1021,8 @@ const __app = createApp({
             if (override) return override;
             const named = getApiProviderById(id);
             if (named) return named.name;
+            const dynamic = getCustomProviderById(id);
+            if (dynamic) return dynamic.name;
             if (id === 'custom') return '自定义';
             if (id === 'custom2') return '自定义2';
             return String(id || '');
