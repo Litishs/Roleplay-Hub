@@ -74,7 +74,6 @@
                                     <span class="settings-accordion-description">提供商、密钥与模型服务</span>
                                 </span>
                                 <span class="settings-accordion-badge" :class="apiBadge.className" :title="apiBadge.title">{{ apiBadge.text }}</span>
-                                <span class="settings-link-tail"></span>
                                 <svg class="settings-collapse-chevron settings-accordion-chevron" fill="none"
                                     stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
