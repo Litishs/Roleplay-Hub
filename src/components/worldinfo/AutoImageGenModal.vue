@@ -1,8 +1,9 @@
 <template>
+        <transition name="rph-modal">
         <div v-if="showAutoImageGenModal"
-            class="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
+            class="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
             <div
-                class="bg-white rounded-2xl border border-gray-200 w-full max-w-md flex flex-col shadow-2xl transform transition-all scale-100 overflow-hidden">
+                class="bg-white rounded-2xl border border-gray-200 w-full max-w-md flex flex-col shadow-2xl transform transition-all scale-100 overflow-hidden rph-modal-panel">
                 <div class="bg-gradient-to-r from-primary-50 to-blue-50 p-6 border-b border-gray-100">
                     <div class="flex items-center gap-3">
                         <div
@@ -49,6 +50,7 @@
                 </div>
             </div>
         </div>
+        </transition>
 </template>
 
 <script>

@@ -2601,6 +2601,8 @@
             .list-move,
             .fade-enter-active,
             .fade-leave-active,
+            .rph-modal-enter-active,
+            .rph-modal-leave-active,
             .bottom-tab {
                 transition-duration: 0.01ms !important;
                 transition-delay: 0s !important;
@@ -2617,7 +2619,9 @@
             .animate-fade-in,
             .animate-spin,
             .animate-pulse,
-            .timeline-tool-title-flow {
+            .timeline-tool-title-flow,
+            .rph-modal-enter-active .rph-modal-panel,
+            .rph-modal-leave-active .rph-modal-panel {
                 /* !important: the animation shorthands are declared later in
                    this file and would otherwise win on equal specificity. */
                 animation: none !important;
@@ -3546,6 +3550,43 @@
 0% { opacity: 1; transform: translateY(0) scale(1); }
 100% { opacity: 0; transform: translateY(-10px) scale(0.98); }
 }
+
+        /* Shared modal enter/leave transition (motion plan P1, 2026-12-01).
+           One Vue <transition name="rph-modal"> wraps every editor-modal
+           backdrop: the ROOT only fades (the old markup had entrance-only
+           animate-fade-in and zero exit), while the PANEL pops through the
+           descendant selector — one transition drives both layers. The leave
+           phase sets pointer-events: none so a double-tap during the 0.15s
+           exit cannot re-trigger the closing action. */
+        .rph-modal-enter-active {
+            transition: opacity var(--motion-base) var(--motion-standard);
+        }
+
+        .rph-modal-leave-active {
+            transition: opacity 0.15s ease-in;
+            pointer-events: none;
+        }
+
+        .rph-modal-enter-from,
+        .rph-modal-leave-to {
+            opacity: 0;
+        }
+
+        .rph-modal-enter-active .rph-modal-panel {
+            animation: rph-modal-in 0.24s var(--motion-spring);
+        }
+
+        .rph-modal-leave-active .rph-modal-panel {
+            animation: rph-modal-out 0.15s ease-in;
+        }
+
+        @keyframes rph-modal-in {
+            from { opacity: 0; transform: translateY(0.5rem) scale(0.96); }
+        }
+
+        @keyframes rph-modal-out {
+            to { opacity: 0; transform: scale(0.98); }
+        }
 
 /* Fade Animation */
 .fixed.inset-0.animate-fade-in {

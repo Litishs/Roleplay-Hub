@@ -314,7 +314,7 @@ test("motion and surface tokens drive the shared components", async () => {
   // transition helpers (toast list / fade / dropdown), the Tailwind infinite
   // spinners and the tool-title flow (motion plan P0 expansion).
   assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]{0,1600}\.animate-message-in,[\s\S]{0,800}animation: none !important;/);
-  assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]{0,1600}\.list-enter-active,[\s\S]{0,120}\.fade-enter-active,[\s\S]{0,400}\.dropdown-enter-active,[\s\S]{0,400}animation: none !important;/);
+  assert.match(css, /prefers-reduced-motion: reduce\)[\s\S]{0,1600}\.list-enter-active,[\s\S]{0,120}\.fade-enter-active,[\s\S]{0,600}\.dropdown-enter-active,[\s\S]{0,900}animation: none !important;/);
   // The settings-toggle knob slides instead of hard-jumping (P0 bugfix).
   assert.match(css, /\.settings-toggle::after \{[^}]*transition: transform var\(--motion-base\) var\(--motion-spring\);/);
   // One card recipe, no duplicated light/dark values per component.

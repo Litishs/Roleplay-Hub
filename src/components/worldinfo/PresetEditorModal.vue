@@ -1,8 +1,9 @@
 <template>
+        <transition name="rph-modal">
         <div v-if="showPresetEditor"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-2 md:p-3 animate-fade-in">
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-2 md:p-3">
             <div
-                class="bg-white rounded-2xl border border-gray-200 w-full max-w-2xl flex flex-col shadow-2xl max-h-[94vh] overflow-hidden">
+                class="bg-white rounded-2xl border border-gray-200 w-full max-w-2xl flex flex-col shadow-2xl max-h-[94vh] overflow-hidden rph-modal-panel">
                 <!-- Header -->
                 <div
                     class="editor-modal-header">
@@ -73,6 +74,7 @@
                 </div>
             </div>
         </div>
+        </transition>
 </template>
 
 <script>

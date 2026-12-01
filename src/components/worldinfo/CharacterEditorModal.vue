@@ -1,8 +1,9 @@
 <template>
+        <transition name="rph-modal">
         <div v-if="showCharacterEditor"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-0 md:p-4 animate-fade-in">
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-0 md:p-4">
             <div
-                class="bg-white md:rounded-2xl border-0 md:border border-gray-200 w-full max-w-2xl h-full md:h-[750px] flex flex-col shadow-2xl overflow-hidden">
+                class="bg-white md:rounded-2xl border-0 md:border border-gray-200 w-full max-w-2xl h-full md:h-[750px] flex flex-col shadow-2xl overflow-hidden rph-modal-panel">
                 <div class="p-3 md:p-5 border-b border-gray-100 flex flex-col gap-4 bg-gray-50/80 backdrop-blur-sm flex-shrink-0">
                     <div class="flex justify-between items-center">
                         <h3 class="text-lg md:text-xl font-bold text-gray-800 flex items-center">
@@ -151,6 +152,7 @@
                 </div>
             </div>
         </div>
+        </transition>
 </template>
 
 <script>

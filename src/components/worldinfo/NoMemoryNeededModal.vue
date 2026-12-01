@@ -1,8 +1,9 @@
 <template>
+        <transition name="rph-modal">
         <div v-if="showNoMemoryNeededModal"
-            class="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
+            class="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
             <div
-                class="bg-white rounded-xl border border-gray-200 w-full max-w-sm flex flex-col shadow-2xl transform transition-all scale-100 overflow-hidden">
+                class="bg-white rounded-xl border border-gray-200 w-full max-w-sm flex flex-col shadow-2xl transform transition-all scale-100 overflow-hidden rph-modal-panel">
                 <div
                     class="bg-gradient-to-r from-primary-50 to-purple-50 p-6 flex flex-col items-center justify-center text-center border-b border-gray-100">
                     <div class="w-12 h-12 bg-white rounded-full flex items-center justify-center shadow-sm mb-3">
@@ -22,6 +23,7 @@
                 </div>
             </div>
         </div>
+        </transition>
 </template>
 
 <script>

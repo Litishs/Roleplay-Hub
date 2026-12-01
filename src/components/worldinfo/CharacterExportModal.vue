@@ -1,8 +1,9 @@
 <template>
+        <transition name="rph-modal">
         <div v-if="showCharacterExportModal"
-            class="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
+            class="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
             <div class="fixed inset-0" @click="showCharacterExportModal = false"></div>
-            <div class="compact-modal-panel">
+            <div class="compact-modal-panel rph-modal-panel">
                 <div class="p-6">
                     <h3 class="text-xl font-bold text-gray-900 mb-6 flex items-center">
                         <svg class="w-6 h-6 mr-2 text-primary-600" fill="none" stroke="currentColor"
@@ -71,6 +72,7 @@
                 </div>
             </div>
         </div>
+        </transition>
 </template>
 
 <script>

@@ -1,9 +1,10 @@
 <template>
+        <transition name="rph-modal">
         <div v-if="showImportPreview"
-            class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
+            class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
             <!-- No backdrop click-to-close: dismissing here would silently discard the pending import. -->
             <div class="fixed inset-0"></div>
-            <div class="compact-modal-panel">
+            <div class="compact-modal-panel rph-modal-panel">
                 <div class="p-6">
                     <h3 class="text-lg font-bold text-gray-900 mb-4">{{ importPreview.title }}</h3>
                     <p class="text-sm text-gray-600 mb-4">导入前预览（共 {{ importPreview.totalCount }} 条）：</p>
@@ -34,6 +35,7 @@
                 </div>
             </div>
         </div>
+        </transition>
 </template>
 
 <script>

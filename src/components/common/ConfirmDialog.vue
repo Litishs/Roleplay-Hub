@@ -26,10 +26,12 @@
     </transition>
 
     <!-- Confirmation Modal -->
+    <!-- Motion plan P1: shared rph-modal transition (root fades, panel pops). -->
+    <transition name="rph-modal">
     <div v-if="showConfirmModal"
-        class="fixed inset-0 z-[220] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
+        class="fixed inset-0 z-[220] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
         <div
-            class="bg-white rounded-xl border border-gray-200 w-full max-w-sm flex flex-col shadow-2xl transform transition-all scale-100">
+            class="bg-white rounded-xl border border-gray-200 w-full max-w-sm flex flex-col shadow-2xl transform transition-all scale-100 rph-modal-panel">
             <div class="p-6 text-center">
                 <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 mb-4">
                     <svg class="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -52,6 +54,7 @@
             </div>
         </div>
     </div>
+    </transition>
 </template>
 
 <script>

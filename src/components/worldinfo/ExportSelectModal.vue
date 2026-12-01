@@ -1,8 +1,9 @@
 <template>
+        <transition name="rph-modal">
         <div v-if="showExportModal"
-            class="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
+            class="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
             <div
-                class="bg-white rounded-xl border border-gray-200 w-full max-w-lg flex flex-col shadow-2xl max-h-[80vh] overflow-hidden">
+                class="bg-white rounded-xl border border-gray-200 w-full max-w-lg flex flex-col shadow-2xl max-h-[80vh] overflow-hidden rph-modal-panel">
                 <div
                     class="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/80 backdrop-blur-sm flex-shrink-0">
                     <h3 class="text-lg font-bold text-gray-800">选择导出项目</h3>
@@ -60,6 +61,7 @@
                 </div>
             </div>
         </div>
+        </transition>
 </template>
 
 <script>
