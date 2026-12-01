@@ -132,7 +132,7 @@ const AsyncApiConfigPage = defineAsyncComponent(() => import('../components/view
 const AsyncMemoryPanel = defineAsyncComponent(() => import('../components/views/MemoryPanel.vue'));
 import { generateUUID, parseCot } from './utils.mjs';
 import { buildConversationEntry, markConversationRead, mergeConversationEntry, sortConversations } from './conversation-summary.mjs';
-import { isTabRoot, recordViewChange, tabOfView } from './tab-navigation.mjs';
+import { isTabRoot, pageTransitionFor, recordViewChange, tabOfView } from './tab-navigation.mjs';
 import { useMemorySystem } from '../composables/useMemorySystem.mjs';
 import { useWorldInfo } from '../composables/useWorldInfo.mjs';
 import { useCharacterState } from '../composables/useCharacterState.mjs';
@@ -599,11 +599,69 @@ const __app = createApp({
         // back handler) flows through this watcher, so the Back stack cannot
         // drift from what is on screen. Roots are the four tab pages; anything
         // else is a detail view of the tab given by tabOfView().
+        //
+        // --- Narrow-screen page transitions (motion plan P2, 2026-12-01) ---
+        // The slide keeps real DOM alive instead of cloning it (embedded
+        // workshop iframes and chat card iframes must not re-execute), so the
+        // counterpart view is HELD mounted while the ghost plays: push holds
+        // the origin, pop holds the leaving detail plus a stacked detail the
+        // back lands on. The hold flag flows into the index.html view
+        // conditions and every panel root v-if as
+        // `pageOriginHold.includes('<view>')`; it releases 300ms after the
+        // 260ms slide (wall clock, not animationend — under reduced motion
+        // the CSS kills the animation and no event ever fires).
+        const pageOriginHold = ref([]);
+        let pageFxTimer = 0;
+        let pageFx = null; // { enterEl, exitEl } for early class cleanup
+        const endPageFx = () => {
+            clearTimeout(pageFxTimer);
+            pageFxTimer = 0;
+            document.documentElement.classList.remove('rph-page-pending');
+            if (pageFx) {
+                if (pageFx.enterEl) pageFx.enterEl.classList.remove('page-in-push');
+                if (pageFx.exitEl) pageFx.exitEl.classList.remove('page-out-pop');
+                pageFx = null;
+            }
+            pageOriginHold.value = [];
+        };
+        const shellEl = (view) => document.querySelector(`.app-views [data-page-view="${view}"]`);
         watch(currentView, (to, from) => {
+            // goBack pops the stack BEFORE changing the view, so the PRE-change
+            // top is the landing view for a stacked Back — that is what
+            // disambiguates it from a forward lateral jump (a forward nav has
+            // not appended `to` yet, so its top differs).
+            const stackTop = navStack.value[navStack.value.length - 1]?.view ?? null;
             navStack.value = recordViewChange(navStack.value, from, to);
             // Leaving a tab root removes the bar's only reason to hide, even if
             // the focused field vanished without a focusout (removed from DOM).
             if (!isTabRoot(to)) isRootTextFocused.value = false;
+            // Wide screens keep the plain fadeIn (sidebar jumps carry no push
+            // metaphor); a running generation must never see the chat root
+            // node move (red line). Either way, drop any in-flight slide.
+            const wide = typeof window !== 'undefined' && window.innerWidth >= 1024;
+            const direction = (wide || isGenerating.value || isRemoteGenerating.value)
+                ? 'none'
+                : pageTransitionFor(from, to, stackTop);
+            if (pageFxTimer) endPageFx();
+            if (direction === 'none') { pageOriginHold.value = []; return; }
+            pageOriginHold.value = direction === 'push'
+                ? [from]
+                : [from, ...(isTabRoot(to) ? [] : [to])];
+            if (direction === 'push') document.documentElement.classList.add('rph-page-pending');
+            pageFxTimer = setTimeout(endPageFx, 300);
+            nextTick(() => {
+                // Two painted frames before the entering page starts moving
+                // (mount-then-animate red line; the MessageList swipe
+                // fly-in is the precedent).
+                requestAnimationFrame(() => requestAnimationFrame(() => {
+                    const enterEl = direction === 'push' ? shellEl(to) : null;
+                    const exitEl = direction === 'push' ? null : shellEl(from);
+                    document.documentElement.classList.remove('rph-page-pending');
+                    if (enterEl) enterEl.classList.add('page-in-push');
+                    if (exitEl) exitEl.classList.add('page-out-pop');
+                    pageFx = { enterEl, exitEl };
+                }));
+            });
         });
         const isTabRootView = computed(() => isTabRoot(currentView.value));
         const activeTab = computed(() => tabOfView(currentView.value));
@@ -10534,7 +10592,7 @@ const __app = createApp({
             switchProfile, createNewProfile, deleteProfile, userProfiles, activeProfileId, showProfileDropdown,
             backupInProgress, exportNativeBackup, restoreNativeBackup,
             processMainContent,
-            currentView, goBack, switchTab, isTabRootView, activeTab, isRootTextFocused, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
+            currentView, goBack, switchTab, isTabRootView, activeTab, isRootTextFocused, pageOriginHold, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
             memoryProviderSelectOptions, memoryProviderLabel,
             memorySummaries, memoryProfile, summaryProgress, retryRollingSummary, clearSummaryProgress, runRollingSummaryCheck,
             providerTags, activeProviderTag, getProviderDisplayName,

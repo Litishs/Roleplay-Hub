@@ -1,5 +1,5 @@
 <template>
-            <div v-if="currentView === 'square'" class="h-full overflow-hidden flex flex-col bg-gray-50 relative">
+            <div v-if="currentView === 'square' || pageOriginHold.includes('square')" class="h-full overflow-hidden flex flex-col bg-gray-50 relative">
                 <button type="button" @click="openSquareExternally"
                     class="absolute top-3 right-3 z-30 w-10 h-10 inline-flex items-center justify-center rounded-lg bg-white/95 border border-gray-200 text-gray-600 shadow-md active:scale-95 transition-transform hit-expand [--hit-out:-2px]"
                     title="在系统浏览器打开万相广场" aria-label="在系统浏览器打开万相广场">

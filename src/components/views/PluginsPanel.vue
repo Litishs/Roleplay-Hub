@@ -1,5 +1,5 @@
 <template>
-    <div v-if="currentView === 'plugins'" class="management-view">
+    <div v-if="currentView === 'plugins' || pageOriginHold.includes('plugins')" class="management-view">
         <div class="management-header rph-glass rph-acrylic max-w-3xl mx-auto flex items-center">
             <button type="button" @click="goBack" class="settings-back-button" aria-label="返回">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

@@ -24,6 +24,10 @@
 // spinners, tool-title flow — and the dropdown/reveal convergence comments);
 // app.mjs 11194 → 11192 (−2: motion-preference import + Sortable/iframe
 // reduced-motion wiring, unused isDynamicCustomProvider removed).
+// 2026-12-01 (motion plan P2): app.mjs 11194 → 11260 (+66: the transition
+// watcher — direction via pageTransitionFor, pageOriginHold holds, two-frame
+// slide classes, wide/generation guards) and styles.css 5740 → 5795 (+48: the
+// narrow-screen page-push/page-pop block with its reduced-motion kill).
 // 2026-12-01 (motion plan P1): styles.css 5700 → 5740 (+37: the shared
 // rph-modal enter/leave block replacing per-modal animate-fade-in, plus its
 // reduced-motion kill-list coverage).
@@ -40,8 +44,8 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11194],
-    ['assets/css/styles.css', 5740],
+    ['src/modules/app.mjs', 11260],
+    ['assets/css/styles.css', 5795],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -62,8 +66,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11194],
-        ['assets/css/styles.css', 5740],
+        ['src/modules/app.mjs', 11260],
+        ['assets/css/styles.css', 5795],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

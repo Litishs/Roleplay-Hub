@@ -47,4 +47,23 @@ const recordViewChange = (stack, from, to, limit = NAV_STACK_LIMIT) => {
     return next.length > limit ? next.slice(next.length - limit) : next;
 };
 
-export { TAB_ORDER, NAV_STACK_LIMIT, tabOfView, isTabRoot, recordViewChange };
+// Direction of the narrow-screen page transition between two views (motion
+// plan P2, 2026-12-01). Pure: the watcher in app.mjs only decides WHETHER to
+// animate (wide screens, generation guard) — this function owns the semantics.
+//
+// - Tab roots sit side by side: switching between them never slides.
+// - Entering any detail view pushes from the right.
+// - Leaving a detail view pops back out — but only toward its OWN tab root.
+//   Landing on a DIFFERENT tab's root is a tab switch, not a back.
+// - detail -> detail is ambiguous from the pair alone: forward it is a push,
+//   a stacked Back lands on the view beneath the leaver. `stackTop` (the nav
+//   stack's top entry after goBack popped it) disambiguates: landing there
+//   pops, anything else pushes.
+const pageTransitionFor = (from, to, stackTop = null) => {
+    if (from === to) return 'none';
+    if (isTabRoot(from) && isTabRoot(to)) return 'none';
+    if (!isTabRoot(to)) return to === stackTop ? 'pop' : 'push';
+    return tabOfView(from) === to ? 'pop' : 'none';
+};
+
+export { TAB_ORDER, NAV_STACK_LIMIT, tabOfView, isTabRoot, recordViewChange, pageTransitionFor };

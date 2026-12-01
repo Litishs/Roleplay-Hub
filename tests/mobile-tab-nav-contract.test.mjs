@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { sep } from 'node:path';
 import test from 'node:test';
-import { NAV_STACK_LIMIT, TAB_ORDER, isTabRoot, recordViewChange, tabOfView } from '../src/modules/tab-navigation.mjs';
+import { NAV_STACK_LIMIT, TAB_ORDER, isTabRoot, pageTransitionFor, recordViewChange, tabOfView } from '../src/modules/tab-navigation.mjs';
 
 const ROOT = new URL('../', import.meta.url);
 const read = async (path) => (await readFile(new URL(path, ROOT), 'utf8')).replace(/\r\n/g, '\n');
@@ -45,6 +45,32 @@ test('landing on a tab root clears the stack and a no-op change keeps it', () =>
   const stack = [{ view: 'chat', from: 'home' }, { view: 'characters', from: 'chat' }];
   assert.deepEqual(recordViewChange(stack, 'characters', 'home'), []);
   assert.equal(recordViewChange(stack, 'characters', 'characters'), stack, 'same view returns the same array');
+});
+
+test('pageTransitionFor picks the slide direction for the narrow-screen page transition', () => {
+  // Tab roots sit side by side — never slide between them.
+  for (const [a, b] of [['home', 'settings'], ['settings', 'workshop'], ['ext', 'home'], ['workshop', 'settings']]) {
+    assert.equal(pageTransitionFor(a, b), 'none', `${a} -> ${b} is a tab switch`);
+  }
+  // Into any detail view pushes from the right.
+  for (const [a, b] of [['home', 'characters'], ['home', 'chat'], ['settings', 'apiconfig'],
+    ['workshop', 'generator'], ['ext', 'presets'], ['chat', 'worldinfo']]) {
+    assert.equal(pageTransitionFor(a, b), 'push', `${a} -> ${b} enters a detail`);
+  }
+  // Back to the detail's own tab root pops.
+  assert.equal(pageTransitionFor('characters', 'home'), 'pop');
+  assert.equal(pageTransitionFor('generator', 'workshop'), 'pop');
+  assert.equal(pageTransitionFor('apiconfig', 'settings'), 'pop');
+  // Landing on a DIFFERENT tab's root is a tab switch, not a back.
+  assert.equal(pageTransitionFor('regex', 'settings'), 'none');
+  assert.equal(pageTransitionFor('presets', 'home'), 'none');
+  // detail -> detail is ambiguous from the pair alone: forward it is a push,
+  // a stacked Back lands on the stack top and pops.
+  assert.equal(pageTransitionFor('characters', 'chat', null), 'push');
+  assert.equal(pageTransitionFor('worldinfo', 'chat', 'chat'), 'pop');
+  assert.equal(pageTransitionFor('worldinfo', 'chat', 'characters'), 'push');
+  assert.equal(pageTransitionFor('square', 'generator', 'generator'), 'pop');
+  assert.equal(pageTransitionFor('chat', 'chat'), 'none');
 });
 
 test('returning to the entry underneath does not record a second time', () => {
@@ -84,8 +110,11 @@ test('chat → character manager → chat keeps a walkable history', () => {
 
 test('app.mjs maintains the Back stack through one watcher on currentView', async () => {
   const app = await read('src/modules/app.mjs');
-  assert.match(app, /import \{ isTabRoot, recordViewChange, tabOfView \} from '\.\/tab-navigation\.mjs';/);
-  assert.match(app, /watch\(currentView, \(to, from\) => \{\s*navStack\.value = recordViewChange\(navStack\.value, from, to\);\s*(?:\/\/[^\n]*\n\s*)*if \(!isTabRoot\(to\)\) isRootTextFocused\.value = false;\s*\}\);/);
+  // pageTransitionFor joined the import with the P2 page transitions (2026-12-01).
+  assert.match(app, /import \{ isTabRoot, pageTransitionFor, recordViewChange, tabOfView \} from '\.\/tab-navigation\.mjs';/);
+  // The pre-change stack top disambiguates a stacked Back from a forward
+  // lateral jump, so it is read BEFORE recordViewChange appends the new view.
+  assert.match(app, /watch\(currentView, \(to, from\) => \{[\s\S]{0,800}const stackTop = navStack\.value\[navStack\.value\.length - 1\]\?\.view \?\? null;\s*navStack\.value = recordViewChange\(navStack\.value, from, to\);/);
   assert.match(app, /const goBack = \(\) => \{[\s\S]{0,200}currentView\.value = entry \? entry\.from : tabOfView\(currentView\.value\);/);
   assert.match(app, /const switchTab = tab => \{\s*navStack\.value = \[\];\s*currentView\.value = tab;\s*\};/);
   assert.match(app, /const isTabRootView = computed\(\(\) => isTabRoot\(currentView\.value\)\);/);
@@ -149,9 +178,11 @@ test('index.html wraps the views in one box and mounts the tab shell', async () 
   assert.ok(viewsStart > 0 && viewsEnd > viewsStart && bar > viewsEnd, 'the tab bar must come after the views box');
   // The tab roots stay mounted like the home view, so a detail view can later
   // slide in over a root that is still painted.
-  assert.match(html, /<workshop-hub-panel v-show="currentView === 'workshop'"><\/workshop-hub-panel>/);
-  assert.match(html, /<extensions-hub-panel v-show="currentView === 'ext'"><\/extensions-hub-panel>/);
-  assert.ok(html.indexOf(`<div v-show="currentView === 'home'"`) > viewsStart, 'the home view lives inside the views box');
+  // The P2 page transitions extend these conditions with pageOriginHold so a
+  // push can slide over the still-painted hub (motion plan, 2026-12-01).
+  assert.match(html, /<workshop-hub-panel v-show="currentView === 'workshop' \|\| pageOriginHold\.includes\('workshop'\)"><\/workshop-hub-panel>/);
+  assert.match(html, /<extensions-hub-panel v-show="currentView === 'ext' \|\| pageOriginHold\.includes\('ext'\)"><\/extensions-hub-panel>/);
+  assert.ok(html.indexOf(`<div v-show="currentView === 'home' || pageOriginHold.includes('home')"`) > viewsStart, 'the home view lives inside the views box');
   assert.match(html, /<side-nav><\/side-nav>/, 'wide screens keep the left sidebar');
 });
 

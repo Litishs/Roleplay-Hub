@@ -93,7 +93,7 @@ test("home screen wiring: landing view, dual pane, back navigation and persisten
 
     // Landing view is the conversation list; the chat is a detail view.
     assert.match(uiState, /const currentView = ref\('home'\)/);
-    assert.match(indexHtml, /<div v-show="currentView === 'home'"/);
+    assert.match(indexHtml, /<div v-show="currentView === 'home' || pageOriginHold.includes('home')"/);
     assert.match(indexHtml, /<conversation-list><\/conversation-list>/, 'home screen renders the list');
 
     // Wide screens keep the list beside the open chat.

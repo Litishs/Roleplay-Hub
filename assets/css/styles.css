@@ -3588,6 +3588,57 @@
             to { opacity: 0; transform: scale(0.98); }
         }
 
+        /* Narrow-screen page transitions (motion plan P2, 2026-12-01).
+           Everything here is gated below 1024px: wide screens keep the plain
+           fadeIn because sidebar jumps carry no push metaphor. app.mjs's
+           currentView watcher drops the classes onto the view roots
+           (data-page-view hooks); the counterpart view stays painted through
+           pageOriginHold (index.html + panel root v-if conditions), so the
+           ghost is the real DOM — embedded workshop iframes and chat cards
+           never re-execute mid-slide. */
+        @media (max-width: 1023.98px) {
+            html.rph-page-pending .management-view {
+                /* The mount-time fadeIn would fight the slide: while a push is
+                   pending, entering panels stay hidden until the two-frame
+                   wait elapses and page-in-push takes over. */
+                animation: none;
+            }
+
+            .page-in-push {
+                position: relative;
+                z-index: 30;
+                animation: page-push 0.26s var(--motion-standard) both;
+                will-change: transform;
+            }
+
+            .page-out-pop {
+                position: absolute;
+                inset: 0;
+                z-index: 30;
+                pointer-events: none;
+                animation: page-pop 0.26s var(--motion-standard) both;
+                will-change: transform;
+            }
+        }
+
+        /* Reduced motion (combined condition — nested media queries are not
+           safe on the minSdk WebView line). */
+        @media (max-width: 1023.98px) and (prefers-reduced-motion: reduce) {
+            .page-in-push,
+            .page-out-pop {
+                animation: none !important;
+                will-change: auto !important;
+            }
+        }
+
+        @keyframes page-push {
+            from { transform: translateX(100%); }
+        }
+
+        @keyframes page-pop {
+            to { transform: translateX(100%); }
+        }
+
 /* Fade Animation */
 .fixed.inset-0.animate-fade-in {
     animation-duration: 0.32s;

@@ -55,7 +55,7 @@ test('设置页四个区块按四组排列并保持原有顺序', () => {
 test('plugin marketplace is a standalone sidebar view', () => {
     assert.match(app, /PluginsPanel: AsyncPluginsPanel/);
     assert.match(app, /const AsyncPluginsPanel = defineAsyncComponent\(\(\) => import\('\.\.\/components\/views\/PluginsPanel\.vue'\)\);/);
-    assert.match(indexHtml, /<plugins-panel v-if="currentView === 'plugins'"><\/plugins-panel>/);
+    assert.match(indexHtml, /<plugins-panel v-if="currentView === 'plugins' || pageOriginHold.includes('plugins')" data-page-view="plugins"><\/plugins-panel>/);
     // The sidebar entry comes after "Character Management" (character button first, then the marketplace button)
     // 2026-11-12: the character manager moved out of the sidebar (it now lives
     // behind the home header), so the order check anchors on 会话 instead.

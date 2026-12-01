@@ -1,5 +1,5 @@
 <template>
-            <div v-if="currentView === 'regex'" class="management-view">
+            <div v-if="currentView === 'regex' || pageOriginHold.includes('regex')" class="management-view">
                 <settings-page-header title="正则" @back="goBack">
                     <template #icon>
                         <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
