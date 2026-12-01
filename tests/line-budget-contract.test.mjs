@@ -10,7 +10,8 @@
 // app.mjs 11084 → 11088 (+4: async component + registration + kebab alias +
 // watcher condition). styles.css 5134 → 5532 (+398): the page-level apiw-*
 // wizard/status/summary classes; the old in-accordion ApiConfig.vue styles
-// were reused, not duplicated.
+// were reused, not duplicated. 5532 → 5536 (+4): provider-chips drag-to-scroll
+// affordance (mouse panning; the scrollbar stays hidden on the chips row).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -25,7 +26,7 @@ const countLines = async (path) => {
 
 const BUDGETS = [
     ['src/modules/app.mjs', 11088],
-    ['assets/css/styles.css', 5532],
+    ['assets/css/styles.css', 5536],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -47,7 +48,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 11088],
-        ['assets/css/styles.css', 5532],
+        ['assets/css/styles.css', 5536],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

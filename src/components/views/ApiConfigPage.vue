@@ -35,7 +35,10 @@
                                 <span class="apiw-state-dot" :class="{ 'is-bad': apiwProviderState.bad }"></span>{{ apiwProviderState.text }}
                             </span>
                         </div>
-                        <div class="apiw-chips" role="group" aria-label="API 提供商">
+                        <div ref="chipsEl" class="apiw-chips" role="group" aria-label="API 提供商"
+                            @pointerdown="onChipsPointerDown" @pointermove="onChipsPointerMove"
+                            @pointerup="onChipsPointerUp" @pointercancel="onChipsPointerUp"
+                            @click.capture="onChipsClickCapture">
                             <button v-for="provider in apiProviderOptions" :key="provider.id"
                                 type="button" @click="selectApiProvider(provider)"
                                 :class="['apiw-chip', selectedApiProvider.id === provider.id ? 'is-on' : '']">
@@ -720,6 +723,48 @@ export default {
   components: { SettingsPageHeader, CustomSelect, SecretInput },
     setup() {
         const ctx = inject("appContext");
+        // Provider chips pan: touch pans the row natively, but a mouse has no
+        // affordance (the scrollbar is hidden by design) — drag-to-scroll makes
+        // the row pannable with a pointer in the desktop preview too. Touch and
+        // pen inputs are left to native scrolling.
+        const chipsEl = ref(null);
+        const chipsDrag = { active: false, moved: false, startX: 0, startLeft: 0, pointerId: null };
+        const onChipsPointerDown = (event) => {
+            if (event.pointerType !== 'mouse' || event.button !== 0 || !chipsEl.value) return;
+            chipsDrag.active = true;
+            chipsDrag.moved = false;
+            chipsDrag.startX = event.clientX;
+            chipsDrag.startLeft = chipsEl.value.scrollLeft;
+            chipsDrag.pointerId = event.pointerId;
+            // Pointer capture is deferred to the first slop-crossing move: taking
+            // it on pointerdown would retarget the following click to the row,
+            // and plain chip taps would never reach their button.
+        };
+        const onChipsPointerMove = (event) => {
+            if (!chipsDrag.active || event.pointerId !== chipsDrag.pointerId || !chipsEl.value) return;
+            const delta = event.clientX - chipsDrag.startX;
+            // A 6px slop separates a pan from a shaky click.
+            if (!chipsDrag.moved && Math.abs(delta) > 6) {
+                chipsDrag.moved = true;
+                chipsEl.value.setPointerCapture?.(chipsDrag.pointerId);
+                chipsEl.value.classList.add('is-dragging');
+            }
+            if (chipsDrag.moved) chipsEl.value.scrollLeft = chipsDrag.startLeft - delta;
+        };
+        const onChipsPointerUp = (event) => {
+            if (event.pointerId !== chipsDrag.pointerId) return;
+            chipsDrag.active = false;
+            chipsEl.value?.classList.remove('is-dragging');
+        };
+        // A pan is not a tap: swallow the click that follows a drag so the chip
+        // under the release point does not get selected.
+        const onChipsClickCapture = (event) => {
+            if (chipsDrag.moved) {
+                event.stopPropagation();
+                event.preventDefault();
+                chipsDrag.moved = false;
+            }
+        };
         const openExternal = async (url) => {
             const browser = window.Capacitor?.Plugins?.Browser;
             if (browser) await browser.open({ url });
@@ -865,6 +910,11 @@ export default {
         return {
             ...(ctx || {}),
             openExternal,
+            chipsEl,
+            onChipsPointerDown,
+            onChipsPointerMove,
+            onChipsPointerUp,
+            onChipsClickCapture,
             chatParamsOpen,
             timeoutsOpen,
             genSectionOpen,

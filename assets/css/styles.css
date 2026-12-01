@@ -5293,6 +5293,14 @@ opacity: 0;
     padding-bottom: 0.125rem;
     overflow-x: auto;
     scrollbar-width: none;
+    /* 桌面指针拖拽平移（ApiConfigPage 里 pointer 事件驱动）；触摸设备走原生滑动。 */
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.apiw-chips.is-dragging {
+    cursor: grabbing;
 }
 
 .apiw-chips::-webkit-scrollbar {
