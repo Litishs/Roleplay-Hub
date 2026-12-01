@@ -57,11 +57,15 @@ test('the wizard keeps the three steps in provider → key → model order', () 
     assert.match(page, /class="apiw-step" :class="\{ 'is-done': apiwStep2Done \}"/, 'step 2 tracks completion');
     assert.match(page, /class="apiw-step" :class="\{ 'is-done': apiwStep3Done \}"/, 'step 3 tracks completion');
     assert.match(styles, /\.apiw-step\.is-done::before \{/, 'the connector line recolors for done steps');
-    // Provider chips: catalogue + custom entries, key dots, no "+ add" chip.
+    // Provider chips: catalogue + custom entries, key dots, plus the "+ 新建"
+    // chip (2026-12-01 maintainer call — supersedes the plan's no-add rule;
+    // it appends to settings.customApiProviders and selects the entry).
     assert.match(page, /v-for="provider in apiProviderOptions"/, 'catalogue providers render as chips');
     assert.match(page, /v-for="provider in customApiProviderOptions"/, 'custom providers render as chips');
     assert.match(page, /class="apiw-chip-key" title="已配置 Key"/, 'chips show the per-provider key dot');
-    assert.ok(!page.includes('+ 添加'), 'no add-provider chip: custom providers use the existing flow');
+    assert.match(page, /@click="addCustomProvider"\s+class="apiw-chip apiw-chip--add" title="新建自定义供应商"/,
+        'the + 新建 chip appends a custom provider');
+    assert.ok(page.includes('<span class="apiw-chip-name">新建</span>'), 'the add chip is labeled 新建');
     // The key step keeps the description line.
     assert.ok(page.includes('仅保存在本机，不随对话发送。提供商切换后 Key 分开记忆。'),
         'the key privacy description is carried over');

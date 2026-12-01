@@ -90,6 +90,9 @@ export function useSettingsState() {
         apiProviderId: DEFAULT_API_PROVIDER_ID,
         apiProviderKeys: {},
         customApiUrl: '',
+        // 2026-12-01: user-added custom providers ({ id, name, apiUrl }); the
+        // legacy customApiUrl2 slot migrates into this list on first load.
+        customApiProviders: [],
         customApiUrl2: '',
         model: DEFAULT_API_CONFIG.qualityModel,
         contextSize: MAX_CONTEXT_SIZE,

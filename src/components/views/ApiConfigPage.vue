@@ -70,6 +70,17 @@
                                 <span v-if="settings.apiProviderKeys && settings.apiProviderKeys[provider.id]"
                                     class="apiw-chip-key" title="已配置 Key"></span>
                             </button>
+                            <!-- 新建自定义供应商（维护者 2026-12-01）：追加到
+                                 settings.customApiProviders 并立即选中，URL 在下方输入框填写。 -->
+                            <button type="button" @click="addCustomProvider"
+                                class="apiw-chip apiw-chip--add" title="新建自定义供应商">
+                                <span class="apiw-chip-icon">
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14"></path>
+                                    </svg>
+                                </span>
+                                <span class="apiw-chip-name">新建</span>
+                            </button>
                         </div>
                         <button type="button" v-if="selectedApiProvider.id === 'sta1n'"
                             @click="openExternal('https://cdn.sta1n.cn/keys')"

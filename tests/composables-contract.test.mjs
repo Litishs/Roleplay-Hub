@@ -443,17 +443,23 @@ test('useSettingsState returns live reactive state (runtime)', async () => {
 
 test('useApiConfig composable exists and is pure state', () => {
     assert.ok(apiConfigSource.includes("import { ref, reactive, computed } from 'vue';"), 'imports vue reactivity');
-    assert.ok(apiConfigSource.includes('export function useApiConfig()'), 'named export');
+    assert.ok(apiConfigSource.includes('export function useApiConfig(settings = null)'), 'named export (optional settings feeds the dynamic custom catalogue)');
     assert.ok(!apiConfigSource.includes('await fetch'), 'no network calls');
     assert.ok(!apiConfigSource.includes('watch('), 'no watchers (belong to app.mjs for now)');
     assert.ok(!apiConfigSource.includes('saveData('), 'no persistence logic');
-    assert.ok(!apiConfigSource.includes('settings.'), 'no settings access (settings-dependent logic stays in app.mjs)');
+    // 2026-12-01: the custom-provider catalogue grew settings-aware (dynamic
+    // entries via settings.customApiProviders + the legacy customApiUrl slot);
+    // those are still the only settings touches allowed in the composable.
+    const settingsTouches = apiConfigSource.match(/settings\??\.\w+/g) || [];
+    for (const touch of settingsTouches) {
+        assert.match(touch, /^settings\??\.(customApiProviders|customApiUrl)$/, `unexpected settings access: ${touch}`);
+    }
 });
 
 test('app.mjs wires useApiConfig with single call and site destructuring', () => {
     assert.ok(app.includes("import { useApiConfig } from '../composables/useApiConfig.mjs';"), 'import');
-    assert.equal(app.split('useApiConfig()').length - 1, 1, 'exactly one composable call per setup()');
-    assert.ok(app.includes('const apiConfigState = useApiConfig();'), 'state holder binding');
+    assert.equal(app.split('useApiConfig(').length - 1, 1, 'exactly one composable call per setup()');
+    assert.ok(app.includes('const apiConfigState = useApiConfig(settingsState.settings);'), 'state holder binding (settings rides along for the dynamic custom-provider catalogue)');
     // destructured at original declaration sites — identifiers keep previous names
     assert.ok(app.includes('const { imageGenProviderOptions, getImageGenProviderById, imageGenUnavailable } = apiConfigState;'));
     assert.ok(app.includes('const { apiProviderOptions } = apiConfigState;'));
@@ -505,15 +511,23 @@ test('useApiConfig returns live reactive state (runtime)', async () => {
     assert.ok(isReactive(state.providerModels), 'providerModels is reactive');
     assert.ok(isRef(state.modelSearchQuery) && state.modelSearchQuery.value === '');
     assert.equal(state.isCustomApiProviderId('custom'), true);
-    assert.equal(state.isCustomApiProviderId('custom2'), true);
+    // 2026-12-01: custom2 is no longer a fixed slot — dynamic entries ride in
+    // settings.customApiProviders (the settings object passed to the factory).
+    assert.equal(state.isCustomApiProviderId('custom2'), false, 'custom2 is dynamic now, not a fixed slot');
     assert.equal(state.isCustomApiProviderId('deepseek'), false);
-    assert.equal(state.getCustomApiUrlKey('custom2'), 'customApiUrl2');
-    assert.equal(state.getCustomApiUrlKey('custom'), 'customApiUrl');
+    const dynamicSettings = { customApiProviders: [{ id: 'custom_dyn_2', name: '自定义2', apiUrl: 'https://api.example.com/v1' }] };
+    const dynamic = useApiConfig(dynamicSettings);
+    assert.equal(dynamic.isCustomApiProviderId('custom_dyn_2'), true, 'dynamic entries are custom providers');
+    assert.equal(dynamic.customApiProviderOptions.value.length, 2, 'fixed slot + one dynamic entry');
+    assert.equal(dynamic.readCustomProviderUrl('custom_dyn_2'), 'https://api.example.com/v1', 'dynamic URL lives on the entry');
+    dynamic.writeCustomProviderUrl('custom_dyn_2', 'https://changed.example.com/v1');
+    assert.equal(dynamicSettings.customApiProviders[0].apiUrl, 'https://changed.example.com/v1', 'writes land on the entry');
+    assert.equal(dynamic.readCustomProviderUrl('custom'), '', 'the legacy slot reads settings.customApiUrl');
     assert.equal(state.getApiProviderById('zhipu').name, '智谱');
     assert.equal(state.getApiProviderById('nope'), undefined);
     assert.equal(state.getApiProviderByUrl('https://api.deepseek.com/v1/').id, 'deepseek', 'trailing slash normalized');
     assert.equal(state.getApiProviderByUrl('https://example.com'), undefined);
-    assert.equal(state.customApiProviderOptions.length, 2);
+    assert.equal(state.customApiProviderOptions.value.length, 1, 'only the fixed slot without dynamic entries');
 
     // toggleApiKeyVisibility flips the shared ref
     assert.equal(state.apiKeyVisible.value, false);

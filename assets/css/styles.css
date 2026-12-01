@@ -5354,6 +5354,16 @@ opacity: 0;
     color: var(--apiw-accent-deep);
 }
 
+/* 「+ 新建」自定义供应商：虚线边与实体 chips 区分，追加后立即选中。 */
+.apiw-chip--add {
+    border-style: dashed;
+    color: rgb(var(--text-gray-400));
+}
+
+.apiw-chip--add:hover {
+    color: var(--apiw-accent-deep);
+}
+
 .apiw-chip-key {
     width: 0.375rem;
     height: 0.375rem;
