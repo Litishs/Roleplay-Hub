@@ -24,6 +24,11 @@
 // spinners, tool-title flow — and the dropdown/reveal convergence comments);
 // app.mjs 11194 → 11192 (−2: motion-preference import + Sortable/iframe
 // reduced-motion wiring, unused isDynamicCustomProvider removed).
+// 2026-12-02 (later): app.mjs 11260 → 11264 (+4: reactive pageTransitioning
+// marker replacing the classList approach — Vue class patching wiped the
+// imperative class before the slide could use it).
+// 2026-12-02: styles.css 5840 → 5856 (+16: the is-page-transitioning overlay
+// block fixing the half-height slide defect; inset:0 became four longhands).
 // 2026-12-01 (motion plan P4): styles.css 5822 → 5840 (+18: the stagger
 // batch block + its kill-list entry; surfaces are template-side only).
 // 2026-12-01 (motion plan P3): styles.css 5795 → 5822 (+27: the collapse
@@ -49,8 +54,8 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11260],
-    ['assets/css/styles.css', 5840],
+    ['src/modules/app.mjs', 11264],
+    ['assets/css/styles.css', 5856],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -71,8 +76,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11260],
-        ['assets/css/styles.css', 5840],
+        ['src/modules/app.mjs', 11264],
+        ['assets/css/styles.css', 5856],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

@@ -171,7 +171,8 @@ test('a focused text field on a tab-root page hides the tab bar', async () => {
 
 test('index.html wraps the views in one box and mounts the tab shell', async () => {
   const html = await read('index.html');
-  assert.match(html, /<div class="app-views flex-1 min-h-0 flex flex-col relative" :class="\{ 'has-tab-bar': isTabRootView \}">/);
+  // P2 added the is-page-transitioning marker to this binding (2026-12-02).
+  assert.match(html, /<div class="app-views flex-1 min-h-0 flex flex-col relative" :class="\{ 'has-tab-bar': isTabRootView, 'is-page-transitioning': pageTransitioning \}">/);
   const viewsStart = html.indexOf('<div class="app-views');
   const viewsEnd = html.indexOf('</div>', html.indexOf('<extensions-hub-panel'));
   const bar = html.indexOf('<bottom-tab-bar></bottom-tab-bar>');

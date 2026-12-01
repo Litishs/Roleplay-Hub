@@ -611,12 +611,18 @@ const __app = createApp({
         // 260ms slide (wall clock, not animationend — under reduced motion
         // the CSS kills the animation and no event ever fires).
         const pageOriginHold = ref([]);
+        // Reactive marker for the .app-views class binding — NOT classList:
+        // Vue's class patching rewrites the whole attribute on the render that
+        // follows the view flip (has-tab-bar flips with it), wiping any
+        // imperatively added class before it can do anything (2026-12-02).
+        const pageTransitioning = ref(false);
         let pageFxTimer = 0;
         let pageFx = null; // { enterEl, exitEl } for early class cleanup
         const endPageFx = () => {
             clearTimeout(pageFxTimer);
             pageFxTimer = 0;
             document.documentElement.classList.remove('rph-page-pending');
+            pageTransitioning.value = false;
             if (pageFx) {
                 if (pageFx.enterEl) pageFx.enterEl.classList.remove('page-in-push');
                 if (pageFx.exitEl) pageFx.exitEl.classList.remove('page-out-pop');
@@ -647,6 +653,11 @@ const __app = createApp({
             pageOriginHold.value = direction === 'push'
                 ? [from]
                 : [from, ...(isTabRoot(to) ? [] : [to])];
+            // Both participants are mounted now; the reactive marker parks
+            // them absolutely (via the index.html class binding) so the mover
+            // overlays the origin full-height instead of the flex container
+            // squeezing each to half.
+            pageTransitioning.value = true;
             if (direction === 'push') document.documentElement.classList.add('rph-page-pending');
             pageFxTimer = setTimeout(endPageFx, 300);
             nextTick(() => {
@@ -10592,7 +10603,7 @@ const __app = createApp({
             switchProfile, createNewProfile, deleteProfile, userProfiles, activeProfileId, showProfileDropdown,
             backupInProgress, exportNativeBackup, restoreNativeBackup,
             processMainContent,
-            currentView, goBack, switchTab, isTabRootView, activeTab, isRootTextFocused, pageOriginHold, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
+            currentView, goBack, switchTab, isTabRootView, activeTab, isRootTextFocused, pageOriginHold, pageTransitioning, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
             memoryProviderSelectOptions, memoryProviderLabel,
             memorySummaries, memoryProfile, summaryProgress, retryRollingSummary, clearSummaryProgress, runRollingSummaryCheck,
             providerTags, activeProviderTag, getProviderDisplayName,

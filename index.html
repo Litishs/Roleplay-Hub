@@ -142,7 +142,7 @@
 
             <!-- Views share one box that reserves the tab bar's height on narrow
                  screens (.app-views.has-tab-bar); the bar itself is an overlay. -->
-            <div class="app-views flex-1 min-h-0 flex flex-col relative" :class="{ 'has-tab-bar': isTabRootView }">
+            <div class="app-views flex-1 min-h-0 flex flex-col relative" :class="{ 'has-tab-bar': isTabRootView, 'is-page-transitioning': pageTransitioning }">
 
                 <!-- Home View: conversation list (default landing view) -->
                 <div v-show="currentView === 'home' || pageOriginHold.includes('home')" class="home-view flex flex-col h-full relative">

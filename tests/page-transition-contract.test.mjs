@@ -47,8 +47,15 @@ test('app.mjs wires direction, holds and the two-frame slide into the currentVie
     // The mount-time fadeIn is suppressed while a push is pending.
     assert.match(app, /classList\.add\('rph-page-pending'\)/);
     assert.match(app, /classList\.remove\('rph-page-pending'\)/);
-    // The template must see the hold flag.
-    assert.match(app, /isRootTextFocused, pageOriginHold, showDescriptionPanel/);
+    // Coexisting participants must park absolutely for the window, else the
+    // flex container squeezes both to half height (2026-12-02 finding). The
+    // marker MUST be a reactive binding, not classList: Vue's class patching
+    // rewrites the whole attribute after the view flip and would wipe an
+    // imperatively added class before the slide even starts.
+    assert.match(app, /const pageTransitioning = ref\(false\);/);
+    assert.match(app, /pageTransitioning\.value = true;/);
+    assert.match(app, /pageTransitioning\.value = false;/);
+    assert.match(app, /isRootTextFocused, pageOriginHold, pageTransitioning, showDescriptionPanel/);
 });
 
 test('index.html holds every view that can push or ghost and hooks its root', async () => {
@@ -63,6 +70,9 @@ test('index.html holds every view that can push or ghost and hooks its root', as
     assert.match(index, /v-show="currentView === 'workshop' \|\| pageOriginHold\.includes\('workshop'\)"/);
     assert.match(index, /v-show="currentView === 'ext' \|\| pageOriginHold\.includes\('ext'\)"/);
     assert.match(index, /v-show="currentView === 'chat' \|\| pageOriginHold\.includes\('chat'\)" class="chat-view-root chat-shell flex h-full relative" data-page-view="chat">/);
+    // The transition marker rides the reactive class binding (classList would
+    // be wiped by Vue's class patch on the render after the view flip).
+    assert.match(index, /:class="\{ 'has-tab-bar': isTabRootView, 'is-page-transitioning': pageTransitioning \}"/);
 });
 
 test('every panel root keeps its content painted while held', async () => {
@@ -82,6 +92,10 @@ test('every panel root keeps its content painted while held', async () => {
 test('styles.css gates the slide below 1024px with reduced-motion and fadeIn suppression', async () => {
     const css = await read('assets/css/styles.css');
     assert.match(css, /@media \(max-width: 1023\.98px\) \{[\s\S]{0,200}html\.rph-page-pending \.management-view \{[^}]*animation: none;/);
+    // The transition window parks every view absolutely — two height:100%
+    // flex children would squeeze each to half the container otherwise. The
+    // marker class arrives via the reactive :class binding on .app-views.
+    assert.match(css, /\.app-views\.is-page-transitioning > \* \{\s*position: absolute;\s*top: 0;\s*right: 0;\s*bottom: 0;\s*left: 0;\s*\}/);
     assert.match(css, /\.page-in-push \{[^}]*animation: page-push 0\.26s var\(--motion-standard\) both;[^}]*will-change: transform;/);
     assert.match(css, /\.page-out-pop \{[^}]*position: absolute;[^}]*pointer-events: none;[^}]*animation: page-pop 0\.26s var\(--motion-standard\) both;/);
     assert.match(css, /@media \(max-width: 1023\.98px\) and \(prefers-reduced-motion: reduce\) \{\s*\.page-in-push,\s*\.page-out-pop \{\s*animation: none !important;\s*will-change: auto !important;/);

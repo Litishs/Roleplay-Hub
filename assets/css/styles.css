@@ -3628,6 +3628,21 @@
                 animation: none;
             }
 
+            /* While a slide is in flight the origin and the mover coexist as
+               children of .app-views (flex column) — two height:100% items
+               squeeze each to ~half the container, so the mover slid in over
+               only the bottom half of the screen (2026-12-02 device/preview
+               finding). Park every view absolutely for the window: both paint
+               full-size, the mover's z-index keeps it on top, and the marker
+               class leaves with the transition. */
+            .app-views.is-page-transitioning > * {
+                position: absolute;
+                top: 0;
+                right: 0;
+                bottom: 0;
+                left: 0;
+            }
+
             .page-in-push {
                 position: relative;
                 z-index: 30;
@@ -3637,7 +3652,10 @@
 
             .page-out-pop {
                 position: absolute;
-                inset: 0;
+                top: 0;
+                right: 0;
+                bottom: 0;
+                left: 0;
                 z-index: 30;
                 pointer-events: none;
                 animation: page-pop 0.26s var(--motion-standard) both;
