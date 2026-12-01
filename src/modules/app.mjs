@@ -28,6 +28,10 @@ import './html-frame-lifecycle.mjs';
 import { compareVersions, checkForUpdate, fetchLatestRelease, GITHUB_REPO, RELEASES_PAGE_URL } from './update-checker.mjs';
 const RPHUpdateChecker = { compareVersions, checkForUpdate, fetchLatestRelease, GITHUB_REPO, RELEASES_PAGE_URL };
 
+// Reduced-motion singleton (motion plan P0): one matchMedia subscription for
+// all JS-driven animation in this file (Sortable easing, iframe height).
+import { prefersReducedMotion, motionDuration } from './motion-preference.mjs';
+
 // STA1N 生图服务地址（用于状态检测 + quota 查询）
 const IMAGE_GEN_BASE_URL = 'https://nai.sta1n.cn';
 
@@ -1170,11 +1174,6 @@ const __app = createApp({
             selectApiProvider(entry);
             showToast(`已新建「${entry.name}」，填入 API 地址即可使用`, 'success');
         };
-        // True when the SELECTED provider is a user-added dynamic entry.
-        const isDynamicCustomProvider = computed(() => {
-            const id = selectedApiProvider.value.id;
-            return id !== customApiProviderOption.id && !!getCustomProviderById(id);
-        });
         // Long-press menu actions (2026-12-01): both dynamic entries AND
         // built-ins. Renaming a built-in stores a display-name override; the
         // pure catalogue stays untouched so id/url resolution keeps working.
@@ -2246,7 +2245,8 @@ const __app = createApp({
                 if (!element || typeof Sortable === 'undefined') return;
                 new Sortable(element, {
                     handle: '.cursor-move',
-                    animation: 150,
+                    // Reduced-motion users get an instant reorder (motion plan P0).
+                    animation: motionDuration(150),
                     onEnd: ({ oldIndex, newIndex }) => {
                         const movedElement = element.children[newIndex];
                         element.insertBefore(
@@ -3301,7 +3301,7 @@ const __app = createApp({
             iframe.style.backgroundColor = '#ffffff';
             iframe.style.height = fixedHeight ? `${fixedHeight}px` : 'auto';
             iframe.style.overflow = 'hidden';
-            iframe.style.transition = 'height 0.2s ease-out';
+            iframe.style.transition = prefersReducedMotion() ? 'none' : 'height 0.2s ease-out';
             iframe.style.margin = '0';
             iframe.style.padding = '0';
             iframe.setAttribute('scrolling', 'no');

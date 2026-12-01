@@ -18,6 +18,7 @@
 //   when initDB runs, so a value-captured binding would go stale)
 
 import { generateUUID } from '../modules/utils.mjs';
+import { prefersReducedMotion } from '../modules/motion-preference.mjs';
 
 export function useCardOperations(deps) {
     const {
@@ -247,6 +248,9 @@ export function useCardOperations(deps) {
         // 角色卡按压动画（同步上游 main 热修）：pointerdown 缩小、松开回弹
         const characterCardPressStates = new WeakMap();
         const beginCharacterCardPress = (event) => {
+            // Motion plan P0: the press/release scale pulse is decorative —
+            // skip it entirely for reduced-motion users.
+            if (prefersReducedMotion()) return;
             const card = event.currentTarget;
             const previousState = characterCardPressStates.get(card);
             if (previousState?.timer) clearTimeout(previousState.timer);

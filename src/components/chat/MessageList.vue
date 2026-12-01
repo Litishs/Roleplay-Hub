@@ -525,6 +525,9 @@
 <script>
 import { inject, ref, computed } from "vue";
 import { UiTemplateFrame } from "../../modules/ui-template-frame.mjs";
+// Reduced-motion singleton (motion plan P0): the swipe spring-back and the
+// candidate fly-in choreography must land instantly when the user opted out.
+import { prefersReducedMotion } from "../../modules/motion-preference.mjs";
 import GenerationTimer from "../common/GenerationTimer.vue";
 import UiTemplatePending from "../common/UiTemplatePending.vue";
 // 2026-08-28 Phase 1.6: shared components are declared locally now that the
@@ -562,6 +565,13 @@ export default {
     const swipeActiveIndex = (msg) => Number.isInteger(msg.activeSwipeIndex) ? msg.activeSwipeIndex : 0;
     const setBubbleTransform = (el, dx, animate) => {
       if (!el) return;
+      if (prefersReducedMotion()) {
+        // Motion plan P0: land in place immediately — clear the inline styles
+        // so the bubble returns to its stylesheet-driven state with no glide.
+        el.style.transition = '';
+        el.style.transform = dx === 0 ? '' : `translateX(${dx}px)`;
+        return;
+      }
       el.style.transition = animate ? 'transform 260ms cubic-bezier(0.22, 0.61, 0.36, 1)' : 'none';
       el.style.transform = dx === 0 ? '' : `translateX(${dx}px)`;
       if (dx === 0 && animate) setTimeout(() => { el.style.transition = ''; el.style.transform = ''; }, 300);
@@ -664,6 +674,15 @@ export default {
         // Left swipe past the last candidate = regenerate (append a new candidate)
         setBubbleTransform(el, 0, true);
         ctx.regenerateMessage(index);
+        return;
+      }
+      if (prefersReducedMotion()) {
+        // Motion plan P0: skip the out/fly-in choreography — the candidate
+        // swap happens in place and the bubble lands instantly.
+        setBubbleTransform(el, 0, true);
+        if (passed && !atEdge) {
+          if (dir === 'next') ctx.swipeNext(index); else ctx.swipePrev(index);
+        }
         return;
       }
       if (passed && !atEdge) {

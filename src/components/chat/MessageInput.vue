@@ -34,11 +34,17 @@
                                 <img :src="image.dataUrl" :alt="image.name" class="w-full h-full object-cover">
                                 <div v-if="image.status !== 'ready'"
                                     :class="['absolute inset-0 flex flex-col items-center justify-center gap-1 text-[10px] font-semibold text-white', image.status === 'error' ? 'bg-red-700/75' : 'bg-slate-900/55']">
+                                    <!-- 2026-12-01 (motion plan P0): the old
+                                        generated-image-spinner classes had no
+                                        CSS anywhere, so the "analyzing" state
+                                        never visibly spun. animate-spin (and
+                                        currentColor for the track) is the same
+                                        recipe LoadingSpinner uses. -->
                                     <svg v-if="image.status === 'analyzing'"
-                                        class="generated-image-spinner" style="width: 2.75rem; height: 2.75rem"
+                                        class="animate-spin text-white" style="width: 2.75rem; height: 2.75rem"
                                         viewBox="0 0 50 50" aria-label="正在识别图片">
-                                        <circle class="generated-image-spinner-path" cx="25" cy="25" r="20"
-                                            fill="none" stroke-width="2"></circle>
+                                        <circle cx="25" cy="25" r="20"
+                                            fill="none" stroke="currentColor" stroke-width="2" opacity="0.9"></circle>
                                     </svg>
                                     <span v-else>识别失败</span>
                                 </div>
