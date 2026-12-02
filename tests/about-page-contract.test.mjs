@@ -70,6 +70,16 @@ test('AboutPanel renders the changelog in-app instead of jumping', () => {
     assert.match(panel, /releasesState === 'failed'/, 'failure state must offer a retry, not a dead end');
 });
 
+test('hero shows the real launcher icon without a placeholder block', () => {
+    const panel = read('src/components/views/AboutPanel.vue');
+    // Runtime relative path on purpose: build-web packs assets/img wholesale
+    // and a template asset URL would resolve against the SFC directory.
+    assert.match(panel, /APP_ICON_SRC = "assets\/img\/app-icon\.png"/, 'icon must come from the packed assets/img directory');
+    assert.match(panel, /<img :src="APP_ICON_SRC"/, 'the launcher icon renders as an img');
+    assert.doesNotMatch(panel, /M8 10h8M8 14h5/, 'the placeholder chat-bubble glyph is gone');
+    assert.doesNotMatch(panel, /bg-primary-600 shadow-md/, 'no colored tile block behind the icon');
+});
+
 test('about rows keep their description line on narrow screens', () => {
     // The settings compaction hides .settings-accordion-description on phones;
     // on the About page that line IS the content (repo URL, email), so the

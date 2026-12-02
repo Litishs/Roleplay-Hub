@@ -9,29 +9,21 @@
             </template>
         </settings-page-header>
 
-        <!-- Identity block first (mirrors the Operit-style about page), then
-             grouped link rows reusing the settings list system so light/dark
-             themes adapt without any extra rules (AGENTS §2.7). -->
         <div class="settings-stack">
 
-            <!-- App identity -->
-            <section class="settings-group" aria-label="应用信息">
-                <div class="settings-group-card">
-                    <div class="flex flex-col items-center py-6 select-none">
-                        <div class="w-16 h-16 rounded-2xl bg-primary-600 shadow-md flex items-center justify-center">
-                            <svg class="w-9 h-9 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M8 10h8M8 14h5m4 4l-3.5-3H6a2 2 0 01-2-2V7a2 2 0 012-2h12a2 2 0 012 2v6a2 2 0 01-2 2h-2v3z"></path>
-                            </svg>
-                        </div>
-                        <h3 class="mt-3 text-lg font-bold text-gray-800">Roleplay Hub</h3>
-                        <p class="mt-1 text-xs text-gray-400 font-mono">
-                            <template v-if="appVersionName">v{{ appVersionName }}</template>
-                            <template v-if="appBuildType"> · {{ appBuildType }}</template>
-                        </p>
-                    </div>
-                </div>
-            </section>
+        <!-- App identity: the real launcher icon straight on the page
+             background — the maintainer dropped the enclosing card and the
+             placeholder glyph tile (2026-12-02). The icon is a runtime
+             relative path on purpose: build-web packs assets/img wholesale,
+             and a template asset URL would resolve against the SFC dir. -->
+        <section class="flex flex-col items-center py-6 select-none" aria-label="应用信息">
+            <img :src="APP_ICON_SRC" alt="Roleplay Hub 应用图标" class="w-20 h-20">
+            <h3 class="mt-3 text-lg font-bold text-gray-800">Roleplay Hub</h3>
+            <p class="mt-1 text-xs text-gray-400 font-mono">
+                <template v-if="appVersionName">v{{ appVersionName }}</template>
+                <template v-if="appBuildType"> · {{ appBuildType }}</template>
+            </p>
+        </section>
 
             <!-- 更新 -->
             <section class="settings-group" aria-labelledby="about-group-update">
@@ -271,6 +263,9 @@ export default {
         const LICENSE_URL = REPO_URL + "/blob/main/LICENSE";
         const DEVELOPER_URL = "https://github.com/" + GITHUB_REPO.split("/")[0];
         const CONTACT_EMAIL = "c18207139661@outlook.com";
+        // Runtime relative path (not a template asset URL): build-web packs
+        // assets/img wholesale and base is relative for the file:// WebView.
+        const APP_ICON_SRC = "assets/img/app-icon.png";
         const licenseOpen = ref(false);
         const CHANGELOG_LIMIT = 5;
 
@@ -332,7 +327,7 @@ export default {
             window.open(url, '_blank', 'noopener,noreferrer');
         };
 
-        return { ...(ctx || {}), REPO_URL, RELEASES_LIST_URL, LICENSE_URL, DEVELOPER_URL, CONTACT_EMAIL, licenseOpen, updateBadge, openExternal, changelogOpen, releases, releasesState, ensureReleases, toggleChangelog, releaseDate, copyContact };
+        return { ...(ctx || {}), REPO_URL, RELEASES_LIST_URL, LICENSE_URL, DEVELOPER_URL, CONTACT_EMAIL, APP_ICON_SRC, licenseOpen, updateBadge, openExternal, changelogOpen, releases, releasesState, ensureReleases, toggleChangelog, releaseDate, copyContact };
     }
 };
 </script>
