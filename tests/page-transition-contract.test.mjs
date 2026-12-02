@@ -41,9 +41,10 @@ test('app.mjs wires direction, holds and the two-frame slide into the currentVie
     assert.match(app, /requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => \{[\s\S]{0,400}classList\.add\('page-in-push'\)/);
     // The ghost slides the real leaving element out.
     assert.match(app, /classList\.add\('page-out-pop'\)/);
-    // Wall-clock release: 300ms covers the 260ms slide even when reduced
-    // motion kills the animation (no animationend to listen for).
-    assert.match(app, /pageFxTimer = setTimeout\(endPageFx, 300\);/);
+    // Wall-clock release from the arm: 380ms covers the 260ms slide plus the
+    // mount-fade restart window even when reduced motion kills the animation
+    // (no animationend to listen for).
+    assert.match(app, /pageFxTimer = setTimeout\(endPageFx, 380\);/);
     // The mount-time fadeIn is suppressed while a push is pending.
     assert.match(app, /classList\.add\('rph-page-pending'\)/);
     assert.match(app, /classList\.remove\('rph-page-pending'\)/);
@@ -55,14 +56,38 @@ test('app.mjs wires direction, holds and the two-frame slide into the currentVie
     assert.match(app, /const pageTransitioning = ref\(false\);/);
     assert.match(app, /pageTransitioning\.value = true;/);
     assert.match(app, /pageTransitioning\.value = false;/);
-    assert.match(app, /isRootTextFocused, pageOriginHold, pageTransitioning, showDescriptionPanel/);
+    // The mover must wait for the async chunk instead of racing it with a
+    // fixed two-frame window: detail panels mount late, and an unarmed late
+    // mount plays the bare management-view fadeIn (the "flash after fully
+    // expanded" defect). The wait is capped, and the whole mover lifecycle
+    // (hold -> push -> done) is a REACTIVE class function — the hold-release
+    // patch rewrites the panel's class attribute and wipes any imperative
+    // slide class added in the same frame (2026-12-02 round 2).
+    assert.match(app, /const pageEnterFx = reactive\(\{ view: null, phase: null \}\);/);
+    assert.match(app, /const pageEnterFxClass = \(view\) => \{[\s\S]{0,300}'page-enter-hold', push: 'page-in-push', done: 'page-in-done'/);
+    assert.match(app, /pageEnterFx\.view = to;\s*\n\s*pageEnterFx\.phase = 'hold';/);
+    assert.match(app, /if \(direction === 'push' && !enterEl\) \{[\s\S]{0,300}pageWaitRaf = requestAnimationFrame\(arm\);/);
+    assert.match(app, /pageEnterFx\.phase = 'push';\s*\n\s*if \(enterEl\) enterEl\.classList\.add\('page-in-push'\);/);
+    // endPageFx parks a finished push in the done phase (binding side) and
+    // mirrors it imperatively for unbound movers (the chat v-show root).
+    assert.match(app, /if \(pageFx\.enterView && pageEnterFx\.view === pageFx\.enterView\) \{\s*pageEnterFx\.phase = 'done';/);
+    // Removing page-in-push alone would restart the mount fadeIn (flash);
+    // endPageFx swaps in page-in-done, which pins animation to none.
+    assert.match(app, /pageFx\.enterEl\.classList\.remove\('page-in-push'\);[\s\S]{0,400}pageFx\.enterEl\.classList\.add\('page-in-done'\);/);
+    // Wall clock from the arm covers the slide AND the mount-fade restart.
+    assert.match(app, /pageFxTimer = setTimeout\(endPageFx, 380\);/);
+    // The template must see the hold flags.
+    assert.match(app, /isRootTextFocused, pageOriginHold, pageTransitioning, pageEnterFxClass, showDescriptionPanel/);
 });
 
 test('index.html holds every view that can push or ghost and hooks its root', async () => {
     const index = await read('index.html');
+    // Every async detail panel carries the three-phase reactive binding: a
+    // late chunk mount stays invisible (hold), slides (push), and pins the
+    // cascade after settling (done) — all patch-proof.
     for (const [tag, view] of PANEL_VIEWS) {
-        assert.match(index, new RegExp(`<${tag.replace(/-/g, '-')} v-if="currentView === '${view}' \\|\\| pageOriginHold\\.includes\\('${view}'\\)" data-page-view="${view}">`),
-            `${tag} must carry the hold condition and the data-page-view hook`);
+        assert.match(index, new RegExp(`<${tag} v-if="currentView === '${view}' \\|\\| pageOriginHold\\.includes\\('${view}'\\)" data-page-view="${view}" :class="pageEnterFxClass\\('${view}'\\)">`),
+            `${tag} must carry the pageEnterFxClass binding`);
     }
     // v-show roots: home / workshop / ext stay painted under a push; the chat
     // is the only v-show DETAIL, so it also carries the ghost hook.
@@ -96,6 +121,11 @@ test('styles.css gates the slide below 1024px with reduced-motion and fadeIn sup
     // flex children would squeeze each to half the container otherwise. The
     // marker class arrives via the reactive :class binding on .app-views.
     assert.match(css, /\.app-views\.is-page-transitioning > \* \{\s*position: absolute;\s*top: 0;\s*right: 0;\s*bottom: 0;\s*left: 0;\s*\}/);
+    assert.match(css, /\.page-enter-hold \{\s*opacity: 0;\s*animation: none;\s*\}/);
+    // page-in-done MUST precede page-in-push: with both present the slide
+    // class has to win, and after its removal the done class keeps the mount
+    // fadeIn from restarting on the settled page.
+    assert.match(css, /\.page-in-done \{\s*animation: none;\s*will-change: auto;\s*\}\s*\n\s*\.page-in-push \{/);
     assert.match(css, /\.page-in-push \{[^}]*animation: page-push 0\.26s var\(--motion-standard\) both;[^}]*will-change: transform;/);
     assert.match(css, /\.page-out-pop \{[^}]*position: absolute;[^}]*pointer-events: none;[^}]*animation: page-pop 0\.26s var\(--motion-standard\) both;/);
     assert.match(css, /@media \(max-width: 1023\.98px\) and \(prefers-reduced-motion: reduce\) \{\s*\.page-in-push,\s*\.page-out-pop \{\s*animation: none !important;\s*will-change: auto !important;/);

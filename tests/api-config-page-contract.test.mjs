@@ -27,8 +27,8 @@ const [page, app, indexHtml, settingsPanel, sideNav, styles] = await Promise.all
 ]);
 
 test('the standalone page exists, is mounted and belongs to the settings tab', () => {
-    assert.ok(indexHtml.includes('<api-config-page v-if="currentView === \'apiconfig\' || pageOriginHold.includes(\'apiconfig\')" data-page-view="apiconfig"></api-config-page>'),
-        'index.html mounts the page for the apiconfig view (P2 hold + ghost hook)');
+    assert.ok(indexHtml.includes('<api-config-page v-if="currentView === \'apiconfig\' || pageOriginHold.includes(\'apiconfig\')" data-page-view="apiconfig" :class="pageEnterFxClass(\'apiconfig\')"></api-config-page>'),
+        'index.html mounts the page for the apiconfig view (P2 hold + ghost hook + enter hold)');
     assert.match(app, /const AsyncApiConfigPage = defineAsyncComponent\(\(\) => import\('\.\.\/components\/views\/ApiConfigPage\.vue'\)\);/,
         'app.mjs loads the page lazily like the other views');
     assert.match(app, /ApiConfigPage: AsyncApiConfigPage,/,

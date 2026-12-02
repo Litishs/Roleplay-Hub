@@ -222,31 +222,31 @@
                 </div>
 
                 <!-- Characters Management -->
-                <character-panel v-if="currentView === 'characters' || pageOriginHold.includes('characters')" data-page-view="characters"></character-panel>
+                <character-panel v-if="currentView === 'characters' || pageOriginHold.includes('characters')" data-page-view="characters" :class="pageEnterFxClass('characters')"></character-panel>
 
-                <generator-panel v-if="currentView === 'generator' || pageOriginHold.includes('generator')" data-page-view="generator"></generator-panel>
+                <generator-panel v-if="currentView === 'generator' || pageOriginHold.includes('generator')" data-page-view="generator" :class="pageEnterFxClass('generator')"></generator-panel>
 
-                <square-panel v-if="currentView === 'square' || pageOriginHold.includes('square')" data-page-view="square"></square-panel>
+                <square-panel v-if="currentView === 'square' || pageOriginHold.includes('square')" data-page-view="square" :class="pageEnterFxClass('square')"></square-panel>
 
-                <novel-panel v-if="currentView === 'novel' || pageOriginHold.includes('novel')" data-page-view="novel"></novel-panel>
+                <novel-panel v-if="currentView === 'novel' || pageOriginHold.includes('novel')" data-page-view="novel" :class="pageEnterFxClass('novel')"></novel-panel>
 
-                <settings-panel v-if="currentView === 'settings' || pageOriginHold.includes('settings')" data-page-view="settings"></settings-panel>
+                <settings-panel v-if="currentView === 'settings' || pageOriginHold.includes('settings')" data-page-view="settings" :class="pageEnterFxClass('settings')"></settings-panel>
 
-                <plugins-panel v-if="currentView === 'plugins' || pageOriginHold.includes('plugins')" data-page-view="plugins"></plugins-panel>
+                <plugins-panel v-if="currentView === 'plugins' || pageOriginHold.includes('plugins')" data-page-view="plugins" :class="pageEnterFxClass('plugins')"></plugins-panel>
 
-                <presets-panel v-if="currentView === 'presets' || pageOriginHold.includes('presets')" data-page-view="presets"></presets-panel>
+                <presets-panel v-if="currentView === 'presets' || pageOriginHold.includes('presets')" data-page-view="presets" :class="pageEnterFxClass('presets')"></presets-panel>
 
-                <ui-template-panel v-if="currentView === 'uitemplates' || pageOriginHold.includes('uitemplates')" data-page-view="uitemplates"></ui-template-panel>
+                <ui-template-panel v-if="currentView === 'uitemplates' || pageOriginHold.includes('uitemplates')" data-page-view="uitemplates" :class="pageEnterFxClass('uitemplates')"></ui-template-panel>
 
-                <regex-panel v-if="currentView === 'regex' || pageOriginHold.includes('regex')" data-page-view="regex"></regex-panel>
+                <regex-panel v-if="currentView === 'regex' || pageOriginHold.includes('regex')" data-page-view="regex" :class="pageEnterFxClass('regex')"></regex-panel>
 
-                <tools-panel v-if="currentView === 'tools' || pageOriginHold.includes('tools')" data-page-view="tools"></tools-panel>
+                <tools-panel v-if="currentView === 'tools' || pageOriginHold.includes('tools')" data-page-view="tools" :class="pageEnterFxClass('tools')"></tools-panel>
 
-                <usage-stats-panel v-if="currentView === 'usage' || pageOriginHold.includes('usage')" data-page-view="usage"></usage-stats-panel>
+                <usage-stats-panel v-if="currentView === 'usage' || pageOriginHold.includes('usage')" data-page-view="usage" :class="pageEnterFxClass('usage')"></usage-stats-panel>
 
-                <api-config-page v-if="currentView === 'apiconfig' || pageOriginHold.includes('apiconfig')" data-page-view="apiconfig"></api-config-page>
+                <api-config-page v-if="currentView === 'apiconfig' || pageOriginHold.includes('apiconfig')" data-page-view="apiconfig" :class="pageEnterFxClass('apiconfig')"></api-config-page>
 
-                <memory-panel v-if="currentView === 'memory' || pageOriginHold.includes('memory')" data-page-view="memory"></memory-panel>
+                <memory-panel v-if="currentView === 'memory' || pageOriginHold.includes('memory')" data-page-view="memory" :class="pageEnterFxClass('memory')"></memory-panel>
 
                 <!-- WorldInfoPanel is always mounted: it hosts shared editor modals
                      (preset/regex/tool/world-info editors, import/export dialogs) used by

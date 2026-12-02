@@ -616,16 +616,45 @@ const __app = createApp({
         // follows the view flip (has-tab-bar flips with it), wiping any
         // imperatively added class before it can do anything (2026-12-02).
         const pageTransitioning = ref(false);
+        // Phase of the entering panel's slide — ALL THREE as reactive classes
+        // via index.html bindings. Imperative classes on these elements are
+        // futile: the panel tags carry :class bindings, and every patch that
+        // writes their class (including the hold release itself, 2026-12-02)
+        // rewrites the whole attribute and wipes them — the slide class was
+        // being erased by its own release render, leaving the bare mount
+        // fadeIn (the "flashes once fully expanded" defect).
+        //   hold -> freshly mounted async chunk stays invisible until armed
+        //   push -> the slide runs
+        //   done -> terminal state: pins animation to none so removing the
+        //           slide class can't hand the element back to the mount
+        //           fadeIn (whose restart fades the settled page from opacity 0)
+        const pageEnterFx = reactive({ view: null, phase: null });
+        const pageEnterFxClass = (view) => {
+            if (pageEnterFx.view !== view) return '';
+            return { hold: 'page-enter-hold', push: 'page-in-push', done: 'page-in-done' }[pageEnterFx.phase] || '';
+        };
         let pageFxTimer = 0;
-        let pageFx = null; // { enterEl, exitEl } for early class cleanup
+        let pageWaitRaf = 0;
+        let pageFx = null; // { enterEl, exitEl, enterView } for early class cleanup
         const endPageFx = () => {
             clearTimeout(pageFxTimer);
             pageFxTimer = 0;
+            cancelAnimationFrame(pageWaitRaf);
+            pageWaitRaf = 0;
             document.documentElement.classList.remove('rph-page-pending');
             pageTransitioning.value = false;
             if (pageFx) {
-                if (pageFx.enterEl) pageFx.enterEl.classList.remove('page-in-push');
+                if (pageFx.enterEl) {
+                    pageFx.enterEl.classList.remove('page-in-push');
+                    // Imperative terminal class for unbound movers (the chat
+                    // v-show root); bound panels take theirs from the binding
+                    // below, which survives every patch.
+                    pageFx.enterEl.classList.add('page-in-done');
+                }
                 if (pageFx.exitEl) pageFx.exitEl.classList.remove('page-out-pop');
+                if (pageFx.enterView && pageEnterFx.view === pageFx.enterView) {
+                    pageEnterFx.phase = 'done';
+                }
                 pageFx = null;
             }
             pageOriginHold.value = [];
@@ -648,6 +677,14 @@ const __app = createApp({
             const direction = (wide || isGenerating.value || isRemoteGenerating.value)
                 ? 'none'
                 : pageTransitionFor(from, to, stackTop);
+            // Drop any in-flight slide first: cancel a pending arm loop and
+            // tear down a running transition. Pending is also cleared so a
+            // 'none' decision never leaves stale suppression. (pageEnterFx is
+            // deliberately not reset here — a settled 'done' phase must stay,
+            // and each branch below assigns its own state.)
+            cancelAnimationFrame(pageWaitRaf);
+            pageWaitRaf = 0;
+            document.documentElement.classList.remove('rph-page-pending');
             if (pageFxTimer) endPageFx();
             if (direction === 'none') { pageOriginHold.value = []; return; }
             pageOriginHold.value = direction === 'push'
@@ -658,20 +695,50 @@ const __app = createApp({
             // overlays the origin full-height instead of the flex container
             // squeezing each to half.
             pageTransitioning.value = true;
-            if (direction === 'push') document.documentElement.classList.add('rph-page-pending');
-            pageFxTimer = setTimeout(endPageFx, 300);
+            if (direction === 'push') {
+                // Detail panels are lazy chunks: hold the mover invisible from
+                // whenever it mounts until the slide arms (see page-enter-hold).
+                pageEnterFx.view = to;
+                pageEnterFx.phase = 'hold';
+                document.documentElement.classList.add('rph-page-pending');
+            } else {
+                // Pop: clear any binding on the ghost so page-out-pop owns it.
+                pageEnterFx.view = null;
+                pageEnterFx.phase = null;
+            }
             nextTick(() => {
-                // Two painted frames before the entering page starts moving
-                // (mount-then-animate red line; the MessageList swipe
-                // fly-in is the precedent).
-                requestAnimationFrame(() => requestAnimationFrame(() => {
+                const start = performance.now();
+                const arm = () => {
                     const enterEl = direction === 'push' ? shellEl(to) : null;
                     const exitEl = direction === 'push' ? null : shellEl(from);
+                    // The async chunk may not have mounted yet — keep waiting
+                    // (capped) instead of racing it with a fixed two frames.
+                    if (direction === 'push' && !enterEl) {
+                        if (performance.now() - start < 800) {
+                            pageWaitRaf = requestAnimationFrame(arm);
+                            return;
+                        }
+                        endPageFx();
+                        return;
+                    }
                     document.documentElement.classList.remove('rph-page-pending');
-                    if (enterEl) enterEl.classList.add('page-in-push');
-                    if (exitEl) exitEl.classList.add('page-out-pop');
-                    pageFx = { enterEl, exitEl };
-                }));
+                    // Two painted frames before the entering page starts moving
+                    // (mount-then-animate red line; the MessageList swipe
+                    // fly-in is the precedent). The hold releases only here,
+                    // in the same frame the slide phase lands — both via the
+                    // reactive binding, so no patch can strip the slide class.
+                    requestAnimationFrame(() => requestAnimationFrame(() => {
+                        pageEnterFx.phase = 'push';
+                        if (enterEl) enterEl.classList.add('page-in-push');
+                        if (exitEl) exitEl.classList.add('page-out-pop');
+                        pageFx = { enterEl, exitEl, enterView: direction === 'push' ? to : null };
+                        // Wall clock from the arm: 380ms covers the 260ms slide
+                        // AND the origin/landing mount-fade restart (which ends
+                        // ~352ms after pending lifts) so the ghost masks it.
+                        pageFxTimer = setTimeout(endPageFx, 380);
+                    }));
+                };
+                requestAnimationFrame(arm);
             });
         });
         const isTabRootView = computed(() => isTabRoot(currentView.value));
@@ -10603,7 +10670,7 @@ const __app = createApp({
             switchProfile, createNewProfile, deleteProfile, userProfiles, activeProfileId, showProfileDropdown,
             backupInProgress, exportNativeBackup, restoreNativeBackup,
             processMainContent,
-            currentView, goBack, switchTab, isTabRootView, activeTab, isRootTextFocused, pageOriginHold, pageTransitioning, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
+            currentView, goBack, switchTab, isTabRootView, activeTab, isRootTextFocused, pageOriginHold, pageTransitioning, pageEnterFxClass, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
             memoryProviderSelectOptions, memoryProviderLabel,
             memorySummaries, memoryProfile, summaryProgress, retryRollingSummary, clearSummaryProgress, runRollingSummaryCheck,
             providerTags, activeProviderTag, getProviderDisplayName,

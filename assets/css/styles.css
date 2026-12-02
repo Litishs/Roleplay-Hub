@@ -3643,6 +3643,30 @@
                 left: 0;
             }
 
+            /* Async chunk race (2026-12-02): detail panels are lazy chunks —
+               the mount can land after the arm frames, which used to leave the
+               mover playing the bare mount fadeIn (the "flashes once fully
+               expanded" defect). While armed to enter, the freshly mounted
+               mover is held invisible via this REACTIVE class (index.html
+               bindings survive Vue patches; classList does not) until the
+               slide class lands in the same frame. */
+            .page-enter-hold {
+                opacity: 0;
+                animation: none;
+            }
+
+            /* Terminal state of a finished push mover: swaps in when
+               page-in-push is removed (endPageFx). MUST precede page-in-push
+               in this file — when both are present the later slide class has
+               to win; when the slide class is removed, this keeps the mount
+               fadeIn from restarting (animation-name none->fadeIn would fade
+               the settled page from opacity 0: the reported flash). Also
+               releases will-change per the red line. */
+            .page-in-done {
+                animation: none;
+                will-change: auto;
+            }
+
             .page-in-push {
                 position: relative;
                 z-index: 30;

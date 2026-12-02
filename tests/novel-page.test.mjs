@@ -76,7 +76,7 @@ test('novel-api-utils exposes the slim upstream transport surface (D9)', async (
 
 test('novel view is wired into the host app (panel mount, nav entry, async chunk)', async () => {
     const html = await read(new URL('../index.html', import.meta.url));
-    assert.ok(html.includes("<novel-panel v-if=\"currentView === 'novel' || pageOriginHold.includes('novel')\" data-page-view=\"novel\"></novel-panel>"), 'index.html must mount the novel panel (P2 hold + ghost hook)');
+    assert.ok(html.includes("<novel-panel v-if=\"currentView === 'novel' || pageOriginHold.includes('novel')\" data-page-view=\"novel\" :class=\"pageEnterFxClass('novel')\"></novel-panel>"), 'index.html must mount the novel panel (P2 hold + ghost hook)');
     const nav = await read(new URL('../src/components/common/SideNav.vue', import.meta.url));
     assert.ok(nav.includes("currentView = 'novel'"), 'SideNav must offer the novel view');
     const app = await read(APP);
