@@ -248,6 +248,8 @@
 
                 <memory-panel v-if="currentView === 'memory' || pageOriginHold.includes('memory')" data-page-view="memory" :class="pageEnterFxClass('memory')"></memory-panel>
 
+                <about-panel v-if="currentView === 'about' || pageOriginHold.includes('about')" data-page-view="about" :class="pageEnterFxClass('about')"></about-panel>
+
                 <!-- WorldInfoPanel is always mounted: it hosts shared editor modals
                      (preset/regex/tool/world-info editors, import/export dialogs) used by
                      presets/regex/tools views. Its panel body uses an internal v-if on

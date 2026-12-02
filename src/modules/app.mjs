@@ -130,6 +130,7 @@ const AsyncToolsPanel = defineAsyncComponent(() => import('../components/views/T
 const AsyncUsageStatsPanel = defineAsyncComponent(() => import('../components/views/UsageStatsPanel.vue'));
 const AsyncApiConfigPage = defineAsyncComponent(() => import('../components/views/ApiConfigPage.vue'));
 const AsyncMemoryPanel = defineAsyncComponent(() => import('../components/views/MemoryPanel.vue'));
+const AsyncAboutPanel = defineAsyncComponent(() => import('../components/views/AboutPanel.vue'));
 import { generateUUID, parseCot } from './utils.mjs';
 import { buildConversationEntry, markConversationRead, mergeConversationEntry, sortConversations } from './conversation-summary.mjs';
 import { isTabRoot, pageTransitionFor, recordViewChange, tabOfView } from './tab-navigation.mjs';
@@ -160,7 +161,7 @@ import { createPluginRegistry } from '../plugins/plugin-registry.mjs';
 
 const __app = createApp({
     components: {
-        CharacterPanel: AsyncCharacterPanel, GeneratorPanel: AsyncGeneratorPanel, SquarePanel: AsyncSquarePanel, NovelPanel: AsyncNovelPanel, SettingsPanel: AsyncSettingsPanel, PluginsPanel: AsyncPluginsPanel, PresetsPanel: AsyncPresetsPanel, UiTemplatePanel: AsyncUiTemplatePanel, RegexPanel: AsyncRegexPanel, ToolsPanel: AsyncToolsPanel, UsageStatsPanel: AsyncUsageStatsPanel, ApiConfigPage: AsyncApiConfigPage, MemoryPanel: AsyncMemoryPanel, WorldInfoPanel,
+        CharacterPanel: AsyncCharacterPanel, GeneratorPanel: AsyncGeneratorPanel, SquarePanel: AsyncSquarePanel, NovelPanel: AsyncNovelPanel, SettingsPanel: AsyncSettingsPanel, PluginsPanel: AsyncPluginsPanel, PresetsPanel: AsyncPresetsPanel, UiTemplatePanel: AsyncUiTemplatePanel, RegexPanel: AsyncRegexPanel, ToolsPanel: AsyncToolsPanel, UsageStatsPanel: AsyncUsageStatsPanel, ApiConfigPage: AsyncApiConfigPage, MemoryPanel: AsyncMemoryPanel, AboutPanel: AsyncAboutPanel, WorldInfoPanel,
         UiTemplatePending, EmbeddedViewContent, GenerationTimer, SettingsPageHeader,
         SideNav, BottomTabBar, WorkshopHubPanel, ExtensionsHubPanel, ToastNotification, ConfirmDialog, ModalDialog,
         CharacterInfo, MessageList, MessageInput, ConversationList,
@@ -172,6 +173,7 @@ const __app = createApp({
         'embedded-view-content': EmbeddedViewContent,
         'custom-select': RPHubCustomSelect,
         'api-config-page': AsyncApiConfigPage,
+        'about-panel': AsyncAboutPanel,
         'ui-template-frame': UiTemplateFrame,
         'character-info': CharacterInfo,
         'message-list': MessageList,
@@ -11236,7 +11238,7 @@ const __app = createApp({
             worldInfoSettings, showWorldInfoSettings, showMemorySettings, settingsHelpTopic, showActiveToolSettings, showUiTemplateSettings, estimatedGenerationTime, currentWaitTime, waitHint,
             appVersionName, appVersionCode, appBuildType, checkForUpdates, checkingUpdate, updateAvailable, updateInfo, latestVersionName, openReleasePage,
             globalConfirmModal,
-            updateNoticeDismissedToday, dismissUpdateNoticeToday, renderReleaseNotesHtml,
+            updateNoticeDismissedToday, dismissUpdateNoticeToday, renderReleaseNotesHtml, writeClipboardText,
             togglePlacement: (val) => {
                 if (!editingRegex.data.placement) editingRegex.data.placement = [];
                 const index = editingRegex.data.placement.indexOf(val);

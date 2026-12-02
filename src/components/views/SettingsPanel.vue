@@ -284,6 +284,34 @@
                             </button>
                         </div>
                     </section>
+
+                    <!-- 关于 (2026-12-02): entry to the standalone About detail
+                         page (AboutPanel, settings-tab detail view). Shown on
+                         all widths: unlike apiconfig/usage there is no sidebar
+                         duplicate, so no settings-link-row--narrow here. -->
+                    <section class="settings-group" :style="{ '--stagger-i': 4 }" aria-labelledby="settings-group-about">
+                        <h3 id="settings-group-about" class="settings-group-caption">关于</h3>
+                        <div class="settings-group-card">
+                            <button type="button" @click="currentView = 'about'"
+                                class="settings-accordion-trigger settings-link-row">
+                                <span class="settings-accordion-icon">
+                                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                </span>
+                                <span class="settings-accordion-copy">
+                                    <span class="settings-accordion-title">关于 Roleplay Hub</span>
+                                    <span class="settings-accordion-description">版本、更新与开源许可</span>
+                                </span>
+                                <span v-if="appVersionName" class="settings-accordion-value font-mono">v{{ appVersionName }}</span>
+                                <svg class="settings-collapse-chevron settings-accordion-chevron" fill="none"
+                                    stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </section>
                 </div>
                 <UpdateChecker />
             </div>

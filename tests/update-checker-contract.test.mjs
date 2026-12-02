@@ -29,11 +29,19 @@ test("index.html uses Vite module entry point", () => {
 });
 
 test("update-checker fetches release body for display", () => {
-    assert.match(checker, /export { compareVersions, checkForUpdate, fetchLatestRelease, GITHUB_REPO, RELEASES_PAGE_URL }/);
+    assert.match(checker, /export { compareVersions, checkForUpdate, fetchLatestRelease, fetchReleases, GITHUB_REPO, RELEASES_PAGE_URL }/);
     assert.match(checker, /checkForUpdate/);
     assert.match(checker, /Litishs\/Roleplay-Hub/);
     // Latest release body (GitHub release notes) must be surfaced for display
     assert.match(checker, /body:\s*data\.body\s*\|\|\s*""/);
+});
+
+test("fetchReleases feeds the About page's in-app changelog", () => {
+    assert.match(checker, /async function fetchReleases\(/, 'list fetch lives beside the latest-release fetch');
+    assert.match(checker, /per_page=/, 'the list request caps how many releases come back');
+    // Same failure shape as fetchLatestRelease: null, so the caller can show
+    // a retry instead of throwing during render.
+    assert.match(checker, /catch \(e\) \{\s*return null;\s*\}/);
 });
 
 test("the in-app APK download path stays removed", () => {

@@ -26,7 +26,7 @@ const PANELS = [
     'CharacterPanel.vue', 'GeneratorPanel.vue', 'SquarePanel.vue', 'NovelPanel.vue',
     'SettingsPanel.vue', 'PluginsPanel.vue', 'PresetsPanel.vue', 'UiTemplatePanel.vue',
     'RegexPanel.vue', 'ToolsPanel.vue', 'UsageStatsPanel.vue', 'ApiConfigPage.vue',
-    'MemoryPanel.vue', 'WorkshopHubPanel.vue', 'ExtensionsHubPanel.vue'
+    'MemoryPanel.vue', 'AboutPanel.vue', 'WorkshopHubPanel.vue', 'ExtensionsHubPanel.vue'
 ];
 
 for (const file of PANELS) {
