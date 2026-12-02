@@ -112,7 +112,7 @@ import ConversationList from '../components/chat/ConversationList.vue';
 // load as separate chunks on first navigation instead of inflating the
 // startup bundle. WorldInfoPanel stays synchronous: it is always mounted and
 // hosts the shared editor modals (preset/regex/tool/world-info editors,
-// import/export dialogs). Settings sub-panels (UpdateChecker, DataManager,
+// import/export dialogs). Settings sub-panels (DataManager,
 // PresetManager, ApiConfig, AdvancedSettings, TtsSettings) are imported
 // directly by SettingsPanel.vue, so they ride along in its async chunk.
 // The narrow-screen tab roots (WorkshopHubPanel / ExtensionsHubPanel) and the

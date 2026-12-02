@@ -473,7 +473,9 @@ test('nothing of the drawer is left in the app sources', async () => {
 
 test('settings: 用量统计 is a link row in the data group, hidden on wide screens', async () => {
   const settings = await read('src/components/views/SettingsPanel.vue');
-  const dataGroup = settings.slice(settings.indexOf('aria-labelledby="settings-group-data"'), settings.indexOf('<UpdateChecker />'));
+  // The settings footer UpdateChecker retired (2026-12-02); the group now
+  // runs until the 关于 group that closes the settings stack.
+  const dataGroup = settings.slice(settings.indexOf('aria-labelledby="settings-group-data"'), settings.indexOf('aria-labelledby="settings-group-about"'));
   assert.ok(dataGroup.length > 0, 'the data group must exist');
   const triggerAt = dataGroup.indexOf('aria-controls="local-data-panel"');
   const usageAt = dataGroup.indexOf('@click="currentView = \'usage\'"');

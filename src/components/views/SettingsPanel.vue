@@ -313,7 +313,6 @@
                         </div>
                     </section>
                 </div>
-                <UpdateChecker />
             </div>
 </template>
 
@@ -322,7 +321,6 @@ import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
 import { endStaggerWindow, staggerWindowOpen } from "../../modules/stagger-entrance.mjs";
 import PresetManager from "../settings/PresetManager.vue";
 import DataManager from "../settings/DataManager.vue";
-import UpdateChecker from "../settings/UpdateChecker.vue";
 import AdvancedSettings from "../settings/AdvancedSettings.vue";
 import TtsSettings from "../settings/TtsSettings.vue";
 
@@ -333,7 +331,7 @@ const readCtx = (value) => (value && typeof value === 'object' && 'value' in val
 // 2026-08-28 Phase 1.6: shared components are declared locally now that the
 // app-level global registration workaround has been removed.
 export default {
-  components: { PresetManager, DataManager, UpdateChecker, AdvancedSettings, TtsSettings },
+  components: { PresetManager, DataManager, AdvancedSettings, TtsSettings },
   setup() {
     const ctx = inject("appContext");
     const diagnosticsHelpOpen = ref(false);

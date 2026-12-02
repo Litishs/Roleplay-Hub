@@ -25,6 +25,40 @@
             </p>
         </section>
 
+        <!-- Update announcement (moved here from the retired settings-footer
+             UpdateChecker card, 2026-12-02): same sanitized release notes,
+             same "today only" dismissal, download still handed to the
+             browser. Bindings all come from the shared update state. -->
+        <div v-if="updateAvailable && !updateNoticeDismissedToday"
+            class="mb-3 rounded-2xl border border-gray-200 bg-white overflow-hidden shadow-sm">
+            <div class="px-4 pt-3 pb-2 border-b border-gray-100 flex items-start justify-between gap-3">
+                <div>
+                    <h4 class="text-sm font-bold text-gray-900 flex items-center gap-1.5">
+                        <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                        </svg>
+                        发现新版本
+                    </h4>
+                    <p class="text-[11px] text-gray-500 font-mono mt-0.5">
+                        <template v-if="appVersionName">v{{ appVersionName }} → </template>v{{ latestVersionName }}
+                    </p>
+                </div>
+                <button @click="dismissUpdateNoticeToday"
+                    class="text-[11px] text-gray-400 hover:text-gray-600 transition-colors shrink-0 p-2.5 -m-2.5">
+                    今日不再提示
+                </button>
+            </div>
+            <div class="px-4 py-3 max-h-48 overflow-y-auto text-[13px] text-gray-600 leading-relaxed release-notes-body"
+                v-html="renderReleaseNotesHtml(updateInfo && updateInfo.body)"></div>
+            <div class="px-4 pb-3">
+                <button @click="openReleasePage()" :disabled="checkingUpdate"
+                    class="w-full py-2.5 bg-primary-600 hover:bg-primary-700 text-white text-sm font-bold rounded-xl shadow-md transition-all disabled:opacity-60">
+                    前往发布页更新
+                </button>
+                <p class="mt-2 text-[11px] text-gray-400 text-center">在浏览器中下载 APK 后安装</p>
+            </div>
+        </div>
+
             <!-- 更新 -->
             <section class="settings-group" aria-labelledby="about-group-update">
                 <h3 id="about-group-update" class="settings-group-caption">更新</h3>

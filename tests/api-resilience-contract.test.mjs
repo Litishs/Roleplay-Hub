@@ -17,8 +17,10 @@ const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplate
     readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8')
 ]);
     const _appJs = readFileSync(new URL("../src/modules/app.mjs", import.meta.url), "utf8");
-const [updateCheckerHtml, usagePanelHtml, settingsPanelHtml, _worldInfoHtml] = await Promise.all([
-        readFile(new URL("../src/components/settings/UpdateChecker.vue", import.meta.url), "utf8"),
+const [aboutPanelHtml, usagePanelHtml, settingsPanelHtml, _worldInfoHtml] = await Promise.all([
+        // The settings-footer UpdateChecker retired (2026-12-02); the version
+        // display now lives on the About page hero.
+        readFile(new URL("../src/components/views/AboutPanel.vue", import.meta.url), "utf8"),
         readFile(new URL("../src/components/views/UsageStatsPanel.vue", import.meta.url), "utf8"),
         readFile(new URL("../src/components/views/SettingsPanel.vue", import.meta.url), "utf8"),
         readFile(new URL("../src/components/views/WorldInfoPanel.vue", import.meta.url), "utf8")
@@ -218,9 +220,8 @@ test('release baseline stays clean; debug builds use the 10000+ -debug.N scheme'
     assert.ok(!releaseScript.includes('Set-Content -LiteralPath $versionFile'), 'release builds must not rewrite version.properties');
     assert.ok(releaseScript.includes('Roleplay-Hub-$releaseVersionName-release.apk'));
 
-    // 设置页展示版本号
-
-    assert.ok(updateCheckerHtml.includes('v{{ appVersionName }}'));
+    // 关于页（英雄区与更新卡）展示版本号
+    assert.ok(aboutPanelHtml.includes('v{{ appVersionName }}'));
     // Version display state lives in useUiState (Phase 2); app.mjs keeps the getInfo wiring
     assert.ok(uiState.includes('const appVersionName = ref'));
     assert.ok(app.includes('const uiState = useUiState();'));

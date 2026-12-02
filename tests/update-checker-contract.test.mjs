@@ -3,9 +3,11 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { compareVersions } from "../src/modules/update-checker.mjs";
 
-const [html, updateCheckerHtml, app, checker, java, uiState] = await Promise.all([
+const [html, aboutPanelHtml, app, checker, java, uiState] = await Promise.all([
     readFile(new URL("../index.html", import.meta.url), "utf8"),
-    readFile(new URL("../src/components/settings/UpdateChecker.vue", import.meta.url), "utf8"),
+    // The settings-footer UpdateChecker card retired (2026-12-02): the
+    // inline announcement now lives on the About page.
+    readFile(new URL("../src/components/views/AboutPanel.vue", import.meta.url), "utf8"),
     readFile(new URL("../src/modules/app.mjs", import.meta.url), "utf8"),
     readFile(new URL("../src/modules/update-checker.mjs", import.meta.url), "utf8"),
     readFile(new URL("../android/app/src/main/java/com/roleplayhub/app/NativeStoragePlugin.java", import.meta.url), "utf8"),
@@ -55,14 +57,13 @@ test("the in-app APK download path stays removed", () => {
     assert.doesNotMatch(app, /saveAndInstallApk/);
 });
 
-test("the version footer only advertises an upgrade when one exists", () => {
-    // Regression: the arrow was rendered whenever the release list had a name,
-    // so an up-to-date install still read "v2.70 -> v2.70" as an update.
-    assert.match(updateCheckerHtml, /v-if="updateAvailable && latestVersionName"[^>]*>→ v\{\{ latestVersionName \}\}/);
-    assert.doesNotMatch(updateCheckerHtml, /<span v-if="latestVersionName" class="text-green-500">/);
-    // The arrow also opens the release page, so the update stays reachable
-    // after the announcement card was dismissed for the day.
-    assert.match(updateCheckerHtml, /<button v-if="updateAvailable && latestVersionName" @click="openReleasePage\(\)"/);
+test("the update badge only advertises an upgrade when one exists", () => {
+    // Regression: the retired footer arrow rendered whenever the release list
+    // had a name, so an up-to-date install read "v2.70 -> v2.70" as an
+    // update. The About-page badge (its successor, 2026-12-02) must gate the
+    // same way on the shared update state, checking state included.
+    assert.match(aboutPanelHtml, /readCtx\(ctx\?\.updateAvailable\) && readCtx\(ctx\?\.latestVersionName\)/);
+    assert.match(aboutPanelHtml, /if \(readCtx\(ctx\?\.checkingUpdate\)\)/);
 });
 
 test("compareVersions orders SemVer three-segment releases", () => {
@@ -128,20 +129,20 @@ test("build type (release/debug) is bridged from native to the version footer", 
     assert.match(app, /appVersionName, appVersionCode, appBuildType, checkForUpdates/);
 });
 
-test("UpdateChecker.vue shows an inline update card with dismiss + release page, plus version footer", () => {
-    // Inline announcement card gates on update availability and today's dismiss
-    assert.match(updateCheckerHtml, /v-if="updateAvailable && !updateNoticeDismissedToday"/);
-    assert.match(updateCheckerHtml, /@click="dismissUpdateNoticeToday"/);
-    assert.match(updateCheckerHtml, /v-html="renderReleaseNotesHtml\(updateInfo && updateInfo\.body\)"/);
+test("AboutPanel shows the inline update card with dismiss + release page", () => {
+    // The announcement card moved from the settings footer (UpdateChecker,
+    // retired 2026-12-02) onto the About page. It still gates on update
+    // availability and today's dismissal.
+    assert.match(aboutPanelHtml, /v-if="updateAvailable && !updateNoticeDismissedToday"/);
+    assert.match(aboutPanelHtml, /@click="dismissUpdateNoticeToday"/);
+    assert.match(aboutPanelHtml, /v-html="renderReleaseNotesHtml\(updateInfo && updateInfo\.body\)"/);
     // The update action opens the release page in the browser; the WebView
     // cannot download GitHub release assets itself.
-    assert.match(updateCheckerHtml, /@click="openReleasePage\(\)"/);
-    assert.match(updateCheckerHtml, /前往发布页更新/);
-    assert.ok(!/downloadProgress/.test(updateCheckerHtml), "no download progress in the card");
-    // Footer still has the manual check button and build type
-    assert.match(updateCheckerHtml, /@click="checkForUpdates\(true\)"/);
-    assert.match(updateCheckerHtml, /v-if="appBuildType"/);
-    assert.match(updateCheckerHtml, /\(\{\{ appBuildType \}\}\)<\/span>/);
+    assert.match(aboutPanelHtml, /@click="openReleasePage\(\)"/);
+    assert.match(aboutPanelHtml, /前往发布页更新/);
+    assert.ok(!/downloadProgress/.test(aboutPanelHtml), "no download progress in the card");
+    // The old component is gone for good: no import, no footer usage.
+    assert.doesNotMatch(app, /UpdateChecker\.vue/);
 });
 
 test("release notes modal component is fully removed from the app", () => {

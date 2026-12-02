@@ -55,7 +55,7 @@ export function useUiState() {
         });
     };
 
-    // --- Release notes are rendered inline in the settings footer (UpdateChecker)
+    // --- Release notes are rendered inline on the About page (AboutPanel)
     // instead of a modal; only the dismiss flag lives here.
 
     // --- View / navigation shell ---

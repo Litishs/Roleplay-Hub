@@ -62,6 +62,17 @@ test('AboutPanel keeps the attribution complete', () => {
     assert.match(panel, /二次开发|Modified by/, 'modification notice missing');
 });
 
+test('the update announcement lives on the About page, not the settings footer', () => {
+    // The settings-footer UpdateChecker card retired (2026-12-02); update
+    // notices render on the About page against the shared update state.
+    const panel = read('src/components/views/AboutPanel.vue');
+    const settings = read('src/components/views/SettingsPanel.vue');
+    assert.match(panel, /发现新版本/, 'announcement card rendered on the About page');
+    assert.match(panel, /v-if="updateAvailable && !updateNoticeDismissedToday"/, 'card gates on availability and today dismissal');
+    assert.match(panel, /@click="openReleasePage\(\)"/, 'download still hands off to the browser');
+    assert.doesNotMatch(settings, /UpdateChecker/, 'the settings footer card is gone');
+});
+
 test('AboutPanel renders the changelog in-app instead of jumping', () => {
     const panel = read('src/components/views/AboutPanel.vue');
     assert.match(panel, /toggleChangelog/, 'changelog row expands in place');
