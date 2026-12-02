@@ -635,7 +635,8 @@ const __app = createApp({
         };
         let pageFxTimer = 0;
         let pageWaitRaf = 0;
-        let pageFx = null; // { enterEl, exitEl, enterView } for early class cleanup
+        // { enterEl, exitEl, originEl, enterView } for early class cleanup
+        let pageFx = null;
         const endPageFx = () => {
             clearTimeout(pageFxTimer);
             pageFxTimer = 0;
@@ -652,6 +653,7 @@ const __app = createApp({
                     pageFx.enterEl.classList.add('page-in-done');
                 }
                 if (pageFx.exitEl) pageFx.exitEl.classList.remove('page-out-pop');
+                if (pageFx.originEl) pageFx.originEl.classList.remove('page-origin-out');
                 if (pageFx.enterView && pageEnterFx.view === pageFx.enterView) {
                     pageEnterFx.phase = 'done';
                 }
@@ -711,6 +713,7 @@ const __app = createApp({
                 const arm = () => {
                     const enterEl = direction === 'push' ? shellEl(to) : null;
                     const exitEl = direction === 'push' ? null : shellEl(from);
+                    const originEl = direction === 'push' ? shellEl(from) : null;
                     // The async chunk may not have mounted yet — keep waiting
                     // (capped) instead of racing it with a fixed two frames.
                     if (direction === 'push' && !enterEl) {
@@ -731,7 +734,12 @@ const __app = createApp({
                         pageEnterFx.phase = 'push';
                         if (enterEl) enterEl.classList.add('page-in-push');
                         if (exitEl) exitEl.classList.add('page-out-pop');
-                        pageFx = { enterEl, exitEl, enterView: direction === 'push' ? to : null };
+                        // The pages are translucent over the artwork by design;
+                        // fade the held origin out as the mover starts so its
+                        // content cannot bleed through the mover's transparent
+                        // areas (pop keeps its landing - natural reveal).
+                        if (originEl) originEl.classList.add('page-origin-out');
+                        pageFx = { enterEl, exitEl, originEl, enterView: direction === 'push' ? to : null };
                         // Wall clock from the arm: 380ms covers the 260ms slide
                         // AND the origin/landing mount-fade restart (which ends
                         // ~352ms after pending lifts) so the ghost masks it.

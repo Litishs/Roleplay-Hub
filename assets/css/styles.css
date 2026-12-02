@@ -3667,6 +3667,21 @@
                 will-change: auto;
             }
 
+            /* Push backdrop (2026-12-02): the pages are translucent by design
+               (content cards float over the page artwork), so a held origin
+               would bleed through the mover's transparent areas. The held
+               origin fades out as the mover starts sliding — the slide then
+               travels over the artwork layer alone, exactly the settled look.
+               (Pop keeps its landing visible: revealing it through the departing
+               ghost is the natural semantics.) */
+            .page-origin-out {
+                animation: page-origin-fade var(--motion-fast) ease-out both;
+            }
+
+            @keyframes page-origin-fade {
+                to { opacity: 0; }
+            }
+
             .page-in-push {
                 position: relative;
                 z-index: 30;
@@ -3691,7 +3706,8 @@
            safe on the minSdk WebView line). */
         @media (max-width: 1023.98px) and (prefers-reduced-motion: reduce) {
             .page-in-push,
-            .page-out-pop {
+            .page-out-pop,
+            .page-origin-out {
                 animation: none !important;
                 will-change: auto !important;
             }

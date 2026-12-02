@@ -74,6 +74,12 @@ test('app.mjs wires direction, holds and the two-frame slide into the currentVie
     // Removing page-in-push alone would restart the mount fadeIn (flash);
     // endPageFx swaps in page-in-done, which pins animation to none.
     assert.match(app, /pageFx\.enterEl\.classList\.remove\('page-in-push'\);[\s\S]{0,400}pageFx\.enterEl\.classList\.add\('page-in-done'\);/);
+    // Push backdrop: the held origin fades out as the mover starts (the pages
+    // are translucent over the artwork — a live origin would bleed through
+    // the mover's transparent areas). Pop keeps its landing visible.
+    assert.match(app, /const originEl = direction === 'push' \? shellEl\(from\) : null;/);
+    assert.match(app, /if \(originEl\) originEl\.classList\.add\('page-origin-out'\);/);
+    assert.match(app, /if \(pageFx\.originEl\) pageFx\.originEl\.classList\.remove\('page-origin-out'\);/);
     // Wall clock from the arm covers the slide AND the mount-fade restart.
     assert.match(app, /pageFxTimer = setTimeout\(endPageFx, 380\);/);
     // The template must see the hold flags.
@@ -122,13 +128,20 @@ test('styles.css gates the slide below 1024px with reduced-motion and fadeIn sup
     // marker class arrives via the reactive :class binding on .app-views.
     assert.match(css, /\.app-views\.is-page-transitioning > \* \{\s*position: absolute;\s*top: 0;\s*right: 0;\s*bottom: 0;\s*left: 0;\s*\}/);
     assert.match(css, /\.page-enter-hold \{\s*opacity: 0;\s*animation: none;\s*\}/);
-    // page-in-done MUST precede page-in-push: with both present the slide
-    // class has to win, and after its removal the done class keeps the mount
-    // fadeIn from restarting on the settled page.
-    assert.match(css, /\.page-in-done \{\s*animation: none;\s*will-change: auto;\s*\}\s*\n\s*\.page-in-push \{/);
+    // Push backdrop: the held origin fades out under the sliding mover
+    // (translucent design would otherwise bleed the origin through).
+    assert.match(css, /\.page-origin-out \{\s*animation: page-origin-fade var\(--motion-fast\) ease-out both;\s*\}/);
+    assert.match(css, /@keyframes page-origin-fade \{\s*to \{ opacity: 0; \}\s*\}/);
+    // page-in-done MUST precede page-in-push in the file: with both present
+    // the slide class has to win, and after its removal the done class keeps
+    // the mount fadeIn from restarting on the settled page.
+    const doneAt = css.indexOf('.page-in-done {');
+    const pushAt = css.indexOf('.page-in-push {');
+    assert.ok(doneAt > -1 && pushAt > doneAt, 'page-in-done must precede page-in-push');
+    assert.match(css, /\.page-in-done \{\s*animation: none;\s*will-change: auto;\s*\}/);
     assert.match(css, /\.page-in-push \{[^}]*animation: page-push 0\.26s var\(--motion-standard\) both;[^}]*will-change: transform;/);
     assert.match(css, /\.page-out-pop \{[^}]*position: absolute;[^}]*pointer-events: none;[^}]*animation: page-pop 0\.26s var\(--motion-standard\) both;/);
-    assert.match(css, /@media \(max-width: 1023\.98px\) and \(prefers-reduced-motion: reduce\) \{\s*\.page-in-push,\s*\.page-out-pop \{\s*animation: none !important;\s*will-change: auto !important;/);
+    assert.match(css, /@media \(max-width: 1023\.98px\) and \(prefers-reduced-motion: reduce\) \{\s*\.page-in-push,\s*\.page-out-pop,\s*\.page-origin-out \{\s*animation: none !important;\s*will-change: auto !important;/);
     assert.match(css, /@keyframes page-push \{\s*from \{ transform: translateX\(100%\); \}\s*\}/);
     assert.match(css, /@keyframes page-pop \{\s*to \{ transform: translateX\(100%\); \}\s*\}/);
 });

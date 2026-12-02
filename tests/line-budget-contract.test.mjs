@@ -24,6 +24,9 @@
 // spinners, tool-title flow — and the dropdown/reveal convergence comments);
 // app.mjs 11194 → 11192 (−2: motion-preference import + Sortable/iframe
 // reduced-motion wiring, unused isDynamicCustomProvider removed).
+// 2026-12-02 (round 3, push backdrop): app.mjs 11335 → 11340 (+5: originEl
+// tracking + page-origin-out swap) and styles.css 5882 → 5898 (+16: the
+// origin fade block + reduced-motion entry).
 // 2026-12-02 (flash fix): app.mjs 11264 → 11316 (+52: async-chunk arm wait —
 // pageEnterFx three-phase reactive binding + capped rAF poll + page-in-done
 // swap + 380ms wall clock; second round moved the whole mover lifecycle into
@@ -58,8 +61,8 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11335],
-    ['assets/css/styles.css', 5882],
+    ['src/modules/app.mjs', 11340],
+    ['assets/css/styles.css', 5898],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -80,8 +83,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11335],
-        ['assets/css/styles.css', 5882],
+        ['src/modules/app.mjs', 11340],
+        ['assets/css/styles.css', 5898],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);
