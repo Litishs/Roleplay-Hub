@@ -4207,7 +4207,9 @@ opacity: 0;
         }
 
         [data-theme='dark'] .settings-group-caption {
-            color: var(--d-text-muted);
+            /* Near-white (2026-12-02 maintainer request): the muted gray read
+               as a dead caption on dark; keep light mode untouched. */
+            color: var(--d-text-2);
         }
 
         [data-theme='dark'] .settings-group-card.is-open {
