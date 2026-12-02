@@ -158,14 +158,33 @@
                                         class="mt-1.5 text-xs text-primary-600 hover:text-primary-700 font-medium">重试</button>
                                 </div>
                                 <div v-else-if="releases && releases.length" class="space-y-2">
+                                    <!-- Per-release collapse (2026-12-03): the
+                                         full notes of five releases at once
+                                         made the section absurdly tall — the
+                                         list stays a compact header list and
+                                         notes open one release at a time. -->
                                     <div v-for="release in releases" :key="release.tag_name"
-                                        class="rounded-xl border border-gray-200 bg-white p-3">
-                                        <div class="flex items-center justify-between gap-2">
+                                        class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+                                        <button type="button" @click="toggleRelease(release.tag_name)"
+                                            class="w-full flex items-center gap-2 px-3 py-2.5 text-left select-none"
+                                            :aria-expanded="expandedRelease === release.tag_name">
                                             <span class="text-sm font-bold text-gray-700 font-mono">{{ release.tag_name }}</span>
-                                            <span class="text-[11px] text-gray-400 flex-shrink-0">{{ releaseDate(release.published_at) }}</span>
+                                            <span class="ml-auto text-[11px] text-gray-400 flex-shrink-0">{{ releaseDate(release.published_at) }}</span>
+                                            <svg :class="{'rotate-180': expandedRelease === release.tag_name}"
+                                                class="w-4 h-4 text-gray-400 flex-shrink-0 transition-transform" fill="none"
+                                                stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                            </svg>
+                                        </button>
+                                        <div class="settings-collapse" :class="{'is-open': expandedRelease === release.tag_name}"
+                                            :aria-hidden="expandedRelease !== release.tag_name" :inert="expandedRelease !== release.tag_name">
+                                            <div class="settings-collapse__inner">
+                                                <div class="settings-collapse__content">
+                                                    <div class="px-3 pb-3 text-[12px] text-gray-500 leading-relaxed release-notes-body"
+                                                        v-html="renderReleaseNotesHtml(release.body)"></div>
+                                                </div>
+                                            </div>
                                         </div>
-                                        <div class="mt-1.5 text-[12px] text-gray-500 leading-relaxed release-notes-body"
-                                            v-html="renderReleaseNotesHtml(release.body)"></div>
                                     </div>
                                     <button type="button" @click="openExternal(RELEASES_LIST_URL)"
                                         class="text-xs text-primary-600 hover:text-primary-700 font-medium">
@@ -323,6 +342,13 @@ export default {
         };
         const releaseDate = (iso) => String(iso || '').slice(0, 10);
 
+        // One release expanded at a time; headers stay collapsed by default
+        // so the closed section is just a compact list of versions.
+        const expandedRelease = ref(null);
+        const toggleRelease = (tag) => {
+            expandedRelease.value = expandedRelease.value === tag ? null : tag;
+        };
+
         // 检查更新 section: expands into the announcement (release notes +
         // browser handoff) when the shared state holds an update. The startup
         // check runs app-wide, so auto-expand the moment it lands — unless
@@ -380,7 +406,7 @@ export default {
             window.open(url, '_blank', 'noopener,noreferrer');
         };
 
-        return { ...(ctx || {}), REPO_URL, RELEASES_LIST_URL, LICENSE_URL, DEVELOPER_URL, CONTACT_EMAIL, APP_ICON_SRC, licenseOpen, updateBadge, openExternal, changelogOpen, releases, releasesState, ensureReleases, toggleChangelog, releaseDate, copyContact, updateExpanded, toggleUpdateSection, dismissUpdateCard };
+        return { ...(ctx || {}), REPO_URL, RELEASES_LIST_URL, LICENSE_URL, DEVELOPER_URL, CONTACT_EMAIL, APP_ICON_SRC, licenseOpen, updateBadge, openExternal, changelogOpen, releases, releasesState, ensureReleases, toggleChangelog, releaseDate, copyContact, updateExpanded, toggleUpdateSection, dismissUpdateCard, expandedRelease, toggleRelease };
     }
 };
 </script>

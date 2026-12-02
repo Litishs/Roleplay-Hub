@@ -88,6 +88,10 @@ test('AboutPanel renders the changelog in-app instead of jumping', () => {
     assert.match(panel, /fetchReleases/, 'release list comes from the shared checker module');
     assert.match(panel, /v-html="renderReleaseNotesHtml\(release\.body\)"/, 'notes reuse the sanitized renderer');
     assert.match(panel, /releasesState === 'failed'/, 'failure state must offer a retry, not a dead end');
+    // Per-release collapse (2026-12-03): five full notes at once made the
+    // section absurdly tall — notes open one release at a time.
+    assert.match(panel, /toggleRelease\(release\.tag_name\)/, 'each release header toggles its own notes');
+    assert.match(panel, /expandedRelease\.value === tag \? null : tag/, 'only one release stays expanded');
 });
 
 test('hero shows the real launcher icon without a placeholder block', () => {
