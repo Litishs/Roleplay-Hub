@@ -63,13 +63,14 @@ test('AboutPanel keeps the attribution complete', () => {
 });
 
 test('the update announcement lives on the About page, not the settings footer', () => {
-    // The settings-footer UpdateChecker card retired (2026-12-02); update
-    // notices render on the About page against the shared update state.
+    // The 检查更新 row expands into the announcement (auto-expanded when an
+    // update lands), replacing both the retired footer card and the plain
+    // link row (2026-12-02).
     const panel = read('src/components/views/AboutPanel.vue');
     const settings = read('src/components/views/SettingsPanel.vue');
-    assert.match(panel, /发现新版本/, 'announcement card rendered on the About page');
-    assert.match(panel, /v-if="updateAvailable && !updateNoticeDismissedToday"/, 'card gates on availability and today dismissal');
-    assert.match(panel, /@click="openReleasePage\(\)"/, 'download still hands off to the browser');
+    assert.match(panel, /@click="toggleUpdateSection"/, 'row toggles the announcement section');
+    assert.match(panel, /aria-controls="about-update-panel"/, 'expansion is a settings-collapse like the changelog');
+    assert.match(panel, /@click="dismissUpdateCard"/, '今日不再提示 collapses the section for today');
     assert.doesNotMatch(settings, /UpdateChecker/, 'the settings footer card is gone');
 });
 

@@ -25,48 +25,17 @@
             </p>
         </section>
 
-        <!-- Update announcement (moved here from the retired settings-footer
-             UpdateChecker card, 2026-12-02): same sanitized release notes,
-             same "today only" dismissal, download still handed to the
-             browser. Bindings all come from the shared update state. -->
-        <div v-if="updateAvailable && !updateNoticeDismissedToday"
-            class="mb-3 rounded-2xl border border-gray-200 bg-white overflow-hidden shadow-sm">
-            <div class="px-4 pt-3 pb-2 border-b border-gray-100 flex items-start justify-between gap-3">
-                <div>
-                    <h4 class="text-sm font-bold text-gray-900 flex items-center gap-1.5">
-                        <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
-                        </svg>
-                        发现新版本
-                    </h4>
-                    <p class="text-[11px] text-gray-500 font-mono mt-0.5">
-                        <template v-if="appVersionName">v{{ appVersionName }} → </template>v{{ latestVersionName }}
-                    </p>
-                </div>
-                <button @click="dismissUpdateNoticeToday"
-                    class="text-[11px] text-gray-400 hover:text-gray-600 transition-colors shrink-0 p-2.5 -m-2.5">
-                    今日不再提示
-                </button>
-            </div>
-            <div class="px-4 py-3 max-h-48 overflow-y-auto text-[13px] text-gray-600 leading-relaxed release-notes-body"
-                v-html="renderReleaseNotesHtml(updateInfo && updateInfo.body)"></div>
-            <div class="px-4 pb-3">
-                <button @click="openReleasePage()" :disabled="checkingUpdate"
-                    class="w-full py-2.5 bg-primary-600 hover:bg-primary-700 text-white text-sm font-bold rounded-xl shadow-md transition-all disabled:opacity-60">
-                    前往发布页更新
-                </button>
-                <p class="mt-2 text-[11px] text-gray-400 text-center">在浏览器中下载 APK 后安装</p>
-            </div>
-        </div>
-
             <!-- 更新 -->
             <section class="settings-group" aria-labelledby="about-group-update">
                 <h3 id="about-group-update" class="settings-group-caption">更新</h3>
                 <div class="settings-group-card">
-                    <!-- Same shared update state as the settings footer: the
-                         badge mirrors what the footer card would show. -->
-                    <button type="button" @click="checkForUpdates(true)" :disabled="checkingUpdate"
-                        class="settings-accordion-trigger settings-link-row">
+                    <!-- Announcement card folded into the row (2026-12-02): the
+                         expand shows the sanitized release notes + browser
+                         handoff when an update exists; the section auto-expands
+                         once the shared startup check finds one (unless the
+                         user dismissed it for today). -->
+                    <button type="button" @click="toggleUpdateSection"
+                        class="settings-accordion-trigger" :aria-expanded="updateExpanded" aria-controls="about-update-panel">
                         <span class="settings-accordion-icon">
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -78,11 +47,39 @@
                             <span class="settings-accordion-description">新版本在浏览器中下载安装</span>
                         </span>
                         <span class="settings-accordion-badge" :class="updateBadge.className" :title="updateBadge.title">{{ updateBadge.text }}</span>
-                        <svg class="settings-collapse-chevron settings-accordion-chevron" fill="none"
+                        <svg :class="{'rotate-180': updateExpanded}"
+                            class="settings-collapse-chevron settings-accordion-chevron" fill="none"
                             stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
                         </svg>
                     </button>
+                    <div id="about-update-panel" class="settings-collapse" :class="{'is-open': updateExpanded}"
+                        :aria-hidden="!updateExpanded" :inert="!updateExpanded">
+                        <div class="settings-collapse__inner">
+                            <div class="settings-collapse__content settings-panel-body">
+                                <div v-if="checkingUpdate" class="py-2 text-center text-xs text-gray-400">
+                                    正在检查更新…
+                                </div>
+                                <template v-else-if="updateAvailable && updateInfo">
+                                    <div class="rounded-xl border border-gray-200 bg-white p-3 text-[13px] text-gray-600 leading-relaxed release-notes-body max-h-48 overflow-y-auto"
+                                        v-html="renderReleaseNotesHtml(updateInfo.body)"></div>
+                                    <button type="button" @click="openReleasePage()" :disabled="checkingUpdate"
+                                        class="mt-2 w-full py-2.5 bg-primary-600 hover:bg-primary-700 text-white text-sm font-bold rounded-xl shadow-md transition-all disabled:opacity-60">
+                                        前往发布页更新
+                                    </button>
+                                    <div class="mt-1.5 flex items-center justify-between gap-2">
+                                        <p class="text-[11px] text-gray-400">在浏览器中下载 APK 后安装</p>
+                                        <button type="button" @click="dismissUpdateCard"
+                                            class="text-[11px] text-gray-400 hover:text-gray-600 transition-colors shrink-0">今日不再提示</button>
+                                    </div>
+                                </template>
+                                <div v-else class="py-2 text-center">
+                                    <button type="button" @click="checkForUpdates(true)"
+                                        class="text-xs text-primary-600 hover:text-primary-700 font-medium">未发现新版本 · 重新检查</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </section>
 
@@ -275,7 +272,7 @@
 </template>
 
 <script>
-import { computed, inject, ref } from "vue";
+import { computed, inject, ref, watch } from "vue";
 // Local registration: the app-level global components do not resolve inside
 // async view chunks (same as ApiConfigPage).
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
@@ -326,11 +323,33 @@ export default {
         };
         const releaseDate = (iso) => String(iso || '').slice(0, 10);
 
+        // 检查更新 section: expands into the announcement (release notes +
+        // browser handoff) when the shared state holds an update. The startup
+        // check runs app-wide, so auto-expand the moment it lands — unless
+        // the user dismissed it for today; opening the row by hand always
+        // shows what is known.
+        const updateExpanded = ref(false);
+        const toggleUpdateSection = () => {
+            updateExpanded.value = !updateExpanded.value;
+        };
+        watch(() => readCtx(ctx?.updateAvailable), (available) => {
+            if (available && !readCtx(ctx?.updateNoticeDismissedToday)) updateExpanded.value = true;
+        }, { immediate: true });
+        const dismissUpdateCard = () => {
+            // ctx helpers are not in this closure's scope — resolve them off
+            // the injected context (same readCtx pattern as updateBadge).
+            const dismiss = readCtx(ctx?.dismissUpdateNoticeToday);
+            if (typeof dismiss === 'function') dismiss();
+            updateExpanded.value = false;
+        };
+
         // Email stays on the page (displayed inline); tapping copies it via
         // the shared native-first clipboard helper.
         const copyContact = async () => {
-            const written = await writeClipboardText(CONTACT_EMAIL);
-            showToast(written ? '已复制联系邮箱' : '复制失败', written ? 'success' : 'error');
+            const write = readCtx(ctx?.writeClipboardText);
+            const toast = readCtx(ctx?.showToast);
+            const written = typeof write === 'function' ? await write(CONTACT_EMAIL) : false;
+            if (typeof toast === 'function') toast(written ? '已复制联系邮箱' : '复制失败', written ? 'success' : 'error');
         };
 
         // Badge mirrors the shared update state (checking / update available),
@@ -361,7 +380,7 @@ export default {
             window.open(url, '_blank', 'noopener,noreferrer');
         };
 
-        return { ...(ctx || {}), REPO_URL, RELEASES_LIST_URL, LICENSE_URL, DEVELOPER_URL, CONTACT_EMAIL, APP_ICON_SRC, licenseOpen, updateBadge, openExternal, changelogOpen, releases, releasesState, ensureReleases, toggleChangelog, releaseDate, copyContact };
+        return { ...(ctx || {}), REPO_URL, RELEASES_LIST_URL, LICENSE_URL, DEVELOPER_URL, CONTACT_EMAIL, APP_ICON_SRC, licenseOpen, updateBadge, openExternal, changelogOpen, releases, releasesState, ensureReleases, toggleChangelog, releaseDate, copyContact, updateExpanded, toggleUpdateSection, dismissUpdateCard };
     }
 };
 </script>

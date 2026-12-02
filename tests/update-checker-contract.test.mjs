@@ -129,18 +129,21 @@ test("build type (release/debug) is bridged from native to the version footer", 
     assert.match(app, /appVersionName, appVersionCode, appBuildType, checkForUpdates/);
 });
 
-test("AboutPanel shows the inline update card with dismiss + release page", () => {
-    // The announcement card moved from the settings footer (UpdateChecker,
-    // retired 2026-12-02) onto the About page. It still gates on update
-    // availability and today's dismissal.
-    assert.match(aboutPanelHtml, /v-if="updateAvailable && !updateNoticeDismissedToday"/);
-    assert.match(aboutPanelHtml, /@click="dismissUpdateNoticeToday"/);
-    assert.match(aboutPanelHtml, /v-html="renderReleaseNotesHtml\(updateInfo && updateInfo\.body\)"/);
-    // The update action opens the release page in the browser; the WebView
-    // cannot download GitHub release assets itself.
+test("AboutPanel folds the update announcement into the 检查更新 section", () => {
+    // The standalone card folded into the row (2026-12-02): the expansion
+    // shows the sanitized notes and the browser handoff, auto-expands when
+    // the shared startup check finds an update, and dismissal collapses it
+    // for the day.
+    assert.match(aboutPanelHtml, /v-html="renderReleaseNotesHtml\(updateInfo\.body\)"/);
     assert.match(aboutPanelHtml, /@click="openReleasePage\(\)"/);
     assert.match(aboutPanelHtml, /前往发布页更新/);
     assert.ok(!/downloadProgress/.test(aboutPanelHtml), "no download progress in the card");
+    // Auto-expand rides the shared state; dismissal collapses for today and
+    // resolves the shared helper off the injected context (bare identifiers
+    // are not in the setup closure — found by the 2026-12-02 device check).
+    assert.match(aboutPanelHtml, /watch\(\(\) => readCtx\(ctx\?\.updateAvailable\)/);
+    assert.match(aboutPanelHtml, /const dismiss = readCtx\(ctx\?\.dismissUpdateNoticeToday\);/);
+    assert.match(aboutPanelHtml, /updateExpanded\.value = false;/);
     // The old component is gone for good: no import, no footer usage.
     assert.doesNotMatch(app, /UpdateChecker\.vue/);
 });
