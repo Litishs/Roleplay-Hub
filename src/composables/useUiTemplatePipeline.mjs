@@ -24,6 +24,19 @@ import engine from '../modules/ui-template-engine.mjs';
 
 const { parseUiTemplateUpdateJson, normalizeUiTemplateUpdateList, applyUiTemplateUpdateListToTemplate } = engine || {};
 
+// JSON.parse SyntaxErrors quote raw model output, so a parse failure must
+// never travel upward with its original message: console.warn diagnostics and
+// the visible failure banner would both leak reply text (same privacy class
+// as 79e10fa). Re-throw with a content-free descriptor instead; retry
+// classification is unchanged (no `status`, treated as non-retryable).
+const parseUpdateJsonWithoutPlaintext = (content) => {
+    try {
+        return parseUiTemplateUpdateJson(content);
+    } catch (error) {
+        throw new Error(`UI模板返回不是有效 JSON（长度 ${String(content ?? '').length}）`);
+    }
+};
+
 export function useUiTemplatePipeline(deps) {
     const {
         // settings / status / chat-template state
@@ -333,8 +346,7 @@ export function useUiTemplatePipeline(deps) {
                             const data = await response.json();
                             if (!isCurrentRun()) return false;
                             const content = data.choices?.[0]?.message?.content || '';
-                            console.log('[UI模板变量分析] 合并请求原始返回:', content);
-                            const updates = normalizeUiTemplateUpdateList(parseUiTemplateUpdateJson(content));
+                            const updates = normalizeUiTemplateUpdateList(parseUpdateJsonWithoutPlaintext(content));
                             recordApiUsage(getApiUsagePayload(data), {
                                 type: 'ui_template_batch',
                                 model: batchModel,
@@ -430,8 +442,7 @@ export function useUiTemplatePipeline(deps) {
                                 const data = await response.json();
                                 if (!isCurrentRun()) return;
                                 const content = data.choices?.[0]?.message?.content || '';
-                                console.log(`[UI模板变量分析] ${template.name || template.id} 原始返回:`, content);
-                                const parsed = parseUiTemplateUpdateJson(content);
+                                const parsed = parseUpdateJsonWithoutPlaintext(content);
                                 const updates = normalizeUiTemplateUpdates(parsed);
                                 recordApiUsage(getApiUsagePayload(data), {
                                     type: 'ui_template',

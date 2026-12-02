@@ -48,6 +48,12 @@
 // 2026-12-01 (motion plan P1): styles.css 5700 → 5740 (+37: the shared
 // rph-modal enter/leave block replacing per-modal animate-fade-in, plus its
 // reduced-motion kill-list coverage).
+// 2026-12-01 (device findings fixes, merged in after the motion stack):
+// provider switch resets the stale connection status, the outgoing-key sync
+// refuses deleted providers plus the removeProvider sweep, dynamic names
+// resolve in getProviderDisplayName; its unused isDynamicCustomProvider
+// removal deduped against motion P0's. app.mjs 11340 → 11358 (+18 net);
+// styles.css unchanged — the chip menu teleports to body and reuses classes.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -61,7 +67,7 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11340],
+    ['src/modules/app.mjs', 11358],
     ['assets/css/styles.css', 5898],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
@@ -83,7 +89,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11340],
+        ['src/modules/app.mjs', 11358],
         ['assets/css/styles.css', 5898],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
