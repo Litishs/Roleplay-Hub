@@ -92,7 +92,10 @@ test('the dark block defines the component palette used by the rules', async () 
         '--d-border-strong': '#3a3a3a',
         '--d-text-muted': '#8c8c8c',
         '--d-text-label': '#9a9a9a',
-        '--d-text-value': '#b0b0b0',
+        // #c6c6c6 (2026-12-02 readability bump from #b0b0b0): the compact
+        // values render at 12px CJK where the old shade read as illegible
+        // gray-on-dark despite passing WCAG numerically.
+        '--d-text-value': '#c6c6c6',
         '--d-accent': '#93c5fd'
     };
     for (const [name, value] of Object.entries(expected)) {

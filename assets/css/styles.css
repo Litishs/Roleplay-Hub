@@ -2503,7 +2503,9 @@
             .settings-accordion-value,
             .settings-accordion-summary {
                 max-width: 8rem;
-                font-size: 0.6875rem;
+                /* Keep the desktop 12px: 11px CJK values were reported
+                   unreadable (2026-12-02); ellipsis absorbs the tighter fit. */
+                font-size: 0.75rem;
             }
 
             .settings-accordion-badge {
@@ -4182,7 +4184,7 @@ opacity: 0;
             --d-border-strong: #3a3a3a; /* focus rings, emphasis borders */
             --d-text-muted: #8c8c8c;    /* captions */
             --d-text-label: #9a9a9a;    /* field labels */
-            --d-text-value: #b0b0b0;    /* compact values, badges */
+            --d-text-value: #c6c6c6;    /* compact values, badges (10.2:1 on the surface card — 11px CJK needs more than the 8:1 #b0b0b0 gave to stay legible) */
             --d-accent: #93c5fd;        /* primary text/accents in dark */
             /* Same card recipe, dark values. */
             --surface-card-bg: #1a1a1a;
