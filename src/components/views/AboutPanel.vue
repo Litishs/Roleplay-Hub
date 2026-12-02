@@ -1,5 +1,5 @@
 <template>
-    <div v-if="currentView === 'about' || pageOriginHold.includes('about')" class="management-view">
+    <div v-if="currentView === 'about' || pageOriginHold.includes('about')" class="management-view about-page">
         <settings-page-header title="关于" @back="goBack">
             <template #icon>
                 <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

@@ -70,6 +70,17 @@ test('AboutPanel renders the changelog in-app instead of jumping', () => {
     assert.match(panel, /releasesState === 'failed'/, 'failure state must offer a retry, not a dead end');
 });
 
+test('about rows keep their description line on narrow screens', () => {
+    // The settings compaction hides .settings-accordion-description on phones;
+    // on the About page that line IS the content (repo URL, email), so the
+    // page opts back in the same way the hub rows do (2026-12-02 device check).
+    const panel = read('src/components/views/AboutPanel.vue');
+    assert.match(panel, /class="management-view about-page"/, 'page must carry the about-page opt-in class');
+    const styles = read('assets/css/styles.css');
+    assert.match(styles, /\.about-page \.settings-accordion-description\s*\{\s*display: block;\s*\}/,
+        'the narrow-screen compaction must not eat the about rows second line');
+});
+
 test('contact info displays in-app; email copies instead of a mailto jump', () => {
     const panel = read('src/components/views/AboutPanel.vue');
     assert.match(panel, /c18207139661@outlook\.com/, 'contact email missing');
