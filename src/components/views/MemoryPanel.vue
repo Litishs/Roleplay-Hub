@@ -680,33 +680,34 @@
                     </div>
                 </div>
 
-            </div>
-
-            <!-- World Info View -->
-
-            <!-- M2: full text of a ledger entry, opened by clicking a TOC row. -->
-            <div v-if="memoryEntryDetail"
-                class="fixed inset-0 z-[90] flex items-center justify-center bg-gray-900/40 backdrop-blur-sm p-4"
-                @click.self="memoryEntryDetail = null">
-                <div
-                    class="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-gray-200 max-h-[80vh] flex flex-col overflow-hidden">
-                    <div class="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between gap-3 flex-shrink-0">
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <span v-if="memoryEntryDetail.ref"
-                                class="text-xs font-mono font-bold text-primary-700 bg-primary-50 border border-primary-100 rounded-md px-2 py-0.5">M{{ memoryEntryDetail.ref }}</span>
-                            <span class="text-sm font-bold text-gray-800">记忆原文</span>
-                            <span v-if="memoryEntryDetail.stale" class="text-[10px] text-amber-600">已失效</span>
+                <!-- M2: full text of a ledger entry, opened by clicking a TOC row.
+                     Kept INSIDE the root element: the component must stay
+                     single-root or Vue drops the index.html fallthrough attrs
+                     (data-page-view / pageEnterFxClass) that the page-transition
+                     machinery reads (see component-root-fallthrough contract). -->
+                <div v-if="memoryEntryDetail"
+                    class="fixed inset-0 z-[90] flex items-center justify-center bg-gray-900/40 backdrop-blur-sm p-4"
+                    @click.self="memoryEntryDetail = null">
+                    <div
+                        class="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-gray-200 max-h-[80vh] flex flex-col overflow-hidden">
+                        <div class="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between gap-3 flex-shrink-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span v-if="memoryEntryDetail.ref"
+                                    class="text-xs font-mono font-bold text-primary-700 bg-primary-50 border border-primary-100 rounded-md px-2 py-0.5">M{{ memoryEntryDetail.ref }}</span>
+                                <span class="text-sm font-bold text-gray-800">记忆原文</span>
+                                <span v-if="memoryEntryDetail.stale" class="text-[10px] text-amber-600">已失效</span>
+                            </div>
+                            <button type="button" @click="memoryEntryDetail = null"
+                                class="text-gray-400 hover:text-gray-700 transition-colors p-1.5 rounded-full hover:bg-gray-100">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
+                                    </path>
+                                </svg>
+                            </button>
                         </div>
-                        <button type="button" @click="memoryEntryDetail = null"
-                            class="text-gray-400 hover:text-gray-700 transition-colors p-1.5 rounded-full hover:bg-gray-100">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12">
-                                </path>
-                            </svg>
-                        </button>
+                        <p class="px-5 py-3 text-xs text-gray-500 whitespace-pre-line leading-relaxed overflow-y-auto custom-scrollbar flex-1">{{
+                            memoryEntryDetail.text }}</p>
                     </div>
-                    <p class="px-5 py-3 text-xs text-gray-500 whitespace-pre-line leading-relaxed overflow-y-auto custom-scrollbar flex-1">{{
-                        memoryEntryDetail.text }}</p>
                 </div>
             </div>
 </template>

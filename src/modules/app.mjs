@@ -721,6 +721,13 @@ const __app = createApp({
                             pageWaitRaf = requestAnimationFrame(arm);
                             return;
                         }
+                        // Chunk never mounted (slow dev compile, blocked import):
+                        // give up on the slide. Park the binding in the done
+                        // phase — a lingering 'hold' would leave the panel
+                        // permanently invisible, and the pending lift would
+                        // otherwise restart the bare panel's mount fadeIn
+                        // (the "page flashes once" failure mode).
+                        pageEnterFx.phase = 'done';
                         endPageFx();
                         return;
                     }
