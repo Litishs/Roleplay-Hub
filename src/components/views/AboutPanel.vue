@@ -61,7 +61,7 @@
                                     正在检查更新…
                                 </div>
                                 <template v-else-if="updateAvailable && updateInfo">
-                                    <div class="rounded-xl border border-gray-200 bg-white p-3 text-[13px] text-gray-600 leading-relaxed release-notes-body max-h-48 overflow-y-auto"
+                                    <div class="text-[13px] text-gray-600 leading-relaxed release-notes-body max-h-48 overflow-y-auto"
                                         v-html="renderReleaseNotesHtml(updateInfo.body)"></div>
                                     <button type="button" @click="openReleasePage()" :disabled="checkingUpdate"
                                         class="mt-2 w-full py-2.5 bg-primary-600 hover:bg-primary-700 text-white text-sm font-bold rounded-xl shadow-md transition-all disabled:opacity-60">

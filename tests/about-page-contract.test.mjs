@@ -74,6 +74,14 @@ test('the update announcement lives on the About page, not the settings footer',
     assert.doesNotMatch(settings, /UpdateChecker/, 'the settings footer card is gone');
 });
 
+test('the settings entry advertises a pending update on the right', () => {
+    // Maintainer request (2026-12-03): with an update available the 关于 row
+    // shows the green 有新版本 badge instead of the plain version value.
+    const settings = read('src/components/views/SettingsPanel.vue');
+    assert.match(settings, /v-if="updateAvailable && latestVersionName" class="settings-accordion-badge settings-accordion-badge--ok">有新版本</);
+    assert.match(settings, /v-else-if="appVersionName" class="settings-accordion-value font-mono">v\{\{ appVersionName \}\}</);
+});
+
 test('AboutPanel renders the changelog in-app instead of jumping', () => {
     const panel = read('src/components/views/AboutPanel.vue');
     assert.match(panel, /toggleChangelog/, 'changelog row expands in place');

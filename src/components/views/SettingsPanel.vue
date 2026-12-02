@@ -304,7 +304,12 @@
                                     <span class="settings-accordion-title">关于 Roleplay Hub</span>
                                     <span class="settings-accordion-description">版本、更新与开源许可</span>
                                 </span>
-                                <span v-if="appVersionName" class="settings-accordion-value font-mono">v{{ appVersionName }}</span>
+                                <!-- A pending update advertises itself here so
+                                     the About page gets a reason to be opened
+                                     (maintainer request 2026-12-03); otherwise
+                                     the row shows the running version. -->
+                                <span v-if="updateAvailable && latestVersionName" class="settings-accordion-badge settings-accordion-badge--ok">有新版本</span>
+                                <span v-else-if="appVersionName" class="settings-accordion-value font-mono">v{{ appVersionName }}</span>
                                 <svg class="settings-collapse-chevron settings-accordion-chevron" fill="none"
                                     stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
