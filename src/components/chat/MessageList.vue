@@ -759,7 +759,15 @@ export default {
       const summaries = ctx?.memorySummaries;
       return String(summaries?.short || summaries?.long || '').trim();
     });
-    return { ...(ctx || {}), canSwipeGesture, onBubbleTouchStart, onBubbleTouchMove, onBubbleTouchEnd, onBubbleTouchCancel, recapExpanded, recapDismissed, chatRecapText };
+    // isStepDetailOpen / toggleStepDetail MUST be in the return: the timeline
+    // template evaluates them for every thinking/tool card, and 52ef776
+    // shipped them defined-but-unreturned - the render context resolved them
+    // to undefined, so any conversation whose render window holds a
+    // thinking/tool message threw "e.isStepDetailOpen is not a function"
+    // mid-patch, Vue dropped the whole message-list subtree, and the chat
+    // opened as frame-with-blank-messages (2026-12-03 device finding; the
+    // desktop repro never saw it because plain-text seeds carry no timeline).
+    return { ...(ctx || {}), canSwipeGesture, onBubbleTouchStart, onBubbleTouchMove, onBubbleTouchEnd, onBubbleTouchCancel, isStepDetailOpen, toggleStepDetail, recapExpanded, recapDismissed, chatRecapText };
   }
 };
 </script>

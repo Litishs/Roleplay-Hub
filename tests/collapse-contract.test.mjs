@@ -53,6 +53,19 @@ test('the four <details> accordions are button[aria-expanded] + settings-collaps
   assert.match(uiTemplate, /const htmlTemplateOpen = ref\(false\);/);
 });
 
+test('MessageList setup returns the timeline step handlers the template calls', async () => {
+  // 52ef776 wired isStepDetailOpen/toggleStepDetail into the timeline
+  // template but never added them to the setup return: the render context
+  // resolved them to undefined, every conversation whose render window holds
+  // a thinking/tool message threw "e.isStepDetailOpen is not a function"
+  // mid-patch, and Vue dropped the whole message-list subtree - the chat
+  // opened as frame-with-blank-messages on device (2026-12-03). Desktop seeds
+  // carried plain-text floors (no timeline card), so only real stored
+  // conversations with reasoning/tool floors hit it. Pin the return wiring.
+  const list = await read('src/components/chat/MessageList.vue');
+  assert.match(list, /return \{ \.\.\.\(ctx \|\| \{\}\), canSwipeGesture, onBubbleTouchStart, onBubbleTouchMove, onBubbleTouchEnd, onBubbleTouchCancel, isStepDetailOpen, toggleStepDetail, recapExpanded, recapDismissed, chatRecapText \};/);
+});
+
 test('every converted body folds through the shared settings-collapse grid', async () => {
   for (const file of [
     'src/components/chat/MessageList.vue',
