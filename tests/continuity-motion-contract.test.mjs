@@ -140,3 +140,22 @@ test('the ui-select menu grows out of the trigger edge and staggers its entries'
     assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.rph-select-menu,[\s\S]{0,300}animation: none !important;/,
         'menu growth and stagger collapse under reduced motion');
 });
+
+test('the apiw chip menu grows out of the press point with staggered entries', async () => {
+    const src = await read('src/components/views/ApiConfigPage.vue');
+    // The clamp records whether the press sat outside the clamped rect, so
+    // the growth origin can flip to the clamped edge.
+    assert.match(src, /flipX: x > maxX,\s*\n\s*flipY: y > maxY,/);
+    assert.match(src, /<transition name="rph-chipmenu">/);
+    assert.match(src, /<transition name="rph-chipmenu-fade">/);
+    assert.match(src, /\{ 'is-flip-x': chipMenu\.flipX, 'is-flip-y': chipMenu\.flipY \}/);
+    assert.match(src, /style="--item-i: 0"/);
+
+    const css = await read('assets/css/styles.css');
+    assert.match(css, /\.apiw-chip-menu \{\s*transform-origin: top left;\s*\}/);
+    for (const [cls, origin] of [['is-flip-x', 'top right'], ['is-flip-y', 'bottom left'], ['is-flip-x\\.is-flip-y', 'bottom right']]) {
+        assert.match(css, new RegExp(`\\.apiw-chip-menu\\.${cls} \\{\\s*transform-origin: ${origin.replace(/ /g, ' ')};\\s*\\}`));
+    }
+    assert.match(css, /\.rph-chipmenu-enter-active \.apiw-menu-item \{\s*animation: apiw-menu-item-in var\(--motion-fast\) var\(--motion-standard\) both;\s*animation-delay: calc\(var\(--item-i, 0\) \* 25ms\);\s*\}/);
+    assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.rph-chipmenu-enter-active,[\s\S]{0,400}animation: none !important;/);
+});

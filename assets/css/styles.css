@@ -5922,6 +5922,78 @@ opacity: 0;
     transition: background-color 0.15s;
 }
 
+/* Chip long-press menu entrance (continuity spec pattern f, 2026-12-04):
+   the panel grows out of the press point, so the scale origin follows the
+   clamp flip (ApiConfigPage stores flipX/flipY when the press sat outside
+   the clamped rect). Items ride the spec's 25ms rhythm during the enter
+   phase only; the leave is the whole-panel fade. */
+.apiw-chip-menu {
+    transform-origin: top left;
+}
+
+.apiw-chip-menu.is-flip-x {
+    transform-origin: top right;
+}
+
+.apiw-chip-menu.is-flip-y {
+    transform-origin: bottom left;
+}
+
+.apiw-chip-menu.is-flip-x.is-flip-y {
+    transform-origin: bottom right;
+}
+
+.rph-chipmenu-enter-active {
+    transition: opacity 0.15s ease-out, transform 0.15s var(--motion-standard);
+}
+
+.rph-chipmenu-enter-active .apiw-menu-item {
+    animation: apiw-menu-item-in var(--motion-fast) var(--motion-standard) both;
+    animation-delay: calc(var(--item-i, 0) * 25ms);
+}
+
+.rph-chipmenu-leave-active {
+    transition: opacity 0.12s ease-in, transform 0.12s ease-in;
+}
+
+.rph-chipmenu-enter-from {
+    opacity: 0;
+    transform: scale(0.9);
+}
+
+.rph-chipmenu-leave-to {
+    opacity: 0;
+    transform: scale(0.96);
+}
+
+@keyframes apiw-menu-item-in {
+    from { opacity: 0; transform: translateY(3px); }
+}
+
+.rph-chipmenu-fade-enter-active,
+.rph-chipmenu-fade-leave-active {
+    transition: opacity 0.15s ease-out;
+}
+
+.rph-chipmenu-fade-enter-from,
+.rph-chipmenu-fade-leave-to {
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rph-chipmenu-enter-active,
+    .rph-chipmenu-leave-active,
+    .rph-chipmenu-fade-enter-active,
+    .rph-chipmenu-fade-leave-active {
+        transition-duration: 0.01ms !important;
+    }
+
+    .rph-chipmenu-enter-active .apiw-menu-item {
+        animation: none !important;
+        animation-delay: 0s !important;
+    }
+}
+
 .apiw-menu-item:hover {
     background: rgb(var(--bg-gray-100));
 }

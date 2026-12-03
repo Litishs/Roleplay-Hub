@@ -119,6 +119,10 @@
 // 6133 (+35 — the rph-select-menu grow origin pair, the option-in stagger
 // keyframes with the 25ms/8-step cap, and its reduced-motion block; the
 // template-side changes live in ui-select.mjs which is not budgeted).
+// 2026-12-04 (continuity spec item 5, chip menu): styles.css 6133 → 6205
+// (+57 — the apiw-chip-menu grow-origin quartet, the enter/leave transitions,
+// the item-in stagger keyframes, the backdrop fade pair and its
+// reduced-motion block).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -133,7 +137,7 @@ const countLines = async (path) => {
 
 const BUDGETS = [
     ['src/modules/app.mjs', 11587],
-    ['assets/css/styles.css', 6133],
+    ['assets/css/styles.css', 6205],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -155,7 +159,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 11587],
-        ['assets/css/styles.css', 6133],
+        ['assets/css/styles.css', 6205],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);
