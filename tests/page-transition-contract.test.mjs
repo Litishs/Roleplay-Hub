@@ -71,8 +71,10 @@ test('app.mjs wires the sheet-first push and the real-DOM pop into the currentVi
     // PAINTED - wait for the element, then two frames of layout+paint,
     // capped at 3s. A timer-driven reveal would lift the sheet while a slow
     // phone is still laying out the chat subtree: blank wallpaper (2026-12-03
-    // device finding).
-    assert.match(app, /pageFxTimer = setTimeout\(\(\) => \{\s*pageSheet\.phase = 'settled';\s*const deadline = performance\.now\(\) \+ 3000;\s*const waitPaint = \(\) => \{\s*const el = shellEl\(to\);\s*if \(!el && performance\.now\(\) < deadline\) \{\s*requestAnimationFrame\(waitPaint\);\s*return;\s*\}\s*requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => \{\s*pageEnterFx\.phase = 'reveal';\s*pageFxTimer = setTimeout\(endPageFx, 160\);\s*\}\)\);\s*\};\s*waitPaint\(\);\s*\}, 240\);/);
+    // device finding). An early-armed push spent the slide budget while the
+    // loads ran (sheet started at the tap), so the landing waits only the
+    // remaining time, never a fresh 240ms.
+    assert.match(app, /pageFxTimer = setTimeout\(\(\) => \{\s*pageSheet\.phase = 'settled';\s*const deadline = performance\.now\(\) \+ 3000;\s*const waitPaint = \(\) => \{\s*const el = shellEl\(to\);\s*if \(!el && performance\.now\(\) < deadline\) \{\s*requestAnimationFrame\(waitPaint\);\s*return;\s*\}\s*requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => \{\s*pageEnterFx\.phase = 'reveal';\s*pageFxTimer = setTimeout\(endPageFx, 160\);\s*\}\)\);\s*\};\s*waitPaint\(\);\s*\}, Math\.max\(0, 240 - sheetElapsed\)\);/);
     // endPageFx parks a finished transition in the done phase (binding side)
     // and lifts the sheet - even on the teardown path (rapid taps).
     assert.match(app, /if \(pageFx\.enterView && pageEnterFx\.view === pageFx\.enterView\) \{\s*pageEnterFx\.phase = 'done';/);
@@ -88,6 +90,41 @@ test('app.mjs wires the sheet-first push and the real-DOM pop into the currentVi
     assert.match(app, /pageFxTimer = setTimeout\(endPageFx, 380\);/);
     // The template must see the hold flags and the sheet state.
     assert.match(app, /isRootTextFocused, pageOriginHold, pageTransitioning, pageEnterFxClass, pageSheet, showDescriptionPanel/);
+});
+
+test('the push is armed at the tap: early sheet, consumed landing, aborted retract', async () => {
+    const app = await read('src/modules/app.mjs');
+    const cardOps = await read('src/composables/useCardOperations.mjs');
+    const css = await read('assets/css/styles.css');
+    // 2026-12-03 device finding: tap -> sheet-start was the whole load
+    // latency (915ms on a 90-floor conversation) because selectCharacter
+    // flips currentView only AFTER the native reads and the markdown render.
+    // The push is now ARMED at commit time: the empty sheet slides within a
+    // frame of the tap and the loads happen underneath it. This completes
+    // the sheet-first principle - the load can delay neither the animation's
+    // smoothness NOR its start.
+    assert.match(app, /const beginEarlyPagePush = \(to\) => \{[\s\S]{0,500}pageSheet\.phase = 'slide';/);
+    // Guards mirror the watcher: never armed on wide screens, during
+    // generation, with a transition in flight, or re-arming.
+    assert.match(app, /if \(pageTransitioning\.value \|\| currentView\.value === to \|\| earlyPagePush\.to\s*\n?\s*\|\| wide \|\| isGenerating\.value \|\| isRemoteGenerating\.value\) return false;/);
+    // The watcher consumes the armed push at the flip: the landing timer
+    // waits only the slide's REMAINING time (the sheet usually long landed).
+    assert.match(app, /const early = earlyPagePush\.to === to;\s*\n\s*const sheetElapsed = early \? performance\.now\(\) - earlyPagePush\.startedAt : 0;\s*\n\s*if \(early\) earlyPagePush\.to = null;/);
+    // A flip that will not land the armed push (diverted navigation, or the
+    // direction resolved as 'none'/'pop') retracts it - the sheet must never
+    // sit landed over an unrevealed page.
+    assert.match(app, /if \(earlyPagePush\.to && \(to !== earlyPagePush\.to \|\| direction !== 'push'\)\) \{\s*abortEarlyPagePush\(\);\s*\}/);
+    // Abort: the sheet slides back out, the origin is restored, the phases
+    // cleared - and the teardown only claims what is still ours.
+    assert.match(app, /const abortEarlyPagePush = \(\) => \{[\s\S]{0,700}pageSheet\.phase = 'retract';/);
+    assert.match(app, /if \(pageSheet\.phase === 'retract'\) \{\s*pageSheet\.phase = '';\s*\n?\s*pageTransitioning\.value = false;\s*\}/);
+    // selectCharacter arms right after the busy/char guards (before the
+    // first native read) and retracts on read failure.
+    assert.match(cardOps, /beginEarlyPagePush\?\.\('chat'\);/);
+    assert.match(cardOps, /abortEarlyPagePush\?\.\(\);\s*\n\s*console\.error\('Error loading chat history:', error\);/);
+    // The retract is a real animation, killed under reduced motion.
+    assert.match(css, /\.page-sheet--retract \{[^}]*animation: page-push-retract 0\.26s var\(--motion-standard\) both;[^}]*will-change: transform;/);
+    assert.match(css, /@keyframes page-push-retract \{\s*to \{ transform: translateX\(100%\); \}\s*\}/);
 });
 
 test('index.html holds every view that can push or ghost, hooks its root, and mounts the sheet', async () => {
@@ -149,8 +186,9 @@ test('styles.css gates the transition below 1024px with reduced-motion coverage'
     assert.match(css, /\.page-in-reveal \{\s*animation: page-reveal 0\.12s ease-out both;\s*\}/);
     assert.match(css, /\.page-out-pop \{[^}]*position: absolute;[^}]*pointer-events: none;[^}]*animation: page-pop 0\.26s var\(--motion-standard\) both;/);
     // Reduced motion: the sheet appears in place (still masking the load
-    // window), the reveal becomes an instant swap.
-    assert.match(css, /@media \(max-width: 1023\.98px\) and \(prefers-reduced-motion: reduce\) \{\s*\.page-in-push,\s*\.page-out-pop,\s*\.page-origin-out,\s*\.page-sheet--slide,\s*\.page-in-reveal \{\s*animation: none !important;\s*will-change: auto !important;/);
+    // window), the reveal becomes an instant swap, and a retracting sheet
+    // snaps away instead of animating.
+    assert.match(css, /@media \(max-width: 1023\.98px\) and \(prefers-reduced-motion: reduce\) \{\s*\.page-in-push,\s*\.page-out-pop,\s*\.page-origin-out,\s*\.page-sheet--slide,\s*\.page-sheet--retract,\s*\.page-in-reveal \{\s*animation: none !important;\s*will-change: auto !important;/);
     assert.match(css, /@keyframes page-push \{\s*from \{ transform: translateX\(100%\); \}\s*\}/);
     assert.match(css, /@keyframes page-pop \{\s*to \{ transform: translateX\(100%\); \}\s*\}/);
     assert.match(css, /@keyframes page-reveal \{\s*from \{ opacity: 0; \}\s*\}/);

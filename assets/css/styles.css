@@ -720,6 +720,16 @@
             animation: conversation-row-flash 0.55s var(--motion-standard) both;
         }
 
+        /* 2026-12-03 device measurement: touchend -> synthesized click took
+           283ms on this WebView - the double-tap-zoom detection wait; the
+           viewport's user-scalable=no does NOT suppress it here. touch-action:
+           manipulation removes the double-tap gesture semantics, so the click
+           lands immediately and the row flash, the early sheet and the load
+           all start ~280ms sooner. No pan/pinch semantics are affected. */
+        .conversation-row {
+            touch-action: manipulation;
+        }
+
         /* Home header band (2026-11-26). The title bar and the search field used
            to sit above the scroller, so nothing ever passed behind them and the
            acrylic recipe had nothing to blur. They now live inside the scroller
@@ -3727,6 +3737,15 @@
                 will-change: transform;
             }
 
+            /* Aborted early push (2026-12-03): the tap committed to a
+               navigation that then failed (busy stop, missing character,
+               read error), so the landed sheet slides back out over the
+               still-intact origin list. */
+            .page-sheet--retract {
+                animation: page-push-retract 0.26s var(--motion-standard) both;
+                will-change: transform;
+            }
+
             .page-out-pop {
                 position: absolute;
                 top: 0;
@@ -3766,6 +3785,7 @@
             .page-out-pop,
             .page-origin-out,
             .page-sheet--slide,
+            .page-sheet--retract,
             .page-in-reveal {
                 animation: none !important;
                 will-change: auto !important;
@@ -3774,6 +3794,10 @@
 
         @keyframes page-push {
             from { transform: translateX(100%); }
+        }
+
+        @keyframes page-push-retract {
+            to { transform: translateX(100%); }
         }
 
         @keyframes page-pop {

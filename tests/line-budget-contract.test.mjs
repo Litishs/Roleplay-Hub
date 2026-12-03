@@ -93,6 +93,16 @@
 // the chat subtree's first paint lags the mount, so a timer-driven lift
 // showed blank wallpaper): app.mjs 11413 → 11430 (+17 — the waitPaint
 // existence poll + two-frame paint wait + 3s deadline).
+// 2026-12-03 (tap-smoothness batch): app.mjs 11430 → 11571 (+141 — the
+// early-armed push (beginEarlyPagePush/abortEarlyPagePush + the watcher's
+// consume/land-remainder/retract hooks) so the sheet slides at the tap
+// instead of after the loads; the entry preview window + idle growth
+// (resetChatRenderWindowPreview + growChatRenderWindowToInitial + the
+// preview-aware floor in the length watcher); the synchronous memory clear
+// at loadCharacterMemories' head for the deferred load; loaded floors
+// render at rest (shouldAnimate false)) and styles.css 6004 → 6028 (+24 —
+// the page-sheet--retract animation, its keyframes and the reduced-motion
+// kill entry; useCardOperations.mjs is not budgeted).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -106,8 +116,8 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11430],
-    ['assets/css/styles.css', 6004],
+    ['src/modules/app.mjs', 11571],
+    ['assets/css/styles.css', 6028],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -128,8 +138,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11430],
-        ['assets/css/styles.css', 6004],
+        ['src/modules/app.mjs', 11571],
+        ['assets/css/styles.css', 6028],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

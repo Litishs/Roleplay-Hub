@@ -665,6 +665,57 @@ const __app = createApp({
             pageOriginHold.value = [];
         };
         const shellEl = (view) => document.querySelector(`.app-views [data-page-view="${view}"]`);
+        // Early push (2026-12-03 device finding: tap -> sheet-start was the
+        // whole load latency - 915ms on a 90-floor conversation): selectCharacter
+        // arms the push at commit time, so the empty sheet is sliding within a
+        // frame of the tap and the loads plus the markdown render happen
+        // underneath it. When currentView finally flips, the watcher below
+        // consumes the armed push and lands the paint-gated reveal; a diverted
+        // or failed navigation retracts the sheet over the still-intact origin.
+        const earlyPagePush = { to: null, startedAt: 0 };
+        let pageSheetRetractTimer = 0;
+        const beginEarlyPagePush = (to) => {
+            const wide = typeof window !== 'undefined' && window.innerWidth >= 1024;
+            if (pageTransitioning.value || currentView.value === to || earlyPagePush.to
+                || wide || isGenerating.value || isRemoteGenerating.value) return false;
+            earlyPagePush.to = to;
+            earlyPagePush.startedAt = performance.now();
+            pageTransitioning.value = true;
+            pageEnterFx.view = to;
+            pageEnterFx.phase = 'hold';
+            pageSheet.phase = 'slide';
+            nextTick(() => requestAnimationFrame(() => {
+                if (earlyPagePush.to !== to) return;
+                const originEl = shellEl(currentView.value);
+                if (originEl) originEl.classList.add('page-origin-out');
+                pageFx = { originEl, exitEl: null, enterView: to };
+            }));
+            return true;
+        };
+        const abortEarlyPagePush = () => {
+            if (!earlyPagePush.to) return;
+            earlyPagePush.to = null;
+            if (pageFx) {
+                if (pageFx.originEl) pageFx.originEl.classList.remove('page-origin-out');
+                if (pageFx.exitEl) pageFx.exitEl.classList.remove('page-out-pop');
+                pageFx = null;
+            }
+            if (pageEnterFx.view) {
+                pageEnterFx.view = null;
+                pageEnterFx.phase = null;
+            }
+            clearTimeout(pageSheetRetractTimer);
+            pageSheet.phase = 'retract';
+            pageSheetRetractTimer = setTimeout(() => {
+                pageSheetRetractTimer = 0;
+                // A new transition that took over the sheet phase owns the
+                // teardown from here; only clear what is still ours.
+                if (pageSheet.phase === 'retract') {
+                    pageSheet.phase = '';
+                    pageTransitioning.value = false;
+                }
+            }, 300);
+        };
         watch(currentView, (to, from) => {
             // goBack pops the stack BEFORE changing the view, so the PRE-change
             // top is the landing view for a stacked Back — that is what
@@ -687,6 +738,13 @@ const __app = createApp({
             // 'none' decision never leaves stale suppression. (pageEnterFx is
             // deliberately not reset here — a settled 'done' phase must stay,
             // and each branch below assigns its own state.)
+            // An armed early push that will not land here (diverted navigation,
+            // or the flip resolved as 'none'/'pop' - wide screen, generation,
+            // goBack) must retract: the sheet would otherwise sit landed over
+            // an unrevealed page.
+            if (earlyPagePush.to && (to !== earlyPagePush.to || direction !== 'push')) {
+                abortEarlyPagePush();
+            }
             if (pageFxTimer) endPageFx();
             if (direction === 'none') {
                 // Tab-root switches get a light directional micro slide
@@ -754,6 +812,12 @@ const __app = createApp({
                         // wallpaper (2026-12-03 device finding). Loading
                         // delays when the content shows, never how the
                         // animation moves.
+                        // An early-armed push already spent the slide budget
+                        // while the loads ran (the sheet started at the tap):
+                        // land on the remaining time only, not a fresh 240ms.
+                        const early = earlyPagePush.to === to;
+                        const sheetElapsed = early ? performance.now() - earlyPagePush.startedAt : 0;
+                        if (early) earlyPagePush.to = null;
                         pageFxTimer = setTimeout(() => {
                             pageSheet.phase = 'settled';
                             const deadline = performance.now() + 3000;
@@ -769,7 +833,7 @@ const __app = createApp({
                                 }));
                             };
                             waitPaint();
-                        }, 240);
+                        }, Math.max(0, 240 - sheetElapsed));
                     } else {
                         // Pop's ghost is the real leaving element and the
                         // landing is already mounted: nothing waits here.
@@ -3945,9 +4009,55 @@ const __app = createApp({
         const { isCharacterFavorite, filteredCharacters, displayedCharacters, loadMoreCharacters } = characterState;
 
         const resetChatRenderWindow = () => {
+            chatPreviewWindowActive = false;
             chatRenderLimit.value = Math.min(CHAT_RENDER_INITIAL_LIMIT, chatHistory.value.length);
             chatRenderStart.value = Math.max(0, chatHistory.value.length - chatRenderLimit.value);
             isChatTopUnlockArmed = true;
+        };
+
+        // Entry preview (2026-12-03 device finding: the full 20-row entry
+        // render was the biggest markdown long-task on the tap->entry path,
+        // yet only the last few floors sit above the fold after
+        // scrollChatToBottom): selectCharacter renders a 6-floor preview and
+        // grows to the standard window once the entry has settled (idle,
+        // capped), so scrolling up into the history stays seamless. A send
+        // before the growth heals the window through the length watcher
+        // exactly as before; scrolling up arms the batch loader as before.
+        const CHAT_RENDER_ENTRY_PREVIEW = 6;
+        let chatPreviewGrowTimer = 0;
+        let chatPreviewGrowIdleHandle = 0;
+        // True while an entry preview owns the window: the length watcher's
+        // INITIAL floor yields (see the watcher) until the growth or an
+        // explicit window adjustment retires the preview.
+        let chatPreviewWindowActive = false;
+        const growChatRenderWindowToInitial = () => {
+            chatPreviewWindowActive = false;
+            if (chatRenderLimit.value >= CHAT_RENDER_INITIAL_LIMIT) return;
+            const missing = CHAT_RENDER_INITIAL_LIMIT - chatRenderLimit.value;
+            if (missing <= 0 || hiddenChatMessageCount.value <= 0) return;
+            loadEarlierChatMessages(missing);
+        };
+        const resetChatRenderWindowPreview = () => {
+            chatPreviewWindowActive = true;
+            chatRenderLimit.value = Math.min(CHAT_RENDER_ENTRY_PREVIEW, chatHistory.value.length);
+            chatRenderStart.value = Math.max(0, chatHistory.value.length - chatRenderLimit.value);
+            isChatTopUnlockArmed = true;
+            clearTimeout(chatPreviewGrowTimer);
+            if (chatPreviewGrowIdleHandle && typeof cancelIdleCallback === 'function') {
+                cancelIdleCallback(chatPreviewGrowIdleHandle);
+                chatPreviewGrowIdleHandle = 0;
+            }
+            chatPreviewGrowTimer = setTimeout(() => {
+                chatPreviewGrowTimer = 0;
+                if (typeof requestIdleCallback === 'function') {
+                    chatPreviewGrowIdleHandle = requestIdleCallback(() => {
+                        chatPreviewGrowIdleHandle = 0;
+                        growChatRenderWindowToInitial();
+                    }, { timeout: 2000 });
+                } else {
+                    growChatRenderWindowToInitial();
+                }
+            }, 600);
         };
 
         const hiddenChatMessageCount = computed(() => chatRenderStart.value);
@@ -4018,6 +4128,9 @@ const __app = createApp({
         const loadEarlierChatMessages = async (batchSize = CHAT_RENDER_BATCH_SIZE) => {
             if (hiddenChatMessageCount.value <= 0 || isLoadingEarlierChatMessages) return;
             isLoadingEarlierChatMessages = true;
+            // An explicit window adjustment retires the entry preview: the
+            // length watcher's INITIAL floor applies again from here on.
+            chatPreviewWindowActive = false;
             const anchor = getChatScrollAnchor();
             const container = chatContainer.value;
             const scrollSnapshot = container ? {
@@ -4046,6 +4159,7 @@ const __app = createApp({
         const loadLaterChatMessages = async (batchSize = CHAT_RENDER_BATCH_SIZE) => {
             if (hiddenChatMessageCountAfter.value <= 0 || isLoadingLaterChatMessages) return;
             isLoadingLaterChatMessages = true;
+            chatPreviewWindowActive = false;
             const anchor = getChatScrollAnchor();
             const nextStartIndex = Math.min(
                 Math.max(0, chatHistory.value.length - chatRenderLimit.value),
@@ -4081,7 +4195,14 @@ const __app = createApp({
             // one transient window desync made later appends skip the slide, so
             // the newest exchange stayed unrendered (aborted streams never
             // scroll; theme-switch remounts do not) — device bug1, 2026-11-28.
-            chatRenderLimit.value = Math.min(CHAT_RENDER_MAX_LIMIT, Math.max(CHAT_RENDER_INITIAL_LIMIT, chatRenderLimit.value), newLength);
+            // Preview-window exception (2026-12-03): a conversation switch
+            // REPLACES chatHistory, which fires this watcher right after the
+            // preview reset - the INITIAL floor would instantly heal the
+            // window back to 20 rows and defeat the entry trim. The floor
+            // yields while a preview is active; the tail slide below (the
+            // ratchet fix's core) never does.
+            const initialFloor = chatPreviewWindowActive ? 0 : CHAT_RENDER_INITIAL_LIMIT;
+            chatRenderLimit.value = Math.min(CHAT_RENDER_MAX_LIMIT, Math.max(initialFloor, chatRenderLimit.value), newLength);
             chatRenderStart.value = Math.max(0, newLength - chatRenderLimit.value);
         });
 
@@ -8877,7 +8998,13 @@ const __app = createApp({
                 }
                 if (msg.role === 'user' || msg.role === 'assistant') {
                     delete msg.skipReveal;
-                    msg.shouldAnimate = true;
+                    // No per-bubble entrance replay for loaded floors
+                    // (2026-12-03): the panel-level page-in-reveal fade is the
+                    // entry animation, and arming 20 bubbles' worth of
+                    // animation bookkeeping only added work to the entry
+                    // long-tasks. Matches the swipe-switch stance (no
+                    // animation replay on candidate switches).
+                    msg.shouldAnimate = false;
                 }
                 if (msg.role === 'assistant' && msg.isSummaryOpen === undefined && hasThinkingOrTools(msg)) {
                     msg.isSummaryOpen = false;
@@ -8962,6 +9089,17 @@ const __app = createApp({
         };
 
         const loadCharacterMemories = async (characterId, errorContext = '') => {
+            // Synchronous clear FIRST (2026-12-03): selectCharacter no longer
+            // awaits this - its native reads moved past the view switch so
+            // they stay out of the tap->entry dead zone, and without this
+            // clear a send inside the load window would inject the PREVIOUS
+            // conversation's memories. The sync head of an async function
+            // runs at the call site, so the refs are safe before any await.
+            memorySummaries.value = null;
+            memoryProfile.value = null;
+            memoryLedger.value = null;
+            classicMemories.value = [];
+            _classicMemoriesLoaded = false;
             await loadMemorySummaries(characterId);
             await loadMemoryProfile(characterId);
             await loadMemoryLedger(characterId);
@@ -9651,6 +9789,9 @@ const __app = createApp({
             showToast,
             scrollChatToBottom,
             resetChatRenderWindow,
+            resetChatRenderWindowPreview,
+            beginEarlyPagePush,
+            abortEarlyPagePush,
             stopGeneration,
             stopSpeaking,
             waitForConversationIdle,

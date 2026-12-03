@@ -30,6 +30,12 @@ function fixture(overrides = {}) {
             branch.value = state.activeBranchId;
         },
         resetChatRenderWindow() {}, normalizeCharacterUiTemplates() {},
+        // 2026-12-03 smoothness batch: the early-armed push (sheet slides at
+        // the tap) and the entry preview window, logged so the tests can pin
+        // the arm/abort ordering around the storage reads.
+        beginEarlyPagePush: (view) => { events.push(['early-begin', view]); return true; },
+        abortEarlyPagePush: () => { events.push(['early-abort']); },
+        resetChatRenderWindowPreview: () => { events.push(['preview-reset']); },
         loadGlobalUiTemplateRuntimeForCharacter() {}, getCombinedWorldInfo: () => [],
         combineRegexScriptsForCharacter() {}, finishApplyingCharacterScopedData() {},
         ensureDefaultUserRegex() {}, enforceSpecialRules() {},
@@ -59,12 +65,17 @@ test('failed chat reads preserve the current character, history, and branch whil
         assert.equal(state.deps.currentCharacterIndex.value, 0);
         assert.equal(state.deps.chatHistory.value[0].id, 'old-message');
         assert.equal(state.branch.value, 'old-branch');
-        assert.deepEqual(state.events, []);
     };
     assertUnchanged();
+    // The early push armed at the tap (sheet sliding); the pending read has
+    // not resolved, so nothing is committed and nothing retracted yet.
+    assert.deepEqual(state.events, [['early-begin', 'chat']]);
     rejectRead(new Error('Synthetic unreadable chat'));
     await selection;
     assertUnchanged();
+    // The storage failure retracts the armed push - never leave a landed
+    // sheet over the list with no navigation behind it.
+    assert.deepEqual(state.events, [['early-begin', 'chat'], ['early-abort']]);
     assert.equal(state.toasts[0][1], 'error');
 });
 
@@ -77,16 +88,19 @@ test('failed branch reads do not read or save a different conversation', async (
     assert.equal(state.deps.currentCharacterIndex.value, 0);
     assert.equal(state.deps.chatHistory.value[0].id, 'old-message');
     assert.equal(state.branch.value, 'old-branch');
-    assert.deepEqual(state.events, []);
+    // Armed at the tap, retracted by the failed branch read.
+    assert.deepEqual(state.events, [['early-begin', 'chat'], ['early-abort']]);
     assert.equal(state.toasts[0][1], 'error');
 });
 
-test('successful selection saves the previous runtime before committing the new branch and history', async () => {
+test('successful selection arms the early push, previews the window, saves the previous runtime before committing, and defers memories', async () => {
     const state = fixture();
     await state.selectCharacter(1);
     assert.deepEqual(state.events, [
+        ['early-begin', 'chat'],
         ['save-runtime', 'old-card', 'old-branch'],
         ['apply-branch'],
+        ['preview-reset'],
         ['save', 1, 'new-branch', 'new-message'],
     ]);
 });

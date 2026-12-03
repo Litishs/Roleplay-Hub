@@ -57,6 +57,12 @@ export function useCardOperations(deps) {
         showToast,
         scrollChatToBottom,
         resetChatRenderWindow,
+        // 2026-12-03 smoothness batch: early-armed push (sheet slides at the
+        // tap; see app.mjs beginEarlyPagePush) and the entry preview window.
+        // Optional so older fixtures keep working through the fallbacks.
+        beginEarlyPagePush,
+        abortEarlyPagePush,
+        resetChatRenderWindowPreview,
         stopGeneration,
         stopSpeaking,
         waitForConversationIdle,
@@ -301,6 +307,13 @@ export function useCardOperations(deps) {
                 return;
             }
 
+            // Arm the push NOW (2026-12-03 device finding: tap->sheet-start
+            // was the full load latency, 915ms on a 90-floor conversation).
+            // The empty sheet slides within a frame of the tap; the loads
+            // below run underneath it. The navigation can still abort (read
+            // failure) - the catch retracts the sheet.
+            beginEarlyPagePush?.('chat');
+
             let loadedChatHistory;
             let loadedBranchState;
             let initialBranchScopeId = null;
@@ -314,6 +327,7 @@ export function useCardOperations(deps) {
                 initialBranchScopeId = getStoryBranchScopeId(char.uuid, loadedBranchState.activeBranchId);
                 loadedChatHistory = await loadStoredChatHistory(char, index, initialBranchScopeId);
             } catch (error) {
+                abortEarlyPagePush?.();
                 console.error('Error loading chat history:', error);
                 showToast('聊天记录读取失败，已保留当前会话且不会覆盖原记录，请稍后重试', 'error', 5000);
                 return;
@@ -331,7 +345,9 @@ export function useCardOperations(deps) {
                 loadGlobalUiTemplateRuntimeForCharacter(char);
             }
             chatHistory.value = loadedChatHistory;
-            resetChatRenderWindow();
+            // Entry preview: render the tail floors only; resetChatRenderWindow
+            // (full window) stays the fallback for callers without the preview.
+            (resetChatRenderWindowPreview || resetChatRenderWindow)();
 
             // Load Character Specific Data
             worldInfo.value = getCombinedWorldInfo(char);
@@ -358,10 +374,16 @@ export function useCardOperations(deps) {
                 }
             }
 
-            await loadCharacterMemories(initialBranchScopeId);
-
+            // Memories load past the view switch (2026-12-03): their native
+            // reads used to sit inside the tap->slide dead zone. The
+            // synchronous clear at the head of loadCharacterMemories runs at
+            // this call site, so a send in the load window can never inject
+            // the previous conversation's memories.
             currentView.value = 'chat';
             await scrollChatToBottom();
+            loadCharacterMemories(initialBranchScopeId).catch((error) => {
+                console.error('Background memory load failed:', error);
+            });
             showToast(`已切换到角色: ${char.name}`, 'success');
 
             // 弹出自动生图询问 (仅在导入新卡时)

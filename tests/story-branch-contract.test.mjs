@@ -148,7 +148,11 @@ test('app.js keeps branch scope ids in the outer function scope (no try-block le
     assert.ok(app.includes('let restoreScopeId = null;'), '恢复路径的作用域 id 必须在 try 外声明');
     assert.ok(app.includes("await loadCharacterMemories(restoreScopeId, ' on restore');"), '恢复路径应在 try 外使用 restoreScopeId');
     assert.ok(cardOps.includes('let initialBranchScopeId = null;'), '角色切换的作用域 id 必须在 try 外声明');
-    assert.ok(cardOps.includes('await loadCharacterMemories(initialBranchScopeId);'), '角色切换应在 try 外使用 initialBranchScopeId');
+    // 2026-12-03 smoothness batch: 角色切换不再 await 记忆装载（其原生读串在
+    // 点击→滑入死区内）；装载移到视图切换之后 fire-and-forget，靠
+    // loadCharacterMemories 头部的同步清旧保证装载窗口内不串活。
+    assert.ok(cardOps.includes('loadCharacterMemories(initialBranchScopeId).catch('), '角色切换在视图切换后触发记忆装载（不阻塞入场）');
+    assert.ok(app.includes('memorySummaries.value = null;\n            memoryProfile.value = null;\n            memoryLedger.value = null;\n            classicMemories.value = [];'), 'loadCharacterMemories 头部同步清旧记忆（防装载窗口串活）');
 });
 
 test('default-presets.js seeds 时间戳 preset', () => {
