@@ -51,3 +51,20 @@ test('the bottom tab capsule moves on transform only, squashes mid-flight, and r
     assert.match(css, /\.bottom-tab__capsule,[\s\S]{0,120}\.bottom-tab \{[\s\S]{0,120}transition-duration: 0\.01ms !important;/);
     assert.match(css, /\.bottom-tab__capsule\.is-traveling::before,[\s\S]{0,400}animation: none !important;/);
 });
+
+test('every resident modal in ModalDialog.vue rides the shared rph-modal transition', async () => {
+    const src = await read('src/components/common/ModalDialog.vue');
+    // Eight modals live here: model selector, context viewer, story branch,
+    // branch name editor, memory migration notice, memory citations, author
+    // notice, user setup. Each must carry the shared transition and each
+    // panel the hook class; none may keep the entrance-only root fade.
+    const wrapped = (src.match(/<transition name="rph-modal">/g) || []).length;
+    assert.equal(wrapped, 8, 'all eight modals must be wrapped');
+    const panels = (src.match(/rph-modal-panel/g) || []).length;
+    assert.ok(panels >= 8, 'every modal panel carries the rph-modal-panel hook');
+    const blockStart = src.indexOf('<template>');
+    const blockEnd = src.indexOf('</template>');
+    const template = src.slice(blockStart, blockEnd);
+    assert.ok(!/class="fixed inset-0[^"]*animate-fade-in/.test(template),
+        'backdrop roots must not rely on entrance-only animate-fade-in');
+});
