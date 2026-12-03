@@ -159,3 +159,23 @@ test('the apiw chip menu grows out of the press point with staggered entries', a
     assert.match(css, /\.rph-chipmenu-enter-active \.apiw-menu-item \{\s*animation: apiw-menu-item-in var\(--motion-fast\) var\(--motion-standard\) both;\s*animation-delay: calc\(var\(--item-i, 0\) \* 25ms\);\s*\}/);
     assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.rph-chipmenu-enter-active,[\s\S]{0,400}animation: none !important;/);
 });
+
+test('the character grid glides survivors on delete/sort and the add-character modal rides rph-modal', async () => {
+    const src = await read('src/components/views/CharacterPanel.vue');
+    // Both grids (mobile 2-col, desktop responsive) are transition-groups on
+    // the same char-grid name with the leave-pinning hook.
+    const groups = (src.match(/<transition-group tag="div" name="char-grid"/g) || []).length;
+    assert.equal(groups, 2, 'mobile and desktop grids must both FLIP');
+    assert.equal((src.match(/@before-leave="onCardBeforeLeave"/g) || []).length, 2);
+    assert.match(src, /const onCardBeforeLeave = \(el\) => \{[\s\S]{0,400}el\.style\.position = 'absolute';\s*\};/);
+    // The add-character modal (missed in the original modal sweep) shares the
+    // resident-modal treatment.
+    assert.match(src, /<transition name="rph-modal">\s*\n\s*<div v-if="showAddCharacterMenu"/);
+    assert.match(src, /class="compact-modal-panel rph-modal-panel">/);
+    assert.ok(!/class="fixed inset-0[^"]*animate-fade-in/.test(src), 'no entrance-only backdrop root remains');
+
+    const css = await read('assets/css/styles.css');
+    assert.match(css, /\.char-grid-move \{\s*transition: transform var\(--motion-base\) var\(--motion-standard\);\s*\}/);
+    assert.match(css, /\.char-grid-leave-active \{\s*transition: opacity var\(--motion-fast\) ease-in;\s*\}/);
+    assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.char-grid-move,[\s\S]{0,200}transition: none !important;/);
+});

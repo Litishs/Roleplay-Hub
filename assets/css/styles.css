@@ -4117,6 +4117,41 @@ opacity: 0;
             will-change: transform;
         }
 
+        /* Character grid FLIP (continuity spec pattern h, 2026-12-04): batch
+           delete, import and favorite-sort glide the survivors from their old
+           slot to the new one instead of teleporting. Enters fade, leaves fade
+           absolute-pinned (the JS hook records the box), moves ride transform
+           only. The first mount does not animate (no appear), so the existing
+           grid entrance stays untouched. */
+        .char-grid-move {
+            transition: transform var(--motion-base) var(--motion-standard);
+        }
+
+        .char-grid-enter-active {
+            transition: opacity var(--motion-base) ease-out;
+        }
+
+        .char-grid-enter-from {
+            opacity: 0;
+        }
+
+        .char-grid-leave-active {
+            transition: opacity var(--motion-fast) ease-in;
+        }
+
+        .char-grid-leave-to {
+            opacity: 0;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            .char-grid-move,
+            .char-grid-enter-active,
+            .char-grid-leave-active {
+                transition: none !important;
+            }
+        }
+
         /* Chain of Thought (CoT) UI - Enhanced */
         .cot-ui {
             background-color: #ffffff;

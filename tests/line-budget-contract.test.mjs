@@ -123,6 +123,9 @@
 // (+57 — the apiw-chip-menu grow-origin quartet, the enter/leave transitions,
 // the item-in stagger keyframes, the backdrop fade pair and its
 // reduced-motion block).
+// 2026-12-04 (continuity spec item 6, grid FLIP): styles.css 6205 → 6240
+// (+35 — the char-grid move/enter/leave transitions and its reduced-motion
+// block; CharacterPanel.vue is an SFC and not budgeted).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -137,7 +140,7 @@ const countLines = async (path) => {
 
 const BUDGETS = [
     ['src/modules/app.mjs', 11587],
-    ['assets/css/styles.css', 6205],
+    ['assets/css/styles.css', 6240],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -159,7 +162,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 11587],
-        ['assets/css/styles.css', 6205],
+        ['assets/css/styles.css', 6240],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);
