@@ -31,7 +31,7 @@ const RPHUpdateChecker = { compareVersions, checkForUpdate, fetchLatestRelease, 
 // Reduced-motion singleton (motion plan P0): one matchMedia subscription for
 // all JS-driven animation in this file (Sortable easing, iframe height).
 import { prefersReducedMotion, motionDuration } from './motion-preference.mjs';
-import { cancelActiveFlight, dropArmedFlight, playArmedFlight } from './motion-flight.mjs';
+import { dropArmedFlight, playArmedFlight, playFlightBetweenElements } from './motion-flight.mjs';
 
 // STA1N 生图服务地址（用于状态检测 + quota 查询）
 const IMAGE_GEN_BASE_URL = 'https://nai.sta1n.cn';
@@ -793,9 +793,24 @@ const __app = createApp({
                 pageSheet.phase = 'slide';
             } else {
                 // Pop: clear any binding on the ghost so page-out-pop owns it.
-                // A flight still travelling from the push gets torn down here
-                // (the header is leaving with the ghost).
-                cancelActiveFlight();
+                // Continuity spec pattern a: the header avatar returns to its
+                // list row while the chat slides out. The watcher fires before
+                // Vue flushes the v-show flip, so the landing row is only
+                // measurable a frame later - defer until then, and bail if a
+                // newer navigation won the race. Skips silently when the row
+                // is filtered away, scrolled off-screen, privacy-redacted, or
+                // the character is gone.
+                if (from === 'chat' && isTabRoot(to)) {
+                    nextTick(() => requestAnimationFrame(() => {
+                        if (currentView.value !== to) return;
+                        const header = document.querySelector('[data-page-view="chat"] .chat-header-avatar');
+                        const uuid = currentCharacter.value?.uuid;
+                        const rowImg = uuid
+                            ? document.querySelector(`.app-views [data-char-uuid="${uuid}"] img`)
+                            : null;
+                        playFlightBetweenElements(header, rowImg?.closest('.is-redacted') ? null : rowImg);
+                    }));
+                }
                 pageEnterFx.view = null;
                 pageEnterFx.phase = null;
             }

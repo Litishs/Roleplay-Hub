@@ -105,6 +105,7 @@
             @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart"
             @before-leave="onRowBeforeLeave">
             <button v-for="(item, i) in visibleConversations" :key="rowKey(item)" type="button"
+                :data-char-uuid="item.char?.uuid || ''"
                 :style="{ '--stagger-i': i }"
                 @click="openConversation($event, item)"
                 @pointerdown="startPeek(item, $event)"

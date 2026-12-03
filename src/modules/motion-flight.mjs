@@ -64,10 +64,25 @@ export const playArmedFlight = (targetEl, durationMs = FLIGHT_MS) => {
     clearTimeout(armTimer);
     const source = armed;
     armed = null;
+    return flyImage(source, targetEl, durationMs);
+};
+
+// Fly an image from one live element to another (continuity spec pattern a,
+// "返回时原路退回"): the pop tears the header down while the landing row is
+// already painted, so both endpoints are measurable in the same frame.
+export const playFlightBetweenElements = (sourceEl, targetEl, durationMs = FLIGHT_MS) => {
+    const source = readImageSource(sourceEl);
+    return flyImage(source, targetEl, durationMs);
+};
+
+const flyImage = (source, targetEl, durationMs) => {
     if (!source || !targetEl || prefersReducedMotion()) return false;
     if (targetEl.getAttribute('src') !== source.src) return false;
     const rect = targetEl.getBoundingClientRect();
     if (!rect.width || !rect.height) return false;
+    // A landing outside the viewport (scrolled-away row) would fly the
+    // avatar somewhere the user cannot see - skip instead.
+    if (rect.bottom < 0 || rect.top > (window.innerHeight || document.documentElement.clientHeight)) return false;
     cancelActiveFlight();
 
     const flyer = document.createElement('img');

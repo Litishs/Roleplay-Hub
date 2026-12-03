@@ -88,6 +88,12 @@ test('the shared-element flight module arms at the tap, flies on one transform, 
     assert.match(src, /targetEl\.getAttribute\('src'\) !== source\.src\)[^\n]*return false/);
     // Same-frame handoff: real element restored and flyer removed at finish.
     assert.match(src, /animation\.onfinish = \(\) => \{[\s\S]{0,200}targetEl\.style\.opacity = '';[\s\S]{0,200}flyer\.remove\(\);/);
+    // Every new flight tears down an in-flight one first (pop mid-flight).
+    assert.match(src, /const flyImage = \(source, targetEl, durationMs\) => \{\s*if \(!source[\s\S]{0,600}cancelActiveFlight\(\);/);
+    // Reverse flights (pattern a return) fly between two live elements and
+    // refuse landings outside the viewport.
+    assert.match(src, /export const playFlightBetweenElements = \(sourceEl, targetEl, durationMs[\s\S]{0,200}return flyImage\(source, targetEl, durationMs\);/);
+    assert.match(src, /rect\.bottom < 0 \|\| rect\.top > /);
 });
 
 test('the avatar flight is wired from both entry lists into the chat header', async () => {
@@ -106,15 +112,18 @@ test('the avatar flight is wired from both entry lists into the chat header', as
         'the chat header avatar carries the flight landing marker');
 
     const app = await read('src/modules/app.mjs');
-    assert.match(app, /import \{ cancelActiveFlight, dropArmedFlight, playArmedFlight \} from '\.\/motion-flight\.mjs';/);
+    assert.match(app, /import \{ dropArmedFlight, playArmedFlight, playFlightBetweenElements \} from '\.\/motion-flight\.mjs';/);
     // Diverted or failed pushes drop the armed capture...
     assert.match(app, /if \(to !== 'chat' \|\| direction !== 'push'\) dropArmedFlight\(\);/);
     assert.match(app, /earlyPagePush\.to = null;[\s\S]{0,200}dropArmedFlight\(\);/,
         'a retracted push drops the capture');
     // ...the reveal phase (post first paint) flies it into the header...
-    assert.match(app, /if \(to === 'chat'\) \{\s*playArmedFlight\(document\.querySelector\('\[data-page-view="chat"\] \.chat-header-avatar'\)\);/);
-    // ...and a pop during the flight tears it down.
-    assert.match(app, /cancelActiveFlight\(\);\s*pageEnterFx\.view = null;/);
+    assert.match(app, /if \(to === 'chat'\) \{\s*playArmedFlight\(document\.querySelector\('\[data-page-view="chat"\] \.chat-header-avatar'\)\);\s*\}/);
+    // ...and the pop sends the header avatar back to its list row (uuid
+    // lookup; privacy-redacted rows are excluded from the flight).
+    assert.match(app, /if \(from === 'chat' && isTabRoot\(to\)\) \{[\s\S]{0,1200}playFlightBetweenElements\(header, rowImg\?\.closest\('\.is-redacted'\) \? null : rowImg\);/);
+    const rowList = await read('src/components/chat/ConversationList.vue');
+    assert.match(rowList, /:data-char-uuid="item\.char\?\.uuid \|\| ''"/);
 
     const css = await read('assets/css/styles.css');
     assert.match(css, /\.rph-flight-flyer \{\s*position: fixed;\s*z-index: 60;\s*object-fit: cover;\s*pointer-events: none;\s*will-change: transform;\s*\}/);

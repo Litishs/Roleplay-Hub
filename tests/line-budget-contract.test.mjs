@@ -129,6 +129,12 @@
 // 2026-12-04 (continuity spec item 7, filter FLIP): styles.css 6240 → 6276
 // (+36 — the conv-filter move/enter/leave transitions and its
 // reduced-motion block; ConversationList.vue is an SFC and not budgeted).
+// 2026-12-04 (continuity spec item 8, return flight): app.mjs 11587 → 11602
+// (+10 — playFlightBetweenElements import, the chat->tab-root pop branch that
+// flies the header avatar home by uuid lookup with the redacted-row guard;
+// the flight defers one frame (nextTick+rAF) because the watcher runs before
+// the landing v-show flushes, plus a navigation-won guard.
+// ConversationList.vue is an SFC and not budgeted).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -142,7 +148,7 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11587],
+    ['src/modules/app.mjs', 11602],
     ['assets/css/styles.css', 6276],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
@@ -164,7 +170,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11587],
+        ['src/modules/app.mjs', 11602],
         ['assets/css/styles.css', 6276],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
