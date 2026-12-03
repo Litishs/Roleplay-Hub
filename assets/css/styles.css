@@ -43,6 +43,15 @@
             -moz-text-size-adjust: 100% !important;
             -ms-text-size-adjust: 100% !important;
             text-size-adjust: 100% !important;
+            /* 2026-12-03 device finding: on this WebView the synthesized click
+               waits ~283ms after touchend for the double-tap-zoom detection,
+               and the viewport's user-scalable=no does NOT suppress that wait.
+               manipulation removes only the double-tap gesture semantics (pan
+               and pinch semantics are untouched), so every tap-to-act control
+               in the app responds instantly. Gesture-owned elements that need
+               raw touches (bubble swipe, the draggable back ball, card
+               scripts) override this with touch-action: none. */
+            touch-action: manipulation;
         }
 
         [v-cloak] { display: none !important; }
@@ -718,16 +727,6 @@
 
         .conversation-row--flash {
             animation: conversation-row-flash 0.55s var(--motion-standard) both;
-        }
-
-        /* 2026-12-03 device measurement: touchend -> synthesized click took
-           283ms on this WebView - the double-tap-zoom detection wait; the
-           viewport's user-scalable=no does NOT suppress it here. touch-action:
-           manipulation removes the double-tap gesture semantics, so the click
-           lands immediately and the row flash, the early sheet and the load
-           all start ~280ms sooner. No pan/pinch semantics are affected. */
-        .conversation-row {
-            touch-action: manipulation;
         }
 
         /* Home header band (2026-11-26). The title bar and the search field used

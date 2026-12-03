@@ -117,13 +117,14 @@ test('styles: blur hides the row content, keeps the unread dot and tints the tog
   // Dark tint reads from the P4 palette (accent + its 18% wash).
   assert.match(css, /\[data-theme='dark'\] \.settings-icon-button\.privacy-toggle\.is-active \{[\s\S]{0,160}color: var\(--d-accent\);/);
 });
-test('styles: the row opts out of double-tap-zoom so clicks land immediately', async () => {
+test('styles: the app opts out of double-tap-zoom so clicks land immediately', async () => {
   // 2026-12-03 device measurement: touchend -> synthesized click took 283ms
   // on the phone WebView - the double-tap-zoom detection wait, which the
   // viewport's user-scalable=no does NOT suppress there. touch-action:
-  // manipulation removes only the double-tap gesture semantics (pan/pinch
-  // untouched), so the row flash, the early sheet and the load all start
-  // ~280ms sooner.
+  // manipulation on <html> removes only the double-tap gesture semantics
+  // (pan/pinch untouched) for EVERY tap-to-act control in the app, not just
+  // the conversation rows. Gesture-owned elements (bubble swipe, draggable
+  // back ball, card scripts) override with touch-action: none.
   const css = await read('assets/css/styles.css');
-  assert.match(css, /\.conversation-row \{\s*touch-action: manipulation;\s*\}/);
+  assert.match(css, /html \{[\s\S]{0,900}?touch-action: manipulation;/);
 });
