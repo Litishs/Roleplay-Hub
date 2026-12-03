@@ -3704,6 +3704,22 @@
             to { opacity: 0; transform: scale(0.98); }
         }
 
+        /* Shared-element flyer (continuity spec patterns a/b, 2026-12-04):
+           a body-level clone of the tapped element's image that transform-flies
+           to the destination element's live rect and swaps out in the same
+           frame. Geometry, radius and the WAAPI easing come from
+           motion-flight.mjs; the class only pins the layer rules. The flight
+           is never armed under reduced motion (the module checks the
+           singleton), so no kill-list entry is needed. will-change rides the
+           flyer element and dies with it at the same-frame handoff. */
+        .rph-flight-flyer {
+            position: fixed;
+            z-index: 60;
+            object-fit: cover;
+            pointer-events: none;
+            will-change: transform;
+        }
+
         /* Narrow-screen page transitions (motion plan P2, 2026-12-01).
            Everything here is gated below 1024px: wide screens keep the plain
            fadeIn because sidebar jumps carry no push metaphor. app.mjs's

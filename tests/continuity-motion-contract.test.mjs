@@ -68,3 +68,54 @@ test('every resident modal in ModalDialog.vue rides the shared rph-modal transit
     assert.ok(!/class="fixed inset-0[^"]*animate-fade-in/.test(template),
         'backdrop roots must not rely on entrance-only animate-fade-in');
 });
+
+test('the shared-element flight module arms at the tap, flies on one transform, and swaps in the same frame', async () => {
+    const src = await read('src/modules/motion-flight.mjs');
+    // Reduced-motion goes through the singleton, never a raw matchMedia.
+    assert.match(src, /import \{ prefersReducedMotion \} from '\.\/motion-preference\.mjs';/);
+    assert.ok(!src.includes('matchMedia('), 'no scattered matchMedia calls');
+    for (const fn of ['armFlightFromElement', 'dropArmedFlight', 'playArmedFlight', 'cancelActiveFlight']) {
+        assert.ok(src.includes(`export const ${fn}`), `${fn} must be exported`);
+    }
+    assert.match(src, /globalThis\.RPHMotionFlight = RPHMotionFlight;/, 'window compat exposure');
+    // The flight is one WAAPI transform (translate + scale) with the spec
+    // curve; landing geometry is live-measured, never estimated.
+    assert.match(src, /flyer\.animate\(\[/);
+    assert.match(src, /easing: 'cubic-bezier\(0\.32, 0\.72, 0, 1\)'/);
+    assert.match(src, /fill: 'forwards'/);
+    // Handoff safety: a destination showing a different image refuses the
+    // flight so the swap can never mismatch pixels.
+    assert.match(src, /targetEl\.getAttribute\('src'\) !== source\.src\)[^\n]*return false/);
+    // Same-frame handoff: real element restored and flyer removed at finish.
+    assert.match(src, /animation\.onfinish = \(\) => \{[\s\S]{0,200}targetEl\.style\.opacity = '';[\s\S]{0,200}flyer\.remove\(\);/);
+});
+
+test('the avatar flight is wired from both entry lists into the chat header', async () => {
+    const conv = await read('src/components/chat/ConversationList.vue');
+    assert.match(conv, /@click="openConversation\(\$event, item\)"/);
+    assert.match(conv, /armFlightFromElement\(event\?\.currentTarget\);/);
+    assert.match(conv, /import \{ armFlightFromElement \} from "\.\.\/\.\.\/modules\/motion-flight\.mjs";/);
+
+    const panel = await read('src/components/views/CharacterPanel.vue');
+    assert.match(panel, /@click="openCharacterCard\(\$event, char\.originalIndex\)"/);
+    // Batch-delete taps keep their own flow and arm nothing.
+    assert.match(panel, /if \(ctx\?\.isBatchDeleteMode\?\.value\) \{[\s\S]{0,200}return;[\s\S]{0,200}\}[\s\S]{0,200}armFlightFromElement\(event\?\.currentTarget\);/);
+
+    const html = await read('index.html');
+    assert.match(html, /class="chat-header-avatar w-9 h-9 rounded-full object-cover/,
+        'the chat header avatar carries the flight landing marker');
+
+    const app = await read('src/modules/app.mjs');
+    assert.match(app, /import \{ cancelActiveFlight, dropArmedFlight, playArmedFlight \} from '\.\/motion-flight\.mjs';/);
+    // Diverted or failed pushes drop the armed capture...
+    assert.match(app, /if \(to !== 'chat' \|\| direction !== 'push'\) dropArmedFlight\(\);/);
+    assert.match(app, /earlyPagePush\.to = null;[\s\S]{0,200}dropArmedFlight\(\);/,
+        'a retracted push drops the capture');
+    // ...the reveal phase (post first paint) flies it into the header...
+    assert.match(app, /if \(to === 'chat'\) \{\s*playArmedFlight\(document\.querySelector\('\[data-page-view="chat"\] \.chat-header-avatar'\)\);/);
+    // ...and a pop during the flight tears it down.
+    assert.match(app, /cancelActiveFlight\(\);\s*pageEnterFx\.view = null;/);
+
+    const css = await read('assets/css/styles.css');
+    assert.match(css, /\.rph-flight-flyer \{\s*position: fixed;\s*z-index: 60;\s*object-fit: cover;\s*pointer-events: none;\s*will-change: transform;\s*\}/);
+});

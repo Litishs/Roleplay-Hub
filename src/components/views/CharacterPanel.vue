@@ -147,7 +147,7 @@
                         @pointerup="endCharacterCardPress"
                         @pointercancel="endCharacterCardPress"
                         @pointerleave="endCharacterCardPress"
-                        @click="isBatchDeleteMode ? toggleCharacterSelection(char.originalIndex) : selectCharacter(char.originalIndex)">
+                        @click="openCharacterCard($event, char.originalIndex)">
 
                         <!-- Avatar Background -->
                         <img :src="char?.avatar" class="absolute inset-0 w-full h-full object-cover" loading="lazy">
@@ -238,7 +238,7 @@
                         @pointerup="endCharacterCardPress"
                         @pointercancel="endCharacterCardPress"
                         @pointerleave="endCharacterCardPress"
-                        @click="isBatchDeleteMode ? toggleCharacterSelection(char.originalIndex) : selectCharacter(char.originalIndex)">
+                        @click="openCharacterCard($event, char.originalIndex)">
                         <div class="aspect-w-2 aspect-h-3 relative h-[500px] overflow-hidden">
                             <img :src="char?.avatar"
                                 class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
@@ -426,10 +426,22 @@
 
 <script>
 import { inject } from "vue";
+import { armFlightFromElement } from "../../modules/motion-flight.mjs";
 export default {
   setup() {
     const ctx = inject("appContext");
-    return ctx || {};
+    // Continuity spec pattern a: arm the avatar flight from the tapped card
+    // before selectCharacter starts the sheet push. Batch-delete taps keep
+    // their own flow and arm nothing.
+    const openCharacterCard = (event, index) => {
+      if (ctx?.isBatchDeleteMode?.value) {
+        ctx.toggleCharacterSelection(index);
+        return;
+      }
+      armFlightFromElement(event?.currentTarget);
+      ctx?.selectCharacter(index);
+    };
+    return { ...(ctx || {}), openCharacterCard };
   }
 };
 </script>

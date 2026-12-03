@@ -100,7 +100,7 @@
             @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart">
             <button v-for="(item, i) in visibleConversations" :key="rowKey(item)" type="button"
                 :style="{ '--stagger-i': i }"
-                @click="openConversation(item)"
+                @click="openConversation($event, item)"
                 @pointerdown="startPeek(item, $event)"
                 @pointerup="releasePeek"
                 @pointerleave="endPeek"
@@ -163,6 +163,7 @@
 
 <script>
 import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
+import { armFlightFromElement } from "../../modules/motion-flight.mjs";
 import { endStaggerWindow, staggerWindowOpen } from "../../modules/stagger-entrance.mjs";
 
 // Relative labels are enough for a conversation list: exact timestamps are one
@@ -342,11 +343,15 @@ export default {
       return '还没有对话';
     };
 
-    const openConversation = (item) => {
+    const openConversation = (event, item) => {
       if (suppressClickKey && suppressClickKey === rowKey(item)) {
         suppressClickKey = null;
         return;
       }
+      // Continuity spec pattern a: arm the avatar flight from the tapped row
+      // before selectCharacter starts the sheet push. A no-op for gradient
+      // fallbacks (no img) and reduced motion.
+      armFlightFromElement(event?.currentTarget);
       // 2026-12-03 device finding: the tap read as dead for ~0.5s while
       // selectCharacter loaded the character and history. Flash the row
       // immediately; selectCharacter keeps its own flow.
