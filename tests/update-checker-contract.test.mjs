@@ -3,9 +3,11 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { compareVersions } from "../src/modules/update-checker.mjs";
 
-const [html, updateCheckerHtml, app, checker, java, uiState] = await Promise.all([
+const [html, aboutPanelHtml, app, checker, java, uiState] = await Promise.all([
     readFile(new URL("../index.html", import.meta.url), "utf8"),
-    readFile(new URL("../src/components/settings/UpdateChecker.vue", import.meta.url), "utf8"),
+    // The settings-footer UpdateChecker card retired (2026-12-02): the
+    // inline announcement now lives on the About page.
+    readFile(new URL("../src/components/views/AboutPanel.vue", import.meta.url), "utf8"),
     readFile(new URL("../src/modules/app.mjs", import.meta.url), "utf8"),
     readFile(new URL("../src/modules/update-checker.mjs", import.meta.url), "utf8"),
     readFile(new URL("../android/app/src/main/java/com/roleplayhub/app/NativeStoragePlugin.java", import.meta.url), "utf8"),
@@ -29,11 +31,19 @@ test("index.html uses Vite module entry point", () => {
 });
 
 test("update-checker fetches release body for display", () => {
-    assert.match(checker, /export { compareVersions, checkForUpdate, fetchLatestRelease, GITHUB_REPO, RELEASES_PAGE_URL }/);
+    assert.match(checker, /export { compareVersions, checkForUpdate, fetchLatestRelease, fetchReleases, GITHUB_REPO, RELEASES_PAGE_URL }/);
     assert.match(checker, /checkForUpdate/);
     assert.match(checker, /Litishs\/Roleplay-Hub/);
     // Latest release body (GitHub release notes) must be surfaced for display
     assert.match(checker, /body:\s*data\.body\s*\|\|\s*""/);
+});
+
+test("fetchReleases feeds the About page's in-app changelog", () => {
+    assert.match(checker, /async function fetchReleases\(/, 'list fetch lives beside the latest-release fetch');
+    assert.match(checker, /per_page=/, 'the list request caps how many releases come back');
+    // Same failure shape as fetchLatestRelease: null, so the caller can show
+    // a retry instead of throwing during render.
+    assert.match(checker, /catch \(e\) \{\s*return null;\s*\}/);
 });
 
 test("the in-app APK download path stays removed", () => {
@@ -47,14 +57,22 @@ test("the in-app APK download path stays removed", () => {
     assert.doesNotMatch(app, /saveAndInstallApk/);
 });
 
-test("the version footer only advertises an upgrade when one exists", () => {
-    // Regression: the arrow was rendered whenever the release list had a name,
-    // so an up-to-date install still read "v2.70 -> v2.70" as an update.
-    assert.match(updateCheckerHtml, /v-if="updateAvailable && latestVersionName"[^>]*>→ v\{\{ latestVersionName \}\}/);
-    assert.doesNotMatch(updateCheckerHtml, /<span v-if="latestVersionName" class="text-green-500">/);
-    // The arrow also opens the release page, so the update stays reachable
-    // after the announcement card was dismissed for the day.
-    assert.match(updateCheckerHtml, /<button v-if="updateAvailable && latestVersionName" @click="openReleasePage\(\)"/);
+test("the update badge only advertises an upgrade when one exists", () => {
+    // Regression: the retired footer arrow rendered whenever the release list
+    // had a name, so an up-to-date install read "v2.70 -> v2.70" as an
+    // update. The About-page badge (its successor, 2026-12-02) must gate the
+    // same way on the shared update state, checking state included.
+    assert.match(aboutPanelHtml, /readCtx\(ctx\?\.updateAvailable\) && readCtx\(ctx\?\.latestVersionName\)/);
+    assert.match(aboutPanelHtml, /if \(readCtx\(ctx\?\.checkingUpdate\)\)/);
+});
+
+test("the author notice reappears once per installed version", () => {
+    // 2026-12-03: installs and updates re-show the authorship declaration
+    // (original author STA1N, secondary development Litishs) once per new
+    // version; the stored marker is the version string, not a boolean.
+    assert.match(app, /setStoredValue\('author_notice_seen', seenVersion\)/, 'closing marks the current version');
+    assert.match(app, /authorNoticeSeenVersion !== authorNoticeCurrentVersion/, 'a new version re-triggers the notice');
+    assert.match(app, /'web-once'/, 'web builds keep the once-ever behavior');
 });
 
 test("compareVersions orders SemVer three-segment releases", () => {
@@ -120,20 +138,23 @@ test("build type (release/debug) is bridged from native to the version footer", 
     assert.match(app, /appVersionName, appVersionCode, appBuildType, checkForUpdates/);
 });
 
-test("UpdateChecker.vue shows an inline update card with dismiss + release page, plus version footer", () => {
-    // Inline announcement card gates on update availability and today's dismiss
-    assert.match(updateCheckerHtml, /v-if="updateAvailable && !updateNoticeDismissedToday"/);
-    assert.match(updateCheckerHtml, /@click="dismissUpdateNoticeToday"/);
-    assert.match(updateCheckerHtml, /v-html="renderReleaseNotesHtml\(updateInfo && updateInfo\.body\)"/);
-    // The update action opens the release page in the browser; the WebView
-    // cannot download GitHub release assets itself.
-    assert.match(updateCheckerHtml, /@click="openReleasePage\(\)"/);
-    assert.match(updateCheckerHtml, /前往发布页更新/);
-    assert.ok(!/downloadProgress/.test(updateCheckerHtml), "no download progress in the card");
-    // Footer still has the manual check button and build type
-    assert.match(updateCheckerHtml, /@click="checkForUpdates\(true\)"/);
-    assert.match(updateCheckerHtml, /v-if="appBuildType"/);
-    assert.match(updateCheckerHtml, /\(\{\{ appBuildType \}\}\)<\/span>/);
+test("AboutPanel folds the update announcement into the 检查更新 section", () => {
+    // The standalone card folded into the row (2026-12-02): the expansion
+    // shows the sanitized notes and the browser handoff, auto-expands when
+    // the shared startup check finds an update, and dismissal collapses it
+    // for the day.
+    assert.match(aboutPanelHtml, /v-html="renderReleaseNotesHtml\(updateInfo\.body\)"/);
+    assert.match(aboutPanelHtml, /@click="openReleasePage\(\)"/);
+    assert.match(aboutPanelHtml, /前往发布页更新/);
+    assert.ok(!/downloadProgress/.test(aboutPanelHtml), "no download progress in the card");
+    // Auto-expand rides the shared state; dismissal collapses for today and
+    // resolves the shared helper off the injected context (bare identifiers
+    // are not in the setup closure — found by the 2026-12-02 device check).
+    assert.match(aboutPanelHtml, /watch\(\(\) => readCtx\(ctx\?\.updateAvailable\)/);
+    assert.match(aboutPanelHtml, /const dismiss = readCtx\(ctx\?\.dismissUpdateNoticeToday\);/);
+    assert.match(aboutPanelHtml, /updateExpanded\.value = false;/);
+    // The old component is gone for good: no import, no footer usage.
+    assert.doesNotMatch(app, /UpdateChecker\.vue/);
 });
 
 test("release notes modal component is fully removed from the app", () => {

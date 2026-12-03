@@ -112,7 +112,7 @@ import ConversationList from '../components/chat/ConversationList.vue';
 // load as separate chunks on first navigation instead of inflating the
 // startup bundle. WorldInfoPanel stays synchronous: it is always mounted and
 // hosts the shared editor modals (preset/regex/tool/world-info editors,
-// import/export dialogs). Settings sub-panels (UpdateChecker, DataManager,
+// import/export dialogs). Settings sub-panels (DataManager,
 // PresetManager, ApiConfig, AdvancedSettings, TtsSettings) are imported
 // directly by SettingsPanel.vue, so they ride along in its async chunk.
 // The narrow-screen tab roots (WorkshopHubPanel / ExtensionsHubPanel) and the
@@ -130,6 +130,7 @@ const AsyncToolsPanel = defineAsyncComponent(() => import('../components/views/T
 const AsyncUsageStatsPanel = defineAsyncComponent(() => import('../components/views/UsageStatsPanel.vue'));
 const AsyncApiConfigPage = defineAsyncComponent(() => import('../components/views/ApiConfigPage.vue'));
 const AsyncMemoryPanel = defineAsyncComponent(() => import('../components/views/MemoryPanel.vue'));
+const AsyncAboutPanel = defineAsyncComponent(() => import('../components/views/AboutPanel.vue'));
 import { generateUUID, parseCot } from './utils.mjs';
 import { buildConversationEntry, markConversationRead, mergeConversationEntry, sortConversations } from './conversation-summary.mjs';
 import { isTabRoot, pageTransitionFor, recordViewChange, tabOfView } from './tab-navigation.mjs';
@@ -160,7 +161,7 @@ import { createPluginRegistry } from '../plugins/plugin-registry.mjs';
 
 const __app = createApp({
     components: {
-        CharacterPanel: AsyncCharacterPanel, GeneratorPanel: AsyncGeneratorPanel, SquarePanel: AsyncSquarePanel, NovelPanel: AsyncNovelPanel, SettingsPanel: AsyncSettingsPanel, PluginsPanel: AsyncPluginsPanel, PresetsPanel: AsyncPresetsPanel, UiTemplatePanel: AsyncUiTemplatePanel, RegexPanel: AsyncRegexPanel, ToolsPanel: AsyncToolsPanel, UsageStatsPanel: AsyncUsageStatsPanel, ApiConfigPage: AsyncApiConfigPage, MemoryPanel: AsyncMemoryPanel, WorldInfoPanel,
+        CharacterPanel: AsyncCharacterPanel, GeneratorPanel: AsyncGeneratorPanel, SquarePanel: AsyncSquarePanel, NovelPanel: AsyncNovelPanel, SettingsPanel: AsyncSettingsPanel, PluginsPanel: AsyncPluginsPanel, PresetsPanel: AsyncPresetsPanel, UiTemplatePanel: AsyncUiTemplatePanel, RegexPanel: AsyncRegexPanel, ToolsPanel: AsyncToolsPanel, UsageStatsPanel: AsyncUsageStatsPanel, ApiConfigPage: AsyncApiConfigPage, MemoryPanel: AsyncMemoryPanel, AboutPanel: AsyncAboutPanel, WorldInfoPanel,
         UiTemplatePending, EmbeddedViewContent, GenerationTimer, SettingsPageHeader,
         SideNav, BottomTabBar, WorkshopHubPanel, ExtensionsHubPanel, ToastNotification, ConfirmDialog, ModalDialog,
         CharacterInfo, MessageList, MessageInput, ConversationList,
@@ -172,6 +173,7 @@ const __app = createApp({
         'embedded-view-content': EmbeddedViewContent,
         'custom-select': RPHubCustomSelect,
         'api-config-page': AsyncApiConfigPage,
+        'about-panel': AsyncAboutPanel,
         'ui-template-frame': UiTemplateFrame,
         'character-info': CharacterInfo,
         'message-list': MessageList,
@@ -428,7 +430,12 @@ const __app = createApp({
         const { showAuthorNoticeModal, showConfirmModal, confirmMessage, confirmCallback } = uiState;
         const closeAuthorNoticeModal = () => {
             showAuthorNoticeModal.value = false;
-            setStoredValue('author_notice_seen', true).catch(error => console.error('Author notice marker save failed:', error));
+            // Mark the installed version as introduced (2026-12-03): the
+            // authorship notice returns once per update. Web builds have no
+            // native version bridge, so they store a fixed marker and keep
+            // the once-ever behavior — desktop dev reloads must not nag.
+            const seenVersion = appVersionName.value ? String(appVersionName.value) : 'web-once';
+            setStoredValue('author_notice_seen', seenVersion).catch(error => console.error('Author notice marker save failed:', error));
         };
         const { showNoMemoryNeededModal } = memorySystemState;
         const {
@@ -10452,9 +10459,16 @@ const __app = createApp({
             // non-critical for the first chat paint, so it runs after the
             // session restore chain instead of ahead of it.
 
-            // 首次启动显示作者致谢公告（仅一次）
-            const authorNoticeSeen = await getStoredValue('author_notice_seen');
-            if (!authorNoticeSeen) {
+            // Author notice: once per installed version (2026-12-03). A fresh
+            // install or an update re-introduces the authorship declaration;
+            // appVersionName is already resolved here (getInfo awaited at the
+            // top of onMounted). Legacy boolean markers never equal a version
+            // string, so existing installs see the notice exactly once more
+            // and the marker becomes the version afterwards. Web builds have
+            // no version bridge: an empty version keeps the once-ever rule.
+            const authorNoticeSeenVersion = await getStoredValue('author_notice_seen');
+            const authorNoticeCurrentVersion = appVersionName.value ? String(appVersionName.value) : '';
+            if (!authorNoticeSeenVersion || (authorNoticeCurrentVersion && authorNoticeSeenVersion !== authorNoticeCurrentVersion)) {
                 showAuthorNoticeModal.value = true;
             }
 
@@ -11236,7 +11250,7 @@ const __app = createApp({
             worldInfoSettings, showWorldInfoSettings, showMemorySettings, settingsHelpTopic, showActiveToolSettings, showUiTemplateSettings, estimatedGenerationTime, currentWaitTime, waitHint,
             appVersionName, appVersionCode, appBuildType, checkForUpdates, checkingUpdate, updateAvailable, updateInfo, latestVersionName, openReleasePage,
             globalConfirmModal,
-            updateNoticeDismissedToday, dismissUpdateNoticeToday, renderReleaseNotesHtml,
+            updateNoticeDismissedToday, dismissUpdateNoticeToday, renderReleaseNotesHtml, writeClipboardText,
             togglePlacement: (val) => {
                 if (!editingRegex.data.placement) editingRegex.data.placement = [];
                 const index = editingRegex.data.placement.indexOf(val);

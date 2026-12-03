@@ -3,6 +3,7 @@
 
     var GITHUB_REPO = "Litishs/Roleplay-Hub";
     var API_URL = "https://api.github.com/repos/" + GITHUB_REPO + "/releases/latest";
+    var RELEASES_API_URL = "https://api.github.com/repos/" + GITHUB_REPO + "/releases";
     var RELEASES_PAGE_URL = "https://github.com/" + GITHUB_REPO + "/releases/latest";
 
     // The in-app APK download/install path was removed on 2026-11-12: WebView
@@ -61,6 +62,31 @@
         }
     }
 
+    // Full releases list for the About page's in-app changelog (2026-12-02).
+    // Same unauthenticated API as fetchLatestRelease; null on any failure so
+    // the caller can show a retry instead of throwing during render.
+    async function fetchReleases(limit) {
+        try {
+            var response = await fetch(RELEASES_API_URL + "?per_page=" + String(limit || 5), {
+                headers: { "Accept": "application/vnd.github.v3+json" },
+                signal: AbortSignal.timeout(8000)
+            });
+            if (!response.ok) return null;
+            var data = await response.json();
+            return (Array.isArray(data) ? data : []).map(function (item) {
+                return {
+                    tag_name: item.tag_name || "",
+                    name: item.name || "",
+                    published_at: item.published_at || "",
+                    html_url: item.html_url || RELEASES_PAGE_URL,
+                    body: item.body || ""
+                };
+            });
+        } catch (e) {
+            return null;
+        }
+    }
+
     async function checkForUpdate(currentVersion) {
         var journal = activityBegin("update", "check");
         journal.input({
@@ -100,5 +126,5 @@
         }
     }
 
-export { compareVersions, checkForUpdate, fetchLatestRelease, GITHUB_REPO, RELEASES_PAGE_URL };
+export { compareVersions, checkForUpdate, fetchLatestRelease, fetchReleases, GITHUB_REPO, RELEASES_PAGE_URL };
 

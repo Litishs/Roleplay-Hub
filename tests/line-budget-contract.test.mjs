@@ -58,6 +58,14 @@
 // parks pageEnterFx.phase on done so an abandoned slide can't leave a stuck
 // hold or restart the bare panel's mount fadeIn; MemoryPanel/CharacterPanel
 // modals moved inside their roots, SFC files are not budgeted).
+// 2026-12-02 (about page): app.mjs 11365 → 11367 (+2 — async AboutPanel import
+// + kebab alias; the PascalCase registration rides the existing components
+// line, SFC/index.html/tab-navigation.mjs are not budgeted). styles.css
+// 5898 → 5905 (+7 — the about-page narrow-screen description opt-in, same
+// pattern as the hub rows).
+// 2026-12-03 (author notice per version): app.mjs 11367 → 11379 (+12 — the
+// once-ever boolean marker became a per-version string; close stores the
+// version, startup compares it, web keeps a fixed once-ever marker).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -71,8 +79,8 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11365],
-    ['assets/css/styles.css', 5898],
+    ['src/modules/app.mjs', 11379],
+    ['assets/css/styles.css', 5905],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -93,8 +101,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11365],
-        ['assets/css/styles.css', 5898],
+        ['src/modules/app.mjs', 11379],
+        ['assets/css/styles.css', 5905],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

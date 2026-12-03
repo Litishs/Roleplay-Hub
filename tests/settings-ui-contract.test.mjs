@@ -27,13 +27,16 @@ test('设置页四个区块按四组排列并保持原有顺序', () => {
     assert.match(settingsView, /:class="apiBadge\.className" :title="apiBadge\.title">\{\{ apiBadge\.text \}\}<\/span>/, 'the entry row keeps the live connection badge');
 
     // 2026-11-12 grouped redesign: section captions carry the grouping.
-    const captions = ['账户', '连接与模型', '外观与语音', '数据'];
+    // 2026-12-02: the fifth group 关于 (entry to the AboutPanel detail page)
+    // closes the list — a link row only, so the collapsible counts above and
+    // in the aria test are untouched.
+    const captions = ['账户', '连接与模型', '外观与语音', '数据', '关于'];
     const captionPositions = captions.map(label => settingsView.indexOf(`class="settings-group-caption">${label}`));
     assert.ok(captionPositions.every(position => position > -1), `group captions must exist: ${captions.join(', ')}`);
     assert.deepEqual([...captionPositions].sort((a, b) => a - b), captionPositions, 'group captions keep their order');
     // Each caption is owned by a group section with an accessible label.
-    assert.equal((settingsView.match(/class="settings-group"/g) || []).length, 4);
-    assert.equal((settingsView.match(/class="settings-group-card"/g) || []).length, 4);
+    assert.equal((settingsView.match(/class="settings-group"/g) || []).length, 5);
+    assert.equal((settingsView.match(/class="settings-group-card"/g) || []).length, 5);
     // The per-section accent modifiers are gone: the five icons share one system.
     for (const modifier of ['api', 'advanced', 'voice', 'local']) {
         assert.doesNotMatch(settingsView, new RegExp(`settings-accordion--${modifier}`));

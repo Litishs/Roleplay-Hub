@@ -2500,6 +2500,14 @@
                 display: block;
             }
 
+            /* The About page (2026-12-02) is informational: its description
+               line IS the content — repo URL, contact email, row hints — so
+               it opts back in like the hub rows instead of collapsing to
+               single-line rows on phones. */
+            .about-page .settings-accordion-description {
+                display: block;
+            }
+
             .settings-accordion-value,
             .settings-accordion-summary {
                 max-width: 8rem;
