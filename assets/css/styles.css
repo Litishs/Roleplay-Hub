@@ -3731,6 +3731,46 @@
             to { transform: translateX(100%); }
         }
 
+        /* Tab-root switch micro slide (2026-12-03): tab roots sit side by side
+           and the full P2 push would be heavy for a bar tap. The whole views
+           region instead travels a short distance in the bar's direction with
+           a fade — the region wraps every view shape (home list, hubs,
+           management panels), so one rule covers all four tabs while the bar
+           itself stays put as the anchor. The fx class rides <html> (app.mjs
+           watcher, narrow + no-generation guards) so no Vue patch can strip it
+           mid-animation. The panel mount fadeIn deliberately still runs under
+           it: suppressing it here would restart that fadeIn when the fx class
+           is reaped (the P2 flash lesson), and the compounded fade only reads
+           as slightly softer. */
+        @media (max-width: 1023.98px) {
+            html.rph-tab-fx-fwd .app-views {
+                animation: rph-tab-enter-fwd var(--motion-base) var(--motion-standard) both;
+            }
+
+            html.rph-tab-fx-back .app-views {
+                animation: rph-tab-enter-back var(--motion-base) var(--motion-standard) both;
+            }
+        }
+
+        /* Reduced motion (combined condition — nested media queries are not
+           safe on the minSdk WebView line). */
+        @media (max-width: 1023.98px) and (prefers-reduced-motion: reduce) {
+            html.rph-tab-fx-fwd .app-views,
+            html.rph-tab-fx-back .app-views {
+                animation: none !important;
+            }
+        }
+
+        @keyframes rph-tab-enter-fwd {
+            from { opacity: 0; transform: translateX(16px); }
+            to { opacity: 1; transform: none; }
+        }
+
+        @keyframes rph-tab-enter-back {
+            from { opacity: 0; transform: translateX(-16px); }
+            to { opacity: 1; transform: none; }
+        }
+
         /* First-mount stagger (motion plan P4, 2026-12-01). Each surface adds
            .stagger-batch for one mount window; --stagger-i comes from the
            item's index. min() caps the run at 8 items (≤360ms total delay) so

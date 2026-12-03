@@ -66,4 +66,13 @@ const pageTransitionFor = (from, to, stackTop = null) => {
     return tabOfView(from) === to ? 'pop' : 'none';
 };
 
-export { TAB_ORDER, NAV_STACK_LIMIT, tabOfView, isTabRoot, recordViewChange, pageTransitionFor };
+// Direction of a bar tap between two tab roots (2026-12-03 micro slide): the
+// bar order is the spatial model — a tab sitting on the right slides its
+// content in from the right. Null when either side is not a tab root; every
+// other pair is owned by the P2 push/pop machinery in app.mjs.
+const tabSlideDirection = (from, to) => {
+    if (from === to || !isTabRoot(from) || !isTabRoot(to)) return null;
+    return TAB_ORDER.indexOf(to) > TAB_ORDER.indexOf(from) ? 'fwd' : 'back';
+};
+
+export { TAB_ORDER, NAV_STACK_LIMIT, tabOfView, isTabRoot, recordViewChange, pageTransitionFor, tabSlideDirection };

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { sep } from 'node:path';
 import test from 'node:test';
-import { NAV_STACK_LIMIT, TAB_ORDER, isTabRoot, pageTransitionFor, recordViewChange, tabOfView } from '../src/modules/tab-navigation.mjs';
+import { NAV_STACK_LIMIT, TAB_ORDER, isTabRoot, pageTransitionFor, recordViewChange, tabOfView, tabSlideDirection } from '../src/modules/tab-navigation.mjs';
 
 const ROOT = new URL('../', import.meta.url);
 const read = async (path) => (await readFile(new URL(path, ROOT), 'utf8')).replace(/\r\n/g, '\n');
@@ -110,8 +110,10 @@ test('chat → character manager → chat keeps a walkable history', () => {
 
 test('app.mjs maintains the Back stack through one watcher on currentView', async () => {
   const app = await read('src/modules/app.mjs');
-  // pageTransitionFor joined the import with the P2 page transitions (2026-12-01).
-  assert.match(app, /import \{ isTabRoot, pageTransitionFor, recordViewChange, tabOfView \} from '\.\/tab-navigation\.mjs';/);
+  // pageTransitionFor joined the import with the P2 page transitions
+  // (2026-12-01); tabSlideDirection joined it with the tab micro slide
+  // (2026-12-03).
+  assert.match(app, /import \{ isTabRoot, pageTransitionFor, recordViewChange, tabOfView, tabSlideDirection \} from '\.\/tab-navigation\.mjs';/);
   // The pre-change stack top disambiguates a stacked Back from a forward
   // lateral jump, so it is read BEFORE recordViewChange appends the new view.
   assert.match(app, /watch\(currentView, \(to, from\) => \{[\s\S]{0,800}const stackTop = navStack\.value\[navStack\.value\.length - 1\]\?\.view \?\? null;\s*navStack\.value = recordViewChange\(navStack\.value, from, to\);/);
@@ -514,4 +516,25 @@ test('the four tab roots share one title spec', async () => {
   const settings = await read('src/components/views/SettingsPanel.vue');
   assert.match(settings, /<h2 class="text-xl md:text-2xl font-bold text-gray-800 flex items-center">/);
   assert.match(settings, /w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600/);
+});
+
+test('tab switches get a directional micro slide, detail pairs do not', async () => {
+  // 2026-12-03: the bar order is the spatial model — moving to a tab on the
+  // right slides the views region in from the right (16px + fade, no P2
+  // push). Detail pairs stay null: pageTransitionFor owns them.
+  assert.equal(tabSlideDirection('home', 'settings'), 'fwd', 'bar order home→settings slides forward');
+  assert.equal(tabSlideDirection('settings', 'home'), 'back', 'bar order settings→home slides back');
+  assert.equal(tabSlideDirection('ext', 'workshop'), 'fwd', '扩展 sits left of 工坊');
+  assert.equal(tabSlideDirection('settings', 'workshop'), 'back');
+  assert.equal(tabSlideDirection('home', 'chat'), null, 'chat is a detail view, not a tab pair');
+  assert.equal(tabSlideDirection('home', 'home'), null, 'same view is not a switch');
+
+  const app = await read('src/modules/app.mjs');
+  assert.match(app, /tabSlideDirection\(from, to\)/, 'the watcher asks the pure module for the direction');
+  assert.match(app, /root\.classList\.add\('rph-tab-fx-' \+ tabDir\)/, 'the fx class rides <html> so Vue patches cannot strip it');
+  assert.match(app, /!wide && !isGenerating\.value && !isRemoteGenerating\.value/, 'wide screens and running generations keep the plain swap');
+
+  const styles = await read('assets/css/styles.css');
+  assert.match(styles, /html\.rph-tab-fx-fwd \.app-views \{[\s\S]{0,120}animation: rph-tab-enter-fwd var\(--motion-base\)/, 'the region slides as one unit');
+  assert.match(styles, /@media \(max-width: 1023\.98px\) and \(prefers-reduced-motion: reduce\) \{[\s\S]{0,300}rph-tab-fx-fwd \.app-views,[\s\S]{0,120}animation: none !important/, 'reduced motion kills the tab slide');
 });

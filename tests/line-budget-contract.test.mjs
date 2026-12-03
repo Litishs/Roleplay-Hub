@@ -66,6 +66,12 @@
 // 2026-12-03 (author notice per version): app.mjs 11367 → 11379 (+12 — the
 // once-ever boolean marker became a per-version string; close stores the
 // version, startup compares it, web keeps a fixed once-ever marker).
+// 2026-12-03 (tab micro slide): app.mjs 11379 → 11402 (+23 — the watcher's
+// 'none' branch grows the directional fx for tab-root pairs: pure
+// tabSlideDirection call, <html> fx class + reflow restart + reap timer) and
+// styles.css 5905 → 5945 (+40 — the ≤1023.98px fx rules, the combined
+// reduced-motion kill, two keyframes, rationale comment; tab-navigation.mjs
+// is not budgeted).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -79,8 +85,8 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11379],
-    ['assets/css/styles.css', 5905],
+    ['src/modules/app.mjs', 11402],
+    ['assets/css/styles.css', 5945],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -101,8 +107,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11379],
-        ['assets/css/styles.css', 5905],
+        ['src/modules/app.mjs', 11402],
+        ['assets/css/styles.css', 5945],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

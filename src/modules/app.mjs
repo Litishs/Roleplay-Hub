@@ -133,7 +133,7 @@ const AsyncMemoryPanel = defineAsyncComponent(() => import('../components/views/
 const AsyncAboutPanel = defineAsyncComponent(() => import('../components/views/AboutPanel.vue'));
 import { generateUUID, parseCot } from './utils.mjs';
 import { buildConversationEntry, markConversationRead, mergeConversationEntry, sortConversations } from './conversation-summary.mjs';
-import { isTabRoot, pageTransitionFor, recordViewChange, tabOfView } from './tab-navigation.mjs';
+import { isTabRoot, pageTransitionFor, recordViewChange, tabOfView, tabSlideDirection } from './tab-navigation.mjs';
 import { useMemorySystem } from '../composables/useMemorySystem.mjs';
 import { useWorldInfo } from '../composables/useWorldInfo.mjs';
 import { useCharacterState } from '../composables/useCharacterState.mjs';
@@ -642,6 +642,7 @@ const __app = createApp({
         };
         let pageFxTimer = 0;
         let pageWaitRaf = 0;
+        let tabFxTimer = 0;
         // { enterEl, exitEl, originEl, enterView } for early class cleanup
         let pageFx = null;
         const endPageFx = () => {
@@ -695,7 +696,29 @@ const __app = createApp({
             pageWaitRaf = 0;
             document.documentElement.classList.remove('rph-page-pending');
             if (pageFxTimer) endPageFx();
-            if (direction === 'none') { pageOriginHold.value = []; return; }
+            if (direction === 'none') {
+                // Tab-root switches get a light directional micro slide
+                // (2026-12-03): the bar order is the spatial model, so the
+                // views region nudges in from the tapped side instead of the
+                // heavy P2 push. Same narrow/no-generation guards as the push
+                // decision above; the fx class rides <html> so no Vue patch
+                // can strip it mid-animation, and the timer reaps it after
+                // the slide window (420ms > the 220ms animation).
+                const tabDir = (!wide && !isGenerating.value && !isRemoteGenerating.value)
+                    ? tabSlideDirection(from, to)
+                    : null;
+                if (tabDir) {
+                    const root = document.documentElement;
+                    root.classList.remove('rph-tab-fx-fwd', 'rph-tab-fx-back');
+                    // Force a reflow so rapid taps restart the animation.
+                    void root.offsetWidth;
+                    root.classList.add('rph-tab-fx-' + tabDir);
+                    clearTimeout(tabFxTimer);
+                    tabFxTimer = setTimeout(() => root.classList.remove('rph-tab-fx-fwd', 'rph-tab-fx-back'), 420);
+                }
+                pageOriginHold.value = [];
+                return;
+            }
             pageOriginHold.value = direction === 'push'
                 ? [from]
                 : [from, ...(isTabRoot(to) ? [] : [to])];
