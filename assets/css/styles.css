@@ -3710,6 +3710,24 @@
                 animation: page-pop 0.26s var(--motion-standard) both;
                 will-change: transform;
             }
+
+            /* Transition window material (2026-12-03 device findings): the
+               moving sheets are translucent by design, so a pop showed both
+               pages' text blending, and every glass layer inside them
+               re-blurred each frame of the slide (backdrop churn = the
+               stutter). During the window the sheets get an opaque page fill
+               and all glass inside the transitioning region drops its blur;
+               the settled translucent look returns when the marker class
+               leaves (background is not an animation - no restart risk). */
+            .app-views.is-page-transitioning .rph-glass {
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+            }
+
+            .page-in-push,
+            .page-out-pop {
+                background: rgb(var(--bg-surface) / 0.97);
+            }
         }
 
         /* Reduced motion (combined condition — nested media queries are not
@@ -3927,6 +3945,16 @@ opacity: 0;
             transform: scale(1);
             /* P5: the release rides the spring token (~10% overshoot). */
             transition: transform 180ms var(--motion-spring);
+        }
+
+        /* 2026-12-03 device finding: scaling re-rasterized the card subtree
+           (blurred avatar layers included) every frame, which read as stutter
+           on phones. Promote the card to its own layer for the gesture
+           window only - both classes are removed when the gesture ends, so
+           will-change never persists (the red line). */
+        .char-grid-item.is-card-pressing,
+        .char-grid-item.is-card-releasing {
+            will-change: transform;
         }
 
         /* Chain of Thought (CoT) UI - Enhanced */

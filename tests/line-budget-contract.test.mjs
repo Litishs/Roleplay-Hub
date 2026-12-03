@@ -72,6 +72,11 @@
 // styles.css 5905 → 5945 (+40 — the ≤1023.98px fx rules, the combined
 // reduced-motion kill, two keyframes, rationale comment; tab-navigation.mjs
 // is not budgeted).
+// 2026-12-03 (device findings round 1): styles.css 5945 → 5973 (+28 — the
+// P2 transition window gets an opaque page fill on the moving sheets and
+// drops glass blur inside the transitioning region: a pop used to blend both
+// pages' translucent text and re-blur every frame; char-grid press/release
+// promotes the card to its own layer for the gesture window only).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -86,7 +91,7 @@ const countLines = async (path) => {
 
 const BUDGETS = [
     ['src/modules/app.mjs', 11402],
-    ['assets/css/styles.css', 5945],
+    ['assets/css/styles.css', 5973],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -108,7 +113,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 11402],
-        ['assets/css/styles.css', 5945],
+        ['assets/css/styles.css', 5973],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);
