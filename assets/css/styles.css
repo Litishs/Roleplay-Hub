@@ -706,6 +706,20 @@
             user-select: none;
         }
 
+        /* 2026-12-03 device finding: tapping a conversation produced no
+           feedback while selectCharacter loaded the character and history, so
+           the press read as dead for ~0.5s. The row pulses a primary tint
+           once, immediately on tap. A pure color fade carries no motion, so
+           it deliberately stays on under reduced motion. */
+        @keyframes conversation-row-flash {
+            0% { background-color: rgba(37, 99, 235, 0.16); }
+            100% { background-color: transparent; }
+        }
+
+        .conversation-row--flash {
+            animation: conversation-row-flash 0.55s var(--motion-standard) both;
+        }
+
         /* Home header band (2026-11-26). The title bar and the search field used
            to sit above the scroller, so nothing ever passed behind them and the
            acrylic recipe had nothing to blur. They now live inside the scroller
@@ -1997,8 +2011,11 @@
                containing box starts at the management-view padding (1rem). */
             top: -1rem;
             z-index: 6;
-            margin: -1rem -1rem 0;
-            padding: 1rem;
+            /* Height matches the home bar's h-14 (28px title + 2×14px) and the
+               bottom margin keeps a breathing gap above the content
+               (2026-12-03 device finding). */
+            margin: -1rem -1rem 0.75rem;
+            padding: 0.875rem 1rem;
             background: #f9fafb;
         }
 
@@ -2015,8 +2032,9 @@
             position: sticky;
             top: -1rem;
             z-index: 6;
-            margin: -1rem -1rem 0;
-            padding: 1rem;
+            /* Same geometry as the opaque variant: h-14 tall, gap below. */
+            margin: -1rem -1rem 0.75rem;
+            padding: 0.875rem 1rem;
         }
 
         .management-view {
@@ -2697,7 +2715,7 @@
             .settings-page-header,
             .management-header {
                 top: -1.5rem;
-                margin: -1.5rem -1.5rem 0;
+                margin: -1.5rem -1.5rem 0.75rem;
                 padding: 1.5rem;
             }
 

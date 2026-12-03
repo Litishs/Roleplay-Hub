@@ -10510,6 +10510,42 @@ const __app = createApp({
             // Initial Status Check
             checkAllStatuses();
 
+            // Warm the async view chunks during idle time (2026-12-03 device
+            // finding: the first entry into a detail page stuttered because
+            // chunk load, mount and the first slide all landed together; after
+            // one visit everything was smooth). Repeated import() resolves
+            // from the module cache - nothing mounts, nothing renders - and
+            // chunks warm one by one through idle callbacks, so the network
+            // and main thread stay free for real work. The delay keeps this
+            // out of the startup window entirely.
+            const warmViewChunks = () => {
+                const imports = [
+                    () => import('../components/views/CharacterPanel.vue'),
+                    () => import('../components/views/GeneratorPanel.vue'),
+                    () => import('../components/views/SquarePanel.vue'),
+                    () => import('../components/views/NovelPanel.vue'),
+                    () => import('../components/views/SettingsPanel.vue'),
+                    () => import('../components/views/PluginsPanel.vue'),
+                    () => import('../components/views/PresetsPanel.vue'),
+                    () => import('../components/views/UiTemplatePanel.vue'),
+                    () => import('../components/views/RegexPanel.vue'),
+                    () => import('../components/views/ToolsPanel.vue'),
+                    () => import('../components/views/UsageStatsPanel.vue'),
+                    () => import('../components/views/ApiConfigPage.vue'),
+                    () => import('../components/views/MemoryPanel.vue'),
+                    () => import('../components/views/AboutPanel.vue'),
+                ];
+                const idle = (fn) => (window.requestIdleCallback
+                    ? window.requestIdleCallback(fn, { timeout: 2000 })
+                    : setTimeout(fn, 200));
+                const run = (i) => {
+                    if (i >= imports.length) return;
+                    idle(() => { imports[i]().catch(() => {}).then(() => run(i + 1)); });
+                };
+                run(0);
+            };
+            setTimeout(warmViewChunks, 4000);
+
             // --- Mobile Keyboard Adaptation (VisualViewport) ---
             if (window.visualViewport) {
                 window.visualViewport.addEventListener('resize', handleMobileViewportResize, { passive: true });

@@ -77,6 +77,12 @@
 // drops glass blur inside the transitioning region: a pop used to blend both
 // pages' translucent text and re-blur every frame; char-grid press/release
 // promotes the card to its own layer for the gesture window only).
+// 2026-12-03 (device findings round 2): app.mjs 11402 → 11438 (+36 — the
+// idle warm-up for the 14 async view chunks, so the first entry into a
+// detail page no longer lands chunk load + mount + first slide together)
+// and styles.css 5973 → 5991 (+18 — detail headers match the home bar's
+// h-14 with a breathing gap below, plus the conversation-tap flash
+// feedback; ConversationList.vue is not budgeted).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -90,8 +96,8 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11402],
-    ['assets/css/styles.css', 5973],
+    ['src/modules/app.mjs', 11438],
+    ['assets/css/styles.css', 5991],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -112,8 +118,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11402],
-        ['assets/css/styles.css', 5973],
+        ['src/modules/app.mjs', 11438],
+        ['assets/css/styles.css', 5991],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

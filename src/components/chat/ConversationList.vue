@@ -110,7 +110,8 @@
                 :class="['conversation-row w-full flex items-center text-left transition-colors rounded-xl',
                     compact ? 'gap-2 px-1.5 py-1.5' : 'gap-3 px-2.5 py-2.5',
                     item.index === currentCharacterIndex ? 'is-active' : '',
-                    isRedacted(item) ? 'is-redacted' : '']">
+                    isRedacted(item) ? 'is-redacted' : '',
+                    flashKey === rowKey(item) ? 'conversation-row--flash' : '']">
                 <span class="conversation-row__avatar relative flex-shrink-0 rounded-full overflow-hidden border border-gray-200 bg-gray-100"
                     :class="compact ? 'w-8 h-8' : 'w-11 h-11'">
                     <img v-if="item.char.avatar && !avatarFailed(item)" :src="item.char.avatar" alt=""
@@ -227,6 +228,10 @@ export default {
 
     const privacyOn = computed(() => !!ctx?.settings?.privacyMode);
     const rowKey = (item) => item.char?.uuid || String(item.index);
+    // Immediate tap feedback (2026-12-03): the row pulses once while the
+    // character and history load behind the scenes.
+    const flashKey = ref(null);
+    let flashTimer = 0;
     const isRedacted = (item) => privacyOn.value && revealedKey.value !== rowKey(item);
 
     const cancelPeekTimers = () => {
@@ -342,6 +347,12 @@ export default {
         suppressClickKey = null;
         return;
       }
+      // 2026-12-03 device finding: the tap read as dead for ~0.5s while
+      // selectCharacter loaded the character and history. Flash the row
+      // immediately; selectCharacter keeps its own flow.
+      flashKey.value = rowKey(item);
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => { flashKey.value = null; }, 700);
       if (typeof ctx?.selectCharacter === 'function') ctx.selectCharacter(item.index);
     };
 
