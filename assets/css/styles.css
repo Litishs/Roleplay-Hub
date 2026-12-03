@@ -3667,6 +3667,41 @@
 100% { opacity: 0; transform: translateY(-10px) scale(0.98); }
 }
 
+        /* ui-select menu (continuity spec pattern f, 2026-12-04): the panel
+           grows out of the trigger's own edge — the scale origin and the
+           slide direction follow whichever side it flipped to (ui-select.mjs
+           sets is-open-above). Entries fade in on a 25ms rhythm capped at 8
+           steps (same cap as the mount stagger), so model lists never
+           waterfall. The per-option animation runs on menu mount only; the
+           leave is the whole-panel fade from the Vue transition. */
+        .rph-select-menu {
+            transform-origin: top center;
+        }
+
+        .rph-select-menu.is-open-above {
+            transform-origin: bottom center;
+        }
+
+        .rph-select-menu [role="option"],
+        .rph-select-menu .rph-select-group-label {
+            animation: rph-select-option-in var(--motion-base) var(--motion-standard) both;
+            animation-delay: calc(min(var(--opt-i, 0), 8) * 25ms);
+        }
+
+        @keyframes rph-select-option-in {
+            from { opacity: 0; transform: translateY(4px); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .rph-select-menu,
+            .rph-select-menu [role="option"],
+            .rph-select-menu .rph-select-group-label {
+                transition-duration: 0.01ms !important;
+                animation: none !important;
+                animation-delay: 0s !important;
+            }
+        }
+
         /* Shared modal enter/leave transition (motion plan P1, 2026-12-01).
            One Vue <transition name="rph-modal"> wraps every editor-modal
            backdrop: the ROOT only fades (the old markup had entrance-only

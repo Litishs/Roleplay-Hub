@@ -119,3 +119,24 @@ test('the avatar flight is wired from both entry lists into the chat header', as
     const css = await read('assets/css/styles.css');
     assert.match(css, /\.rph-flight-flyer \{\s*position: fixed;\s*z-index: 60;\s*object-fit: cover;\s*pointer-events: none;\s*will-change: transform;\s*\}/);
 });
+
+test('the ui-select menu grows out of the trigger edge and staggers its entries', async () => {
+    const src = await read('src/modules/ui-select.mjs');
+    // The flip side must be known BEFORE the menu renders (the enter-from
+    // class is read at insertion), so openMenu measures first.
+    assert.match(src, /const openMenu = async \(\) => \{\s*if \(props\.disabled\) return;\s*\/\/ Measure BEFORE the menu renders[\s\S]{0,200}updateMenuPosition\(\);\s*isOpen\.value = true;/);
+    assert.match(src, /menuOpensAbove\.value = openAbove;/);
+    // Grow direction and origin follow the trigger edge; entries stagger 25ms
+    // capped at 8 steps via the --opt-i index var.
+    assert.match(src, /:enter-from-class="menuOpensAbove \? 'opacity-0 translate-y-1 scale-\[0\.98\]' : 'opacity-0 -translate-y-1 scale-\[0\.98\]'"/);
+    assert.match(src, /'rph-select-menu /);
+    assert.match(src, /menuOpensAbove \? 'is-open-above' : ''/);
+    assert.equal((src.match(/--opt-i/g) || []).length >= 2, true, 'group labels and options carry the stagger index');
+
+    const css = await read('assets/css/styles.css');
+    assert.match(css, /\.rph-select-menu \{\s*transform-origin: top center;\s*\}/);
+    assert.match(css, /\.rph-select-menu\.is-open-above \{\s*transform-origin: bottom center;\s*\}/);
+    assert.match(css, /\.rph-select-menu \[role="option"\],\s*\n\s*\.rph-select-menu \.rph-select-group-label \{\s*animation: rph-select-option-in var\(--motion-base\) var\(--motion-standard\) both;\s*animation-delay: calc\(min\(var\(--opt-i, 0\), 8\) \* 25ms\);\s*\}/);
+    assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.rph-select-menu,[\s\S]{0,300}animation: none !important;/,
+        'menu growth and stagger collapse under reduced motion');
+});

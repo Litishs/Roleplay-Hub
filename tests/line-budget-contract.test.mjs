@@ -115,6 +115,10 @@
 // 6098 (+16 — the .rph-flight-flyer layer block; motion-flight.mjs,
 // ConversationList.vue and CharacterPanel.vue are new/other files and not
 // budgeted).
+// 2026-12-04 (continuity spec item 4, ui-select menu): styles.css 6098 →
+// 6133 (+35 — the rph-select-menu grow origin pair, the option-in stagger
+// keyframes with the 25ms/8-step cap, and its reduced-motion block; the
+// template-side changes live in ui-select.mjs which is not budgeted).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -129,7 +133,7 @@ const countLines = async (path) => {
 
 const BUDGETS = [
     ['src/modules/app.mjs', 11587],
-    ['assets/css/styles.css', 6098],
+    ['assets/css/styles.css', 6133],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -151,7 +155,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 11587],
-        ['assets/css/styles.css', 6098],
+        ['assets/css/styles.css', 6133],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);
