@@ -3963,6 +3963,42 @@
             from { opacity: 0; transform: translateY(0.5rem); }
         }
 
+        /* Conversation filter FLIP (continuity spec patterns d/h, 2026-12-04):
+           typing in the search glides surviving rows to their new slots and
+           fades the filtered-out ones in place; clearing the query fades rows
+           back in (and the empty state in/out with them). Moves ride transform
+           only; leaves are absolute-pinned by the row hook so the survivor
+           move runs in the same frame. The first-mount stagger binding lives
+           on the same wrapper and keeps its own animation window. */
+        .conv-filter-move {
+            transition: transform var(--motion-base) var(--motion-standard);
+        }
+
+        .conv-filter-enter-active {
+            transition: opacity var(--motion-base) ease-out;
+        }
+
+        .conv-filter-enter-from {
+            opacity: 0;
+        }
+
+        .conv-filter-leave-active {
+            transition: opacity var(--motion-fast) ease-in;
+        }
+
+        .conv-filter-leave-to {
+            opacity: 0;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            .conv-filter-move,
+            .conv-filter-enter-active,
+            .conv-filter-leave-active {
+                transition: none !important;
+            }
+        }
+
 /* Fade Animation */
 .fixed.inset-0.animate-fade-in {
     animation-duration: 0.32s;

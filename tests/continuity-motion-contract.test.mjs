@@ -179,3 +179,20 @@ test('the character grid glides survivors on delete/sort and the add-character m
     assert.match(css, /\.char-grid-leave-active \{\s*transition: opacity var\(--motion-fast\) ease-in;\s*\}/);
     assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.char-grid-move,[\s\S]{0,200}transition: none !important;/);
 });
+
+test('the conversation list filter glides survivors and fades filtered rows', async () => {
+    const src = await read('src/components/chat/ConversationList.vue');
+    // The row wrapper is the transition-group; the first-mount stagger
+    // binding and its animationend handlers ride along untouched, and the
+    // empty state gained a key so the group stays keyed.
+    assert.match(src, /<transition-group tag="div" name="conv-filter"/);
+    assert.match(src, /'stagger-batch': staggerOpen/);
+    assert.match(src, /@animationend="endStaggerOnLast\(\$event\)"/);
+    assert.match(src, /key="empty"/);
+    assert.match(src, /const onRowBeforeLeave = \(el\) => \{[\s\S]{0,400}el\.style\.position = 'absolute';\s*\};/);
+
+    const css = await read('assets/css/styles.css');
+    assert.match(css, /\.conv-filter-move \{\s*transition: transform var\(--motion-base\) var\(--motion-standard\);\s*\}/);
+    assert.match(css, /\.conv-filter-leave-active \{\s*transition: opacity var\(--motion-fast\) ease-in;\s*\}/);
+    assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.conv-filter-move,[\s\S]{0,200}transition: none !important;/);
+});
