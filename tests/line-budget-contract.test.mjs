@@ -89,7 +89,10 @@
 // fades the real panel in in place when painted) and styles.css 5991 → 6004
 // (+13 — the page-sheet rules, the page-in-reveal fade, the extended
 // reduced-motion kill; the dead pending gate and page-in-push rules were
-// removed).
+// removed). Later the same day the reveal became paint-gated (phone finding:
+// the chat subtree's first paint lags the mount, so a timer-driven lift
+// showed blank wallpaper): app.mjs 11413 → 11430 (+17 — the waitPaint
+// existence poll + two-frame paint wait + 3s deadline).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -103,7 +106,7 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11413],
+    ['src/modules/app.mjs', 11430],
     ['assets/css/styles.css', 6004],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
@@ -125,7 +128,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11413],
+        ['src/modules/app.mjs', 11430],
         ['assets/css/styles.css', 6004],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],

@@ -67,9 +67,12 @@ test('app.mjs wires the sheet-first push and the real-DOM pop into the currentVi
     assert.match(app, /pageEnterFx\.view = to;\s*\n\s*pageEnterFx\.phase = 'hold';\s*\n\s*pageSheet\.phase = 'slide';/);
     assert.doesNotMatch(app, /requestAnimationFrame\(arm\)/, 'the arm-wait loop is gone: the slide must not wait for the panel');
     assert.doesNotMatch(app, /rph-page-pending/, 'the pending gate is gone with it');
-    // The sheet lands: settle it, fade the panel in (the binding carries the
-    // reveal into any later mount), then lift the sheet after the fade.
-    assert.match(app, /pageFxTimer = setTimeout\(\(\) => \{\s*pageSheet\.phase = 'settled';\s*pageEnterFx\.phase = 'reveal';\s*pageFxTimer = setTimeout\(endPageFx, 160\);\s*\}, 240\);/);
+    // The sheet lands: settle it, then reveal only after the panel has
+    // PAINTED - wait for the element, then two frames of layout+paint,
+    // capped at 3s. A timer-driven reveal would lift the sheet while a slow
+    // phone is still laying out the chat subtree: blank wallpaper (2026-12-03
+    // device finding).
+    assert.match(app, /pageFxTimer = setTimeout\(\(\) => \{\s*pageSheet\.phase = 'settled';\s*const deadline = performance\.now\(\) \+ 3000;\s*const waitPaint = \(\) => \{\s*const el = shellEl\(to\);\s*if \(!el && performance\.now\(\) < deadline\) \{\s*requestAnimationFrame\(waitPaint\);\s*return;\s*\}\s*requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => \{\s*pageEnterFx\.phase = 'reveal';\s*pageFxTimer = setTimeout\(endPageFx, 160\);\s*\}\)\);\s*\};\s*waitPaint\(\);\s*\}, 240\);/);
     // endPageFx parks a finished transition in the done phase (binding side)
     // and lifts the sheet - even on the teardown path (rapid taps).
     assert.match(app, /if \(pageFx\.enterView && pageEnterFx\.view === pageFx\.enterView\) \{\s*pageEnterFx\.phase = 'done';/);

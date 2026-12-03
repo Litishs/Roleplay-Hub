@@ -742,16 +742,33 @@ const __app = createApp({
                     if (exitEl) exitEl.classList.add('page-out-pop');
                     pageFx = { originEl, exitEl, enterView: direction === 'push' ? to : null };
                     if (direction === 'push') {
-                        // The empty sheet lands at ~240ms: settle it and fade
-                        // the real panel in wherever its chunk has got to -
-                        // the binding carries the reveal into any later mount
-                        // too - then lift the sheet after the fade. Nothing
-                        // here waits for the panel: the slide's smoothness is
-                        // independent of loading by construction.
+                        // The sheet lands at ~240ms and STAYS until the panel
+                        // has actually painted its first frame: wait for the
+                        // element (mount for v-if panels; the v-show chat root
+                        // exists but its big-subtree layout runs in these same
+                        // frames), then two frames of layout+paint, then fade
+                        // the panel in and lift the sheet. Capped at 3s so a
+                        // pathological load can never stick the sheet - on a
+                        // phone the chat's first paint can lag far behind the
+                        // mount, and lifting on a timer would show blank
+                        // wallpaper (2026-12-03 device finding). Loading
+                        // delays when the content shows, never how the
+                        // animation moves.
                         pageFxTimer = setTimeout(() => {
                             pageSheet.phase = 'settled';
-                            pageEnterFx.phase = 'reveal';
-                            pageFxTimer = setTimeout(endPageFx, 160);
+                            const deadline = performance.now() + 3000;
+                            const waitPaint = () => {
+                                const el = shellEl(to);
+                                if (!el && performance.now() < deadline) {
+                                    requestAnimationFrame(waitPaint);
+                                    return;
+                                }
+                                requestAnimationFrame(() => requestAnimationFrame(() => {
+                                    pageEnterFx.phase = 'reveal';
+                                    pageFxTimer = setTimeout(endPageFx, 160);
+                                }));
+                            };
+                            waitPaint();
                         }, 240);
                     } else {
                         // Pop's ghost is the real leaving element and the
