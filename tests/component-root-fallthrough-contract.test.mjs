@@ -50,14 +50,13 @@ for (const file of PANELS) {
     });
 }
 
-test('the arm timeout parks the enter binding in the done phase', async () => {
-    // When the async chunk never mounts within the 800ms arm cap, the slide
-    // is abandoned. The pageEnterFx binding must land on page-in-done there:
-    // a stale 'hold' would keep the panel at opacity 0 forever, and lifting
-    // rph-page-pending with no class swap would restart the bare panel's
-    // mount fadeIn from opacity 0 (the flash this contract guards).
+test('the sheet-first push never depends on the panel being ready', async () => {
+    // 2026-12-03 redesign: a push slides an empty opaque sheet on the first
+    // frame and fades the real panel in under it whenever it paints. If any
+    // arm/wait-on-enter-element machinery creeps back, the slide inherits
+    // the load's jank again - the exact coupling this model removes.
     const app = readFileSync(fileURLToPath(new URL('../src/modules/app.mjs', import.meta.url)), 'utf8');
-    const timeoutBranch = app.match(/if \(direction === 'push' && !enterEl\) \{[\s\S]*?endPageFx\(\);[\s\S]*?return;\s*\}/);
-    assert.ok(timeoutBranch, 'app.mjs: arm timeout branch found');
-    assert.match(timeoutBranch[0], /pageEnterFx\.phase = 'done';/, 'timeout branch parks pageEnterFx.phase on done');
+    assert.match(app, /pageSheet\.phase = 'slide';/, 'the sheet starts sliding in the watcher');
+    assert.match(app, /pageEnterFx\.phase = 'reveal';/, 'the panel reveals in place under the landed sheet');
+    assert.doesNotMatch(app, /requestAnimationFrame\(arm\)/, 'no arm/wait-on-enter-element loop may return');
 });

@@ -3649,13 +3649,6 @@
            ghost is the real DOM — embedded workshop iframes and chat cards
            never re-execute mid-slide. */
         @media (max-width: 1023.98px) {
-            html.rph-page-pending .management-view {
-                /* The mount-time fadeIn would fight the slide: while a push is
-                   pending, entering panels stay hidden until the two-frame
-                   wait elapses and page-in-push takes over. */
-                animation: none;
-            }
-
             /* While a slide is in flight the origin and the mover coexist as
                children of .app-views (flex column) — two height:100% items
                squeeze each to ~half the container, so the mover slid in over
@@ -3671,25 +3664,21 @@
                 left: 0;
             }
 
-            /* Async chunk race (2026-12-02): detail panels are lazy chunks —
-               the mount can land after the arm frames, which used to leave the
-               mover playing the bare mount fadeIn (the "flashes once fully
-               expanded" defect). While armed to enter, the freshly mounted
-               mover is held invisible via this REACTIVE class (index.html
-               bindings survive Vue patches; classList does not) until the
-               slide class lands in the same frame. */
+            /* Async chunk race (2026-12-02, kept for the sheet-first flow):
+               a freshly mounted panel stays invisible via this REACTIVE class
+               (index.html bindings survive Vue patches; classList does not)
+               while the shell sheet covers the region, until the reveal phase
+               fades it in. */
             .page-enter-hold {
                 opacity: 0;
                 animation: none;
             }
 
-            /* Terminal state of a finished push mover: swaps in when
-               page-in-push is removed (endPageFx). MUST precede page-in-push
-               in this file — when both are present the later slide class has
-               to win; when the slide class is removed, this keeps the mount
-               fadeIn from restarting (animation-name none->fadeIn would fade
-               the settled page from opacity 0: the reported flash). Also
-               releases will-change per the red line. */
+            /* Terminal state of a finished transition: swaps in when the
+               reveal fade completes (endPageFx). Pins animation to none so
+               the mount fadeIn never restarts on the settled page
+               (animation-name none->fadeIn would fade it from opacity 0: the
+               reported flash). Also releases will-change per the red line. */
             .page-in-done {
                 animation: none;
                 will-change: auto;
@@ -3710,9 +3699,30 @@
                 to { opacity: 0; }
             }
 
-            .page-in-push {
-                position: relative;
+            /* Sheet-first push (2026-12-03): the panel does not slide - the
+               empty opaque sheet does (constant smoothness, no content to
+               jank). The panel just fades in under the landed sheet, so the
+               reveal is a pure color ramp and stays smooth on any device. */
+            .page-in-reveal {
+                animation: page-reveal 0.12s ease-out both;
+            }
+
+            @keyframes page-reveal {
+                from { opacity: 0; }
+            }
+
+            .page-sheet {
+                position: absolute;
+                top: 0;
+                right: 0;
+                bottom: 0;
+                left: 0;
                 z-index: 30;
+                pointer-events: none;
+                background: rgb(var(--bg-surface) / 0.97);
+            }
+
+            .page-sheet--slide {
                 animation: page-push 0.26s var(--motion-standard) both;
                 will-change: transform;
             }
@@ -3742,18 +3752,21 @@
                 -webkit-backdrop-filter: none !important;
             }
 
-            .page-in-push,
             .page-out-pop {
                 background: rgb(var(--bg-surface) / 0.97);
             }
         }
 
         /* Reduced motion (combined condition — nested media queries are not
-           safe on the minSdk WebView line). */
+           safe on the minSdk WebView line). The sheet still masks the load
+           window: it just appears in place instead of sliding, and the panel
+           reveal becomes an instant swap. */
         @media (max-width: 1023.98px) and (prefers-reduced-motion: reduce) {
             .page-in-push,
             .page-out-pop,
-            .page-origin-out {
+            .page-origin-out,
+            .page-sheet--slide,
+            .page-in-reveal {
                 animation: none !important;
                 will-change: auto !important;
             }

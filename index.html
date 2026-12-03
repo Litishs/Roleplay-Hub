@@ -150,7 +150,7 @@
                 </div>
 
                 <!-- Chat View -->
-                <div v-show="currentView === 'chat' || pageOriginHold.includes('chat')" class="chat-view-root chat-shell flex h-full relative" data-page-view="chat">
+                <div v-show="currentView === 'chat' || pageOriginHold.includes('chat')" class="chat-view-root chat-shell flex h-full relative" data-page-view="chat" :class="pageEnterFxClass('chat')">
                     <!-- Wide screens keep the conversation list beside the chat so
                          switching characters does not require going back first. -->
                     <aside v-show="!isChatFullscreen"
@@ -261,6 +261,12 @@
                      over a root that is still painted. -->
                 <workshop-hub-panel v-show="currentView === 'workshop' || pageOriginHold.includes('workshop')"></workshop-hub-panel>
                 <extensions-hub-panel v-show="currentView === 'ext' || pageOriginHold.includes('ext')"></extensions-hub-panel>
+
+                <!-- Transition shell sheet (2026-12-03 "sheet first"): an empty
+                     opaque page that slides in instantly on a push and masks
+                     the load window; the real panel mounts beneath it and
+                     fades in when painted (app.mjs drives the phases). -->
+                <div v-show="pageSheet.phase" class="page-sheet" :class="'page-sheet--' + pageSheet.phase"></div>
 
             </div>
 

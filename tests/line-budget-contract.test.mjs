@@ -83,6 +83,13 @@
 // and styles.css 5973 → 5991 (+18 — detail headers match the home bar's
 // h-14 with a breathing gap below, plus the conversation-tap flash
 // feedback; ConversationList.vue is not budgeted).
+// 2026-12-03 (sheet-first push): app.mjs 11438 → 11413 (−25 — the arm-wait
+// loop, the pending gate and the imperative page-in-push wiring are deleted;
+// the push now slides an empty opaque pageSheet from the first frame and
+// fades the real panel in in place when painted) and styles.css 5991 → 6004
+// (+13 — the page-sheet rules, the page-in-reveal fade, the extended
+// reduced-motion kill; the dead pending gate and page-in-push rules were
+// removed).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -96,8 +103,8 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11438],
-    ['assets/css/styles.css', 5991],
+    ['src/modules/app.mjs', 11413],
+    ['assets/css/styles.css', 6004],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -118,8 +125,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11438],
-        ['assets/css/styles.css', 5991],
+        ['src/modules/app.mjs', 11413],
+        ['assets/css/styles.css', 6004],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

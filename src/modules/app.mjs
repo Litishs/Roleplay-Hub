@@ -638,28 +638,22 @@ const __app = createApp({
         const pageEnterFx = reactive({ view: null, phase: null });
         const pageEnterFxClass = (view) => {
             if (pageEnterFx.view !== view) return '';
-            return { hold: 'page-enter-hold', push: 'page-in-push', done: 'page-in-done' }[pageEnterFx.phase] || '';
+            return { hold: 'page-enter-hold', reveal: 'page-in-reveal', done: 'page-in-done' }[pageEnterFx.phase] || '';
         };
+        // Transition shell sheet (2026-12-03 "sheet first"): an empty opaque
+        // page slides in on the first frame of a push and masks the load
+        // window - the real panel mounts beneath it and fades in when
+        // painted. Phases: '' hidden / 'slide' moving / 'settled' landed.
+        const pageSheet = reactive({ phase: '' });
         let pageFxTimer = 0;
-        let pageWaitRaf = 0;
         let tabFxTimer = 0;
-        // { enterEl, exitEl, originEl, enterView } for early class cleanup
+        // { originEl, exitEl, enterView } for early class cleanup
         let pageFx = null;
         const endPageFx = () => {
             clearTimeout(pageFxTimer);
             pageFxTimer = 0;
-            cancelAnimationFrame(pageWaitRaf);
-            pageWaitRaf = 0;
-            document.documentElement.classList.remove('rph-page-pending');
             pageTransitioning.value = false;
             if (pageFx) {
-                if (pageFx.enterEl) {
-                    pageFx.enterEl.classList.remove('page-in-push');
-                    // Imperative terminal class for unbound movers (the chat
-                    // v-show root); bound panels take theirs from the binding
-                    // below, which survives every patch.
-                    pageFx.enterEl.classList.add('page-in-done');
-                }
                 if (pageFx.exitEl) pageFx.exitEl.classList.remove('page-out-pop');
                 if (pageFx.originEl) pageFx.originEl.classList.remove('page-origin-out');
                 if (pageFx.enterView && pageEnterFx.view === pageFx.enterView) {
@@ -667,6 +661,7 @@ const __app = createApp({
                 }
                 pageFx = null;
             }
+            pageSheet.phase = '';
             pageOriginHold.value = [];
         };
         const shellEl = (view) => document.querySelector(`.app-views [data-page-view="${view}"]`);
@@ -692,9 +687,6 @@ const __app = createApp({
             // 'none' decision never leaves stale suppression. (pageEnterFx is
             // deliberately not reset here — a settled 'done' phase must stay,
             // and each branch below assigns its own state.)
-            cancelAnimationFrame(pageWaitRaf);
-            pageWaitRaf = 0;
-            document.documentElement.classList.remove('rph-page-pending');
             if (pageFxTimer) endPageFx();
             if (direction === 'none') {
                 // Tab-root switches get a light directional micro slide
@@ -728,62 +720,45 @@ const __app = createApp({
             // squeezing each to half.
             pageTransitioning.value = true;
             if (direction === 'push') {
-                // Detail panels are lazy chunks: hold the mover invisible from
-                // whenever it mounts until the slide arms (see page-enter-hold).
+                // Sheet-first (2026-12-03): the empty sheet starts sliding on
+                // the first frame; the real panel stays held invisible and
+                // fades in in place once painted (phase reveal below).
                 pageEnterFx.view = to;
                 pageEnterFx.phase = 'hold';
-                document.documentElement.classList.add('rph-page-pending');
+                pageSheet.phase = 'slide';
             } else {
                 // Pop: clear any binding on the ghost so page-out-pop owns it.
                 pageEnterFx.view = null;
                 pageEnterFx.phase = null;
             }
             nextTick(() => {
-                const start = performance.now();
-                const arm = () => {
-                    const enterEl = direction === 'push' ? shellEl(to) : null;
-                    const exitEl = direction === 'push' ? null : shellEl(from);
+                requestAnimationFrame(() => {
                     const originEl = direction === 'push' ? shellEl(from) : null;
-                    // The async chunk may not have mounted yet — keep waiting
-                    // (capped) instead of racing it with a fixed two frames.
-                    if (direction === 'push' && !enterEl) {
-                        if (performance.now() - start < 800) {
-                            pageWaitRaf = requestAnimationFrame(arm);
-                            return;
-                        }
-                        // Chunk never mounted (slow dev compile, blocked import):
-                        // give up on the slide. Park the binding in the done
-                        // phase — a lingering 'hold' would leave the panel
-                        // permanently invisible, and the pending lift would
-                        // otherwise restart the bare panel's mount fadeIn
-                        // (the "page flashes once" failure mode).
-                        pageEnterFx.phase = 'done';
-                        endPageFx();
-                        return;
-                    }
-                    document.documentElement.classList.remove('rph-page-pending');
-                    // Two painted frames before the entering page starts moving
-                    // (mount-then-animate red line; the MessageList swipe
-                    // fly-in is the precedent). The hold releases only here,
-                    // in the same frame the slide phase lands — both via the
-                    // reactive binding, so no patch can strip the slide class.
-                    requestAnimationFrame(() => requestAnimationFrame(() => {
-                        pageEnterFx.phase = 'push';
-                        if (enterEl) enterEl.classList.add('page-in-push');
-                        if (exitEl) exitEl.classList.add('page-out-pop');
-                        // The pages are translucent over the artwork by design;
-                        // fade the held origin out as the mover starts so its
-                        // content cannot bleed through the mover's transparent
-                        // areas (pop keeps its landing - natural reveal).
-                        if (originEl) originEl.classList.add('page-origin-out');
-                        pageFx = { enterEl, exitEl, originEl, enterView: direction === 'push' ? to : null };
-                        // Wall clock from the arm: 380ms covers the 260ms slide
-                        // AND the origin/landing mount-fade restart (which ends
-                        // ~352ms after pending lifts) so the ghost masks it.
+                    const exitEl = direction === 'push' ? null : shellEl(from);
+                    // The pages are translucent over the artwork by design:
+                    // fade the origin out as the sheet/mover starts (pop keeps
+                    // its landing - natural reveal).
+                    if (originEl) originEl.classList.add('page-origin-out');
+                    if (exitEl) exitEl.classList.add('page-out-pop');
+                    pageFx = { originEl, exitEl, enterView: direction === 'push' ? to : null };
+                    if (direction === 'push') {
+                        // The empty sheet lands at ~240ms: settle it and fade
+                        // the real panel in wherever its chunk has got to -
+                        // the binding carries the reveal into any later mount
+                        // too - then lift the sheet after the fade. Nothing
+                        // here waits for the panel: the slide's smoothness is
+                        // independent of loading by construction.
+                        pageFxTimer = setTimeout(() => {
+                            pageSheet.phase = 'settled';
+                            pageEnterFx.phase = 'reveal';
+                            pageFxTimer = setTimeout(endPageFx, 160);
+                        }, 240);
+                    } else {
+                        // Pop's ghost is the real leaving element and the
+                        // landing is already mounted: nothing waits here.
                         pageFxTimer = setTimeout(endPageFx, 380);
-                    }));
-                };
-                requestAnimationFrame(arm);
+                    }
+                });
             });
         });
         const isTabRootView = computed(() => isTabRoot(currentView.value));
@@ -10778,7 +10753,7 @@ const __app = createApp({
             switchProfile, createNewProfile, deleteProfile, userProfiles, activeProfileId, showProfileDropdown,
             backupInProgress, exportNativeBackup, restoreNativeBackup,
             processMainContent,
-            currentView, goBack, switchTab, isTabRootView, activeTab, isRootTextFocused, pageOriginHold, pageTransitioning, pageEnterFxClass, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
+            currentView, goBack, switchTab, isTabRootView, activeTab, isRootTextFocused, pageOriginHold, pageTransitioning, pageEnterFxClass, pageSheet, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
             memoryProviderSelectOptions, memoryProviderLabel,
             memorySummaries, memoryProfile, summaryProgress, retryRollingSummary, clearSummaryProgress, runRollingSummaryCheck,
             providerTags, activeProviderTag, getProviderDisplayName,
