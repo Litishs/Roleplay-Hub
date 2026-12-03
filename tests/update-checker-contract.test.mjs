@@ -66,6 +66,15 @@ test("the update badge only advertises an upgrade when one exists", () => {
     assert.match(aboutPanelHtml, /if \(readCtx\(ctx\?\.checkingUpdate\)\)/);
 });
 
+test("the author notice reappears once per installed version", () => {
+    // 2026-12-03: installs and updates re-show the authorship declaration
+    // (original author STA1N, secondary development Litishs) once per new
+    // version; the stored marker is the version string, not a boolean.
+    assert.match(app, /setStoredValue\('author_notice_seen', seenVersion\)/, 'closing marks the current version');
+    assert.match(app, /authorNoticeSeenVersion !== authorNoticeCurrentVersion/, 'a new version re-triggers the notice');
+    assert.match(app, /'web-once'/, 'web builds keep the once-ever behavior');
+});
+
 test("compareVersions orders SemVer three-segment releases", () => {
     // 2026-11-10: releases switched to three-segment tags (vX.Y.Z).  The app
     // compares its installed version against the latest release, so a patch

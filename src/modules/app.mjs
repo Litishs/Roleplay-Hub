@@ -430,7 +430,12 @@ const __app = createApp({
         const { showAuthorNoticeModal, showConfirmModal, confirmMessage, confirmCallback } = uiState;
         const closeAuthorNoticeModal = () => {
             showAuthorNoticeModal.value = false;
-            setStoredValue('author_notice_seen', true).catch(error => console.error('Author notice marker save failed:', error));
+            // Mark the installed version as introduced (2026-12-03): the
+            // authorship notice returns once per update. Web builds have no
+            // native version bridge, so they store a fixed marker and keep
+            // the once-ever behavior — desktop dev reloads must not nag.
+            const seenVersion = appVersionName.value ? String(appVersionName.value) : 'web-once';
+            setStoredValue('author_notice_seen', seenVersion).catch(error => console.error('Author notice marker save failed:', error));
         };
         const { showNoMemoryNeededModal } = memorySystemState;
         const {
@@ -10454,9 +10459,16 @@ const __app = createApp({
             // non-critical for the first chat paint, so it runs after the
             // session restore chain instead of ahead of it.
 
-            // 首次启动显示作者致谢公告（仅一次）
-            const authorNoticeSeen = await getStoredValue('author_notice_seen');
-            if (!authorNoticeSeen) {
+            // Author notice: once per installed version (2026-12-03). A fresh
+            // install or an update re-introduces the authorship declaration;
+            // appVersionName is already resolved here (getInfo awaited at the
+            // top of onMounted). Legacy boolean markers never equal a version
+            // string, so existing installs see the notice exactly once more
+            // and the marker becomes the version afterwards. Web builds have
+            // no version bridge: an empty version keeps the once-ever rule.
+            const authorNoticeSeenVersion = await getStoredValue('author_notice_seen');
+            const authorNoticeCurrentVersion = appVersionName.value ? String(appVersionName.value) : '';
+            if (!authorNoticeSeenVersion || (authorNoticeCurrentVersion && authorNoticeSeenVersion !== authorNoticeCurrentVersion)) {
                 showAuthorNoticeModal.value = true;
             }
 
