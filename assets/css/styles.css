@@ -24,6 +24,12 @@
             --motion-slow: 0.32s;
             --motion-standard: cubic-bezier(0.22, 0.61, 0.36, 1);
             --motion-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+            /* Continuity spec (2026-12-03) fast-start/slow-settle curve for the
+               shared-element expand/collapse and the selected-capsule moves it
+               names. Deliberately NOT a replacement of --motion-standard
+               (adjudication 2026-12-04: the standard token just shipped in the
+               motion upgrade batch and stays the default). */
+            --motion-emphasized: cubic-bezier(0.32, 0.72, 0, 1);
             /* One card recipe (settings cards and hub cards share it). */
             --surface-card-bg: #ffffff;
             --surface-card-border: #e2e8f0;
@@ -849,6 +855,10 @@
             --tab-bar-fg: #6b7280;
             --tab-bar-active: #2563eb;
             --tab-bar-press: rgba(148, 163, 184, 0.16);
+            /* Backdrop of the sliding selected-capsule (continuity spec §2g,
+               2026-12-04): a primary tint well under the press tint so the
+               2026-11-27 icon-fill stays the loudest active signal. */
+            --tab-bar-capsule: rgba(37, 99, 235, 0.08);
             /* Shared by the real icon pill and the sliding highlight, so the two
                can never drift apart (2026-11-24: enlarged from 54x28). */
             --tab-pill-w: 3.75rem;
@@ -881,6 +891,7 @@
         [data-theme='dark'] .bottom-tab-bar {
             border-color: rgba(255, 255, 255, 0.08);
             box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.28);
+            --tab-bar-capsule: rgba(147, 197, 253, 0.10);
         }
 
         /* The rim replaces the old top hairline: a floating capsule has no edge
@@ -959,6 +970,48 @@
         .bottom-tab:focus-visible {
             outline: 2px solid #60a5fa;
             outline-offset: -2px;
+        }
+
+        /* Selected-capsule (continuity spec §2g, 2026-12-04): one shared pill
+           slides behind the icons as tabs switch. The 2026-11-27 icon-fill
+           stays untouched and keeps being the loudest active signal — the
+           capsule is a quiet backdrop, not a per-tab paint. Motion rides the
+           outer element only (transform on the index custom property, so the
+           never-animate-left rule holds); the mid-flight squash lives on the
+           ::before because one element cannot run a keyframe and a transition
+           on the same transform at once. The capsule spans a full grid cell,
+           which makes translateX(100%) equal exactly one tab step. */
+        .bottom-tab__capsule {
+            position: absolute;
+            top: 0.3125rem;
+            left: 0.375rem;
+            z-index: 0;
+            width: calc((100% - 0.75rem) / 4);
+            height: var(--tab-pill-h);
+            border-radius: 1rem;
+            transform: translateX(calc(var(--tab-capsule-index, 0) * 100%));
+            transition: transform 0.4s var(--motion-emphasized);
+            pointer-events: none;
+        }
+
+        .bottom-tab__capsule::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            background: var(--tab-bar-capsule);
+        }
+
+        /* Mid-flight stretch (spec §2g: the leading edge walks out while the
+           trailing edge follows; the widest point compresses height ~15%).
+           One-way keyframes: implicit start/end are the resting transform,
+           so the ::before settles back with no extra rule. */
+        .bottom-tab__capsule.is-traveling::before {
+            animation: capsule-travel-squash 0.4s var(--motion-emphasized) both;
+        }
+
+        @keyframes capsule-travel-squash {
+            45% { transform: scaleX(1.14) scaleY(0.85); }
         }
 
         /* Link rows (the hub pages, 用量统计 in the settings data group) sit
@@ -2663,6 +2716,7 @@
             .fade-leave-active,
             .rph-modal-enter-active,
             .rph-modal-leave-active,
+            .bottom-tab__capsule,
             .bottom-tab {
                 transition-duration: 0.01ms !important;
                 transition-delay: 0s !important;
@@ -2681,6 +2735,7 @@
             .animate-pulse,
             .timeline-tool-title-flow,
             .stagger-batch > *,
+            .bottom-tab__capsule.is-traveling::before,
             .rph-modal-enter-active .rph-modal-panel,
             .rph-modal-leave-active .rph-modal-panel {
                 /* !important: the animation shorthands are declared later in

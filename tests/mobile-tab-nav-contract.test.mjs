@@ -202,9 +202,15 @@ test('the tab bar shows the four tabs in order, only on tab roots', async () => 
   // above), so every tab id needs a label and icon there.
   const labels = [...bar.matchAll(/^ {4}(home|workshop|ext|settings): \{\n\s+label: '([^']+)'/gm)].map((match) => `${match[1]}=${match[2]}`);
   assert.deepEqual(labels, ['home=会话', 'workshop=工坊', 'ext=扩展', 'settings=设置']);
-  // No highlight block since 2026-11-27: the active tab fills its icon
-  // instead, so there is no slider element and no position tracker.
-  assert.doesNotMatch(bar, /bottom-tab__slider|activeIndex/, 'the sliding highlight is gone');
+  // Since 2026-11-27 the active tab fills its icon (no per-tab pill paint).
+  // Continuity spec §2g (2026-12-04) adds one shared sliding capsule behind
+  // the icons; the old slider naming stays retired — the capsule carries the
+  // position as a CSS custom property, not a JS-tracked pixel position.
+  assert.doesNotMatch(bar, /bottom-tab__slider|activeIndex/, 'the slider naming stays retired');
+  assert.match(bar, /bottom-tab__capsule/, 'the shared selected-capsule exists');
+  assert.match(bar, /'--tab-capsule-index': capsuleIndex/, 'the capsule position is a CSS custom property');
+  assert.match(bar, /'is-traveling': capsuleTraveling/, 'the squash window rides the tab switch');
+  assert.match(bar, /aria-hidden="true"/, 'the capsule is decoration, hidden from the tree');
 });
 
 const entryOrder = (source) => [...source.matchAll(/view: '([a-z]+)', label: '([^']+)'/g)].map((match) => match[1]);

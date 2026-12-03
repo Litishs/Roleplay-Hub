@@ -250,10 +250,12 @@ test('every floating control uses acrylic, not liquid glass', async () => {
         assert.ok(!/rph-glass-island|rph-glass-bar/.test(source), `${file} must not use a liquid-glass variant`);
     }
 
-    // The sliding highlight was removed on 2026-11-27 (the active tab fills
-    // its icon instead), so there is no transform-animated pill left to keep
-    // a backdrop-filter off.
+    // The 2026-11-27 slider naming stays retired (the active tab still fills
+    // its icon). The continuity capsule (2026-12-04) slides behind the icons
+    // as a flat translucent tint on the already-acrylic bar — no filter of
+    // its own — so the moving pill still keeps no backdrop-filter.
     assert.doesNotMatch(bar, /bottom-tab__slider/, 'no slider pill is left');
+    assert.doesNotMatch(bar.slice(bar.indexOf('bottom-tab__capsule')), /backdrop-filter/, 'the capsule carries no blur');
 });
 
 test('the management headers are acrylic too', async () => {
