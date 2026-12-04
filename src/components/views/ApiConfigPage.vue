@@ -95,18 +95,23 @@
                              绘制（真机 2026-12-01），portal 出去与 ui-select
                              下拉同一拓扑，桌面/真机都正常。 -->
                         <teleport to="body">
-                            <div v-if="chipMenu" class="apiw-menu-backdrop" @pointerdown="closeChipMenu" @contextmenu.prevent="closeChipMenu"></div>
-                            <div v-if="chipMenu" class="apiw-chip-menu"
-                                :style="{ left: chipMenu.x + 'px', top: chipMenu.y + 'px' }" @contextmenu.prevent>
-                                <button type="button" class="apiw-menu-item" @click="menuRename">
-                                    重命名
-                                </button>
-                                <button v-if="chipMenu.removable" type="button"
-                                    :class="['apiw-menu-item is-danger', { 'is-armed': chipMenu.armed }]"
-                                    @click="menuRemove">
-                                    {{ chipMenu.armed ? (chipMenu.kind === 'builtin' ? '确认隐藏' : '确认删除') : (chipMenu.kind === 'builtin' ? '隐藏' : '删除') }}
-                                </button>
-                            </div>
+                            <transition name="rph-chipmenu-fade">
+                                <div v-if="chipMenu" class="apiw-menu-backdrop" @pointerdown="closeChipMenu" @contextmenu.prevent="closeChipMenu"></div>
+                            </transition>
+                            <transition name="rph-chipmenu">
+                                <div v-if="chipMenu" class="apiw-chip-menu"
+                                    :class="{ 'is-flip-x': chipMenu.flipX, 'is-flip-y': chipMenu.flipY }"
+                                    :style="{ left: chipMenu.x + 'px', top: chipMenu.y + 'px' }" @contextmenu.prevent>
+                                    <button type="button" class="apiw-menu-item" style="--item-i: 0" @click="menuRename">
+                                        重命名
+                                    </button>
+                                    <button v-if="chipMenu.removable" type="button" style="--item-i: 1"
+                                        :class="['apiw-menu-item is-danger', { 'is-armed': chipMenu.armed }]"
+                                        @click="menuRemove">
+                                        {{ chipMenu.armed ? (chipMenu.kind === 'builtin' ? '确认隐藏' : '确认删除') : (chipMenu.kind === 'builtin' ? '隐藏' : '删除') }}
+                                    </button>
+                                </div>
+                            </transition>
                         </teleport>
                         <!-- 重命名编辑器（菜单触发，目标 id 记在 renameTargetId） -->
                         <div v-if="renameOpen" class="apiw-custom-actions">
@@ -854,6 +859,8 @@ export default {
             suppressNextClick = true;
             const maxX = window.innerWidth - 150;
             const maxY = window.innerHeight - 110;
+            const clampedX = Math.max(8, Math.min(x, maxX));
+            const clampedY = Math.max(8, Math.min(y, maxY));
             chipMenu.value = {
                 id: provider.id,
                 name: provider.name,
@@ -861,8 +868,13 @@ export default {
                 // The fixed 自定义 slot is part of the manual-URL flow and
                 // cannot be removed; built-ins hide, dynamic entries delete.
                 removable: !(kind === 'custom' && provider.id === 'custom'),
-                x: Math.max(8, Math.min(x, maxX)),
-                y: Math.max(8, Math.min(y, maxY)),
+                x: clampedX,
+                y: clampedY,
+                // Continuity spec pattern f: the menu grows out of the press
+                // point. When the clamp pulled it away from the press, the
+                // growth origin flips to the clamped edge instead.
+                flipX: x > maxX,
+                flipY: y > maxY,
                 armed: false
             };
         };

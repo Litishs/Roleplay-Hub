@@ -96,11 +96,18 @@
         </div>
         </div>
 
-        <div :class="[compact ? 'px-1.5 pb-1.5 pt-1.5' : 'px-2 pb-2 pt-2', { 'stagger-batch': staggerOpen }]"
-            @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart">
+        <!-- Filter FLIP (continuity spec patterns d/h): typing the search query
+             glides the surviving rows to their new slots and fades the filtered
+             ones out in place; clearing the query fades rows back in. The
+             first-mount stagger binding rides the same wrapper untouched. -->
+        <transition-group tag="div" name="conv-filter"
+            :class="[compact ? 'px-1.5 pb-1.5 pt-1.5' : 'px-2 pb-2 pt-2', { 'stagger-batch': staggerOpen }]"
+            @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart"
+            @before-leave="onRowBeforeLeave">
             <button v-for="(item, i) in visibleConversations" :key="rowKey(item)" type="button"
+                :data-char-uuid="item.char?.uuid || ''"
                 :style="{ '--stagger-i': i }"
-                @click="openConversation(item)"
+                @click="openConversation($event, item)"
                 @pointerdown="startPeek(item, $event)"
                 @pointerup="releasePeek"
                 @pointerleave="endPeek"
@@ -143,7 +150,7 @@
                 </span>
             </button>
 
-            <div v-if="!visibleConversations.length" class="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+            <div v-if="!visibleConversations.length" key="empty" class="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
                 <div class="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 text-gray-400">
                     <svg class="h-7 w-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6"
@@ -156,13 +163,14 @@
                     去角色卡管理
                 </button>
             </div>
-        </div>
+        </transition-group>
         </div>
     </div>
 </template>
 
 <script>
 import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
+import { armFlightFromElement } from "../../modules/motion-flight.mjs";
 import { endStaggerWindow, staggerWindowOpen } from "../../modules/stagger-entrance.mjs";
 
 // Relative labels are enough for a conversation list: exact timestamps are one
@@ -342,11 +350,27 @@ export default {
       return '还没有对话';
     };
 
-    const openConversation = (item) => {
+    // Filter FLIP leave hook (continuity spec patterns d/h): pin the leaving
+    // row at its measured slot so the survivors' move transforms run in the
+    // same frame instead of after the fade finishes.
+    const onRowBeforeLeave = (el) => {
+      const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = el;
+      el.style.left = `${offsetLeft}px`;
+      el.style.top = `${offsetTop}px`;
+      el.style.width = `${offsetWidth}px`;
+      el.style.height = `${offsetHeight}px`;
+      el.style.position = 'absolute';
+    };
+
+    const openConversation = (event, item) => {
       if (suppressClickKey && suppressClickKey === rowKey(item)) {
         suppressClickKey = null;
         return;
       }
+      // Continuity spec pattern a: arm the avatar flight from the tapped row
+      // before selectCharacter starts the sheet push. A no-op for gradient
+      // fallbacks (no img) and reduced motion.
+      armFlightFromElement(event?.currentTarget);
       // 2026-12-03 device finding: the tap read as dead for ~0.5s while
       // selectCharacter loaded the character and history. Flash the row
       // immediately; selectCharacter keeps its own flow.
@@ -391,6 +415,7 @@ export default {
       isUnread,
       previewFor,
       openConversation,
+      onRowBeforeLeave,
       formatConversationTime,
       privacyOn,
       togglePrivacyMode,

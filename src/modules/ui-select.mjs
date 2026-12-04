@@ -67,6 +67,10 @@ import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue';
             const triggerRef = ref(null);
             const menuRef = ref(null);
             const menuStyle = ref({});
+            // Which side of the trigger the menu opened on (continuity spec
+            // pattern f: the panel grows out of the control's own edge, so the
+            // scale origin and the slide direction follow the flip).
+            const menuOpensAbove = ref(false);
             let listenersActive = false;
 
             const normalizedOptions = computed(() => props.options.map(toOption));
@@ -111,6 +115,7 @@ import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue';
                         ? { bottom: `${viewportHeight - rect.top + gap}px` }
                         : { top: `${rect.bottom + gap}px` })
                 };
+                menuOpensAbove.value = openAbove;
             };
 
             const closeMenu = () => {
@@ -119,6 +124,10 @@ import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue';
 
             const openMenu = async () => {
                 if (props.disabled) return;
+                // Measure BEFORE the menu renders: the enter transition reads
+                // the flip side (menuOpensAbove) at insertion time, so the
+                // grow-out-of-trigger direction must be known pre-mount.
+                updateMenuPosition();
                 isOpen.value = true;
                 await nextTick();
                 updateMenuPosition();
@@ -192,6 +201,7 @@ import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue';
                 triggerRef,
                 menuRef,
                 menuStyle,
+                menuOpensAbove,
                 normalizedOptions,
                 selectedLabel,
                 shouldShowGroup,
@@ -228,18 +238,19 @@ import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue';
                 <teleport to="body">
                     <transition
                         enter-active-class="transition duration-150 ease-out"
-                        enter-from-class="opacity-0 -translate-y-1 scale-[0.98]"
+                        :enter-from-class="menuOpensAbove ? 'opacity-0 translate-y-1 scale-[0.98]' : 'opacity-0 -translate-y-1 scale-[0.98]'"
                         enter-to-class="opacity-100 translate-y-0 scale-100"
                         leave-active-class="transition duration-100 ease-in"
                         leave-from-class="opacity-100 translate-y-0 scale-100"
-                        leave-to-class="opacity-0 -translate-y-1 scale-[0.98]"
+                        :leave-to-class="menuOpensAbove ? 'opacity-0 translate-y-1 scale-[0.98]' : 'opacity-0 -translate-y-1 scale-[0.98]'"
                     >
                         <div
                             v-if="isOpen"
                             ref="menuRef"
                             :style="menuStyle"
                             :class="[
-                                'overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-2xl shadow-gray-900/15 backdrop-blur-xl custom-scrollbar',
+                                'rph-select-menu overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-2xl shadow-gray-900/15 backdrop-blur-xl custom-scrollbar',
+                                menuOpensAbove ? 'is-open-above' : '',
                                 menuClass
                             ]"
                             role="listbox"
@@ -250,7 +261,8 @@ import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue';
                             <template v-for="(option, index) in normalizedOptions" :key="option.key">
                                 <div
                                     v-if="shouldShowGroup(index)"
-                                    class="px-2.5 pb-1 pt-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 first:pt-1"
+                                    class="rph-select-group-label px-2.5 pb-1 pt-2 text-[10px] font-bold uppercase tracking-wider text-gray-400 first:pt-1"
+                                    :style="{ '--opt-i': index }"
                                 >
                                     {{ option.group }}
                                 </div>
@@ -259,6 +271,7 @@ import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue';
                                     role="option"
                                     :aria-selected="isSelected(option) ? 'true' : 'false'"
                                     :disabled="option.disabled"
+                                    :style="{ '--opt-i': index }"
                                     :class="[
                                         'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors',
                                         option.disabled ? 'cursor-not-allowed text-gray-300' : 'text-gray-700 hover:bg-primary-50 hover:text-primary-700',

@@ -138,8 +138,11 @@
                     </div>
                 </div>
 
-                <!-- Mobile View (Grid) -->
-                <div class="md:hidden grid grid-cols-2 gap-4">
+                <!-- Mobile View (Grid). TransitionGroup FLIP (continuity spec
+                     pattern h): batch delete / import / favorite-sort glide the
+                     survivors to their new slots instead of teleporting. -->
+                <transition-group tag="div" name="char-grid" class="md:hidden grid grid-cols-2 gap-4"
+                    @before-leave="onCardBeforeLeave">
                     <div v-for="char in displayedCharacters" :key="'mobile-'+char.uuid"
                         class="char-grid-item relative aspect-[2/3] rounded-2xl overflow-hidden shadow-md transition-[transform,shadow,border-color] duration-300 border border-gray-100"
                         :class="{'ring-4 ring-primary-500 ring-offset-2': currentCharacter && currentCharacter.uuid === char.uuid && !isBatchDeleteMode}"
@@ -147,7 +150,7 @@
                         @pointerup="endCharacterCardPress"
                         @pointercancel="endCharacterCardPress"
                         @pointerleave="endCharacterCardPress"
-                        @click="isBatchDeleteMode ? toggleCharacterSelection(char.originalIndex) : selectCharacter(char.originalIndex)">
+                        @click="openCharacterCard($event, char.originalIndex)">
 
                         <!-- Avatar Background -->
                         <img :src="char?.avatar" class="absolute inset-0 w-full h-full object-cover" loading="lazy">
@@ -224,10 +227,11 @@
                             </div>
                         </div>
                     </div>
-                </div>
+                </transition-group>
 
                 <!-- Desktop View (Grid) -->
-                <div class="hidden md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                <transition-group tag="div" name="char-grid" class="hidden md:grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"
+                    @before-leave="onCardBeforeLeave">
                     <div v-for="char in displayedCharacters" :key="char.uuid"
                         class="char-grid-item bg-white rounded-2xl border border-gray-200 overflow-hidden hover:border-primary-400 hover:shadow-xl transition-[transform,shadow,border-color] duration-300 cursor-pointer group relative shadow-sm flex flex-col"
                         :class="{
@@ -238,7 +242,7 @@
                         @pointerup="endCharacterCardPress"
                         @pointercancel="endCharacterCardPress"
                         @pointerleave="endCharacterCardPress"
-                        @click="isBatchDeleteMode ? toggleCharacterSelection(char.originalIndex) : selectCharacter(char.originalIndex)">
+                        @click="openCharacterCard($event, char.originalIndex)">
                         <div class="aspect-w-2 aspect-h-3 relative h-[500px] overflow-hidden">
                             <img :src="char?.avatar"
                                 class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
@@ -331,7 +335,7 @@
                             </div>
                         </div>
                     </div>
-                </div>
+                </transition-group>
 
                 <!-- Load More Button -->
                 <div v-if="characterDisplayLimit < filteredCharacters.length" class="mt-8 flex justify-center">
@@ -350,10 +354,11 @@
                      index.html fallthrough attrs (data-page-view / pageEnterFxClass)
                      that the page-transition machinery reads (see
                      component-root-fallthrough contract). -->
-                <div v-if="showAddCharacterMenu"
-                    class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
-                    <div class="fixed inset-0" @click="showAddCharacterMenu = false"></div>
-                    <div class="compact-modal-panel">
+                <transition name="rph-modal">
+                    <div v-if="showAddCharacterMenu"
+                        class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+                        <div class="fixed inset-0" @click="showAddCharacterMenu = false"></div>
+                        <div class="compact-modal-panel rph-modal-panel">
                         <div class="p-6">
                             <h3 class="text-xl font-bold text-gray-900 mb-6 flex items-center">
                                 <svg class="w-6 h-6 mr-2 text-primary-600" fill="none" stroke="currentColor"
@@ -421,15 +426,40 @@
                         </div>
                     </div>
                 </div>
+                </transition>
             </div>
 </template>
 
 <script>
 import { inject } from "vue";
+import { armFlightFromElement } from "../../modules/motion-flight.mjs";
 export default {
   setup() {
     const ctx = inject("appContext");
-    return ctx || {};
+    // Continuity spec pattern a: arm the avatar flight from the tapped card
+    // before selectCharacter starts the sheet push. Batch-delete taps keep
+    // their own flow and arm nothing.
+    const openCharacterCard = (event, index) => {
+      if (ctx?.isBatchDeleteMode?.value) {
+        ctx.toggleCharacterSelection(index);
+        return;
+      }
+      armFlightFromElement(event?.currentTarget);
+      ctx?.selectCharacter(index);
+    };
+    // Grid FLIP leave hook (continuity spec pattern h): pin the leaving card
+    // at its measured slot so the survivors' move transforms run in the same
+    // frame instead of waiting for the leave to finish (grid slots have no
+    // stable absolute position, hence the explicit box).
+    const onCardBeforeLeave = (el) => {
+      const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = el;
+      el.style.left = `${offsetLeft}px`;
+      el.style.top = `${offsetTop}px`;
+      el.style.width = `${offsetWidth}px`;
+      el.style.height = `${offsetHeight}px`;
+      el.style.position = 'absolute';
+    };
+    return { ...(ctx || {}), openCharacterCard, onCardBeforeLeave };
   }
 };
 </script>

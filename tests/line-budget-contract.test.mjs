@@ -103,6 +103,38 @@
 // render at rest (shouldAnimate false)) and styles.css 6004 → 6028 (+24 —
 // the page-sheet--retract animation, its keyframes and the reduced-motion
 // kill entry; useCardOperations.mjs is not budgeted).
+// 2026-12-04 (continuity spec item 1, tab capsule): styles.css 6028 → 6082
+// (+54 — the --motion-emphasized token (adjudication: the spec curve gets
+// its own token, --motion-standard stays), the selected-capsule block +
+// squash keyframes, light/dark capsule colours, and two reduced-motion
+// kill-list entries; BottomTabBar.vue is an SFC and not budgeted).
+// 2026-12-04 (continuity spec item 3, avatar flight): app.mjs 11571 → 11587
+// (+16 — motion-flight import, the drop guard in the watcher, the armed-drop
+// in abortEarlyPagePush, the chat-gated playArmedFlight at the paint-gated
+// reveal, and cancelActiveFlight in the pop branch) and styles.css 6082 →
+// 6098 (+16 — the .rph-flight-flyer layer block; motion-flight.mjs,
+// ConversationList.vue and CharacterPanel.vue are new/other files and not
+// budgeted).
+// 2026-12-04 (continuity spec item 4, ui-select menu): styles.css 6098 →
+// 6133 (+35 — the rph-select-menu grow origin pair, the option-in stagger
+// keyframes with the 25ms/8-step cap, and its reduced-motion block; the
+// template-side changes live in ui-select.mjs which is not budgeted).
+// 2026-12-04 (continuity spec item 5, chip menu): styles.css 6133 → 6205
+// (+57 — the apiw-chip-menu grow-origin quartet, the enter/leave transitions,
+// the item-in stagger keyframes, the backdrop fade pair and its
+// reduced-motion block).
+// 2026-12-04 (continuity spec item 6, grid FLIP): styles.css 6205 → 6240
+// (+35 — the char-grid move/enter/leave transitions and its reduced-motion
+// block; CharacterPanel.vue is an SFC and not budgeted).
+// 2026-12-04 (continuity spec item 7, filter FLIP): styles.css 6240 → 6276
+// (+36 — the conv-filter move/enter/leave transitions and its
+// reduced-motion block; ConversationList.vue is an SFC and not budgeted).
+// 2026-12-04 (continuity spec item 8, return flight): app.mjs 11587 → 11602
+// (+10 — playFlightBetweenElements import, the chat->tab-root pop branch that
+// flies the header avatar home by uuid lookup with the redacted-row guard;
+// the flight defers one frame (nextTick+rAF) because the watcher runs before
+// the landing v-show flushes, plus a navigation-won guard.
+// ConversationList.vue is an SFC and not budgeted).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -116,8 +148,8 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11571],
-    ['assets/css/styles.css', 6028],
+    ['src/modules/app.mjs', 11602],
+    ['assets/css/styles.css', 6276],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -138,8 +170,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11571],
-        ['assets/css/styles.css', 6028],
+        ['src/modules/app.mjs', 11602],
+        ['assets/css/styles.css', 6276],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

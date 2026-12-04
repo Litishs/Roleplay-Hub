@@ -24,6 +24,12 @@
             --motion-slow: 0.32s;
             --motion-standard: cubic-bezier(0.22, 0.61, 0.36, 1);
             --motion-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+            /* Continuity spec (2026-12-03) fast-start/slow-settle curve for the
+               shared-element expand/collapse and the selected-capsule moves it
+               names. Deliberately NOT a replacement of --motion-standard
+               (adjudication 2026-12-04: the standard token just shipped in the
+               motion upgrade batch and stays the default). */
+            --motion-emphasized: cubic-bezier(0.32, 0.72, 0, 1);
             /* One card recipe (settings cards and hub cards share it). */
             --surface-card-bg: #ffffff;
             --surface-card-border: #e2e8f0;
@@ -849,6 +855,10 @@
             --tab-bar-fg: #6b7280;
             --tab-bar-active: #2563eb;
             --tab-bar-press: rgba(148, 163, 184, 0.16);
+            /* Backdrop of the sliding selected-capsule (continuity spec §2g,
+               2026-12-04): a primary tint well under the press tint so the
+               2026-11-27 icon-fill stays the loudest active signal. */
+            --tab-bar-capsule: rgba(37, 99, 235, 0.08);
             /* Shared by the real icon pill and the sliding highlight, so the two
                can never drift apart (2026-11-24: enlarged from 54x28). */
             --tab-pill-w: 3.75rem;
@@ -881,6 +891,7 @@
         [data-theme='dark'] .bottom-tab-bar {
             border-color: rgba(255, 255, 255, 0.08);
             box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.28);
+            --tab-bar-capsule: rgba(147, 197, 253, 0.10);
         }
 
         /* The rim replaces the old top hairline: a floating capsule has no edge
@@ -959,6 +970,48 @@
         .bottom-tab:focus-visible {
             outline: 2px solid #60a5fa;
             outline-offset: -2px;
+        }
+
+        /* Selected-capsule (continuity spec §2g, 2026-12-04): one shared pill
+           slides behind the icons as tabs switch. The 2026-11-27 icon-fill
+           stays untouched and keeps being the loudest active signal — the
+           capsule is a quiet backdrop, not a per-tab paint. Motion rides the
+           outer element only (transform on the index custom property, so the
+           never-animate-left rule holds); the mid-flight squash lives on the
+           ::before because one element cannot run a keyframe and a transition
+           on the same transform at once. The capsule spans a full grid cell,
+           which makes translateX(100%) equal exactly one tab step. */
+        .bottom-tab__capsule {
+            position: absolute;
+            top: 0.3125rem;
+            left: 0.375rem;
+            z-index: 0;
+            width: calc((100% - 0.75rem) / 4);
+            height: var(--tab-pill-h);
+            border-radius: 1rem;
+            transform: translateX(calc(var(--tab-capsule-index, 0) * 100%));
+            transition: transform 0.4s var(--motion-emphasized);
+            pointer-events: none;
+        }
+
+        .bottom-tab__capsule::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            background: var(--tab-bar-capsule);
+        }
+
+        /* Mid-flight stretch (spec §2g: the leading edge walks out while the
+           trailing edge follows; the widest point compresses height ~15%).
+           One-way keyframes: implicit start/end are the resting transform,
+           so the ::before settles back with no extra rule. */
+        .bottom-tab__capsule.is-traveling::before {
+            animation: capsule-travel-squash 0.4s var(--motion-emphasized) both;
+        }
+
+        @keyframes capsule-travel-squash {
+            45% { transform: scaleX(1.14) scaleY(0.85); }
         }
 
         /* Link rows (the hub pages, 用量统计 in the settings data group) sit
@@ -2663,6 +2716,7 @@
             .fade-leave-active,
             .rph-modal-enter-active,
             .rph-modal-leave-active,
+            .bottom-tab__capsule,
             .bottom-tab {
                 transition-duration: 0.01ms !important;
                 transition-delay: 0s !important;
@@ -2681,6 +2735,7 @@
             .animate-pulse,
             .timeline-tool-title-flow,
             .stagger-batch > *,
+            .bottom-tab__capsule.is-traveling::before,
             .rph-modal-enter-active .rph-modal-panel,
             .rph-modal-leave-active .rph-modal-panel {
                 /* !important: the animation shorthands are declared later in
@@ -3612,6 +3667,41 @@
 100% { opacity: 0; transform: translateY(-10px) scale(0.98); }
 }
 
+        /* ui-select menu (continuity spec pattern f, 2026-12-04): the panel
+           grows out of the trigger's own edge — the scale origin and the
+           slide direction follow whichever side it flipped to (ui-select.mjs
+           sets is-open-above). Entries fade in on a 25ms rhythm capped at 8
+           steps (same cap as the mount stagger), so model lists never
+           waterfall. The per-option animation runs on menu mount only; the
+           leave is the whole-panel fade from the Vue transition. */
+        .rph-select-menu {
+            transform-origin: top center;
+        }
+
+        .rph-select-menu.is-open-above {
+            transform-origin: bottom center;
+        }
+
+        .rph-select-menu [role="option"],
+        .rph-select-menu .rph-select-group-label {
+            animation: rph-select-option-in var(--motion-base) var(--motion-standard) both;
+            animation-delay: calc(min(var(--opt-i, 0), 8) * 25ms);
+        }
+
+        @keyframes rph-select-option-in {
+            from { opacity: 0; transform: translateY(4px); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .rph-select-menu,
+            .rph-select-menu [role="option"],
+            .rph-select-menu .rph-select-group-label {
+                transition-duration: 0.01ms !important;
+                animation: none !important;
+                animation-delay: 0s !important;
+            }
+        }
+
         /* Shared modal enter/leave transition (motion plan P1, 2026-12-01).
            One Vue <transition name="rph-modal"> wraps every editor-modal
            backdrop: the ROOT only fades (the old markup had entrance-only
@@ -3647,6 +3737,22 @@
 
         @keyframes rph-modal-out {
             to { opacity: 0; transform: scale(0.98); }
+        }
+
+        /* Shared-element flyer (continuity spec patterns a/b, 2026-12-04):
+           a body-level clone of the tapped element's image that transform-flies
+           to the destination element's live rect and swaps out in the same
+           frame. Geometry, radius and the WAAPI easing come from
+           motion-flight.mjs; the class only pins the layer rules. The flight
+           is never armed under reduced motion (the module checks the
+           singleton), so no kill-list entry is needed. will-change rides the
+           flyer element and dies with it at the same-frame handoff. */
+        .rph-flight-flyer {
+            position: fixed;
+            z-index: 60;
+            object-fit: cover;
+            pointer-events: none;
+            will-change: transform;
         }
 
         /* Narrow-screen page transitions (motion plan P2, 2026-12-01).
@@ -3857,6 +3963,42 @@
             from { opacity: 0; transform: translateY(0.5rem); }
         }
 
+        /* Conversation filter FLIP (continuity spec patterns d/h, 2026-12-04):
+           typing in the search glides surviving rows to their new slots and
+           fades the filtered-out ones in place; clearing the query fades rows
+           back in (and the empty state in/out with them). Moves ride transform
+           only; leaves are absolute-pinned by the row hook so the survivor
+           move runs in the same frame. The first-mount stagger binding lives
+           on the same wrapper and keeps its own animation window. */
+        .conv-filter-move {
+            transition: transform var(--motion-base) var(--motion-standard);
+        }
+
+        .conv-filter-enter-active {
+            transition: opacity var(--motion-base) ease-out;
+        }
+
+        .conv-filter-enter-from {
+            opacity: 0;
+        }
+
+        .conv-filter-leave-active {
+            transition: opacity var(--motion-fast) ease-in;
+        }
+
+        .conv-filter-leave-to {
+            opacity: 0;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            .conv-filter-move,
+            .conv-filter-enter-active,
+            .conv-filter-leave-active {
+                transition: none !important;
+            }
+        }
+
 /* Fade Animation */
 .fixed.inset-0.animate-fade-in {
     animation-duration: 0.32s;
@@ -4009,6 +4151,41 @@ opacity: 0;
         .char-grid-item.is-card-pressing,
         .char-grid-item.is-card-releasing {
             will-change: transform;
+        }
+
+        /* Character grid FLIP (continuity spec pattern h, 2026-12-04): batch
+           delete, import and favorite-sort glide the survivors from their old
+           slot to the new one instead of teleporting. Enters fade, leaves fade
+           absolute-pinned (the JS hook records the box), moves ride transform
+           only. The first mount does not animate (no appear), so the existing
+           grid entrance stays untouched. */
+        .char-grid-move {
+            transition: transform var(--motion-base) var(--motion-standard);
+        }
+
+        .char-grid-enter-active {
+            transition: opacity var(--motion-base) ease-out;
+        }
+
+        .char-grid-enter-from {
+            opacity: 0;
+        }
+
+        .char-grid-leave-active {
+            transition: opacity var(--motion-fast) ease-in;
+        }
+
+        .char-grid-leave-to {
+            opacity: 0;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            .char-grid-move,
+            .char-grid-enter-active,
+            .char-grid-leave-active {
+                transition: none !important;
+            }
         }
 
         /* Chain of Thought (CoT) UI - Enhanced */
@@ -5814,6 +5991,78 @@ opacity: 0;
     text-align: left;
     cursor: pointer;
     transition: background-color 0.15s;
+}
+
+/* Chip long-press menu entrance (continuity spec pattern f, 2026-12-04):
+   the panel grows out of the press point, so the scale origin follows the
+   clamp flip (ApiConfigPage stores flipX/flipY when the press sat outside
+   the clamped rect). Items ride the spec's 25ms rhythm during the enter
+   phase only; the leave is the whole-panel fade. */
+.apiw-chip-menu {
+    transform-origin: top left;
+}
+
+.apiw-chip-menu.is-flip-x {
+    transform-origin: top right;
+}
+
+.apiw-chip-menu.is-flip-y {
+    transform-origin: bottom left;
+}
+
+.apiw-chip-menu.is-flip-x.is-flip-y {
+    transform-origin: bottom right;
+}
+
+.rph-chipmenu-enter-active {
+    transition: opacity 0.15s ease-out, transform 0.15s var(--motion-standard);
+}
+
+.rph-chipmenu-enter-active .apiw-menu-item {
+    animation: apiw-menu-item-in var(--motion-fast) var(--motion-standard) both;
+    animation-delay: calc(var(--item-i, 0) * 25ms);
+}
+
+.rph-chipmenu-leave-active {
+    transition: opacity 0.12s ease-in, transform 0.12s ease-in;
+}
+
+.rph-chipmenu-enter-from {
+    opacity: 0;
+    transform: scale(0.9);
+}
+
+.rph-chipmenu-leave-to {
+    opacity: 0;
+    transform: scale(0.96);
+}
+
+@keyframes apiw-menu-item-in {
+    from { opacity: 0; transform: translateY(3px); }
+}
+
+.rph-chipmenu-fade-enter-active,
+.rph-chipmenu-fade-leave-active {
+    transition: opacity 0.15s ease-out;
+}
+
+.rph-chipmenu-fade-enter-from,
+.rph-chipmenu-fade-leave-to {
+    opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rph-chipmenu-enter-active,
+    .rph-chipmenu-leave-active,
+    .rph-chipmenu-fade-enter-active,
+    .rph-chipmenu-fade-leave-active {
+        transition-duration: 0.01ms !important;
+    }
+
+    .rph-chipmenu-enter-active .apiw-menu-item {
+        animation: none !important;
+        animation-delay: 0s !important;
+    }
 }
 
 .apiw-menu-item:hover {

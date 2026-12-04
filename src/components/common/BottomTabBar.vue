@@ -9,8 +9,14 @@
          bold — there is no highlight block behind it any more.
          Acrylic, not liquid glass (2026-11-26 review): the refraction read as
          fake at this size and the moving slider cannot carry a blur, so the
-         capsule uses the same frosted recipe as the rest of the chrome. -->
+         capsule uses the same frosted recipe as the rest of the chrome.
+         Continuity spec §2g (2026-12-04): a neutral selected-capsule slides
+         behind the icons again, while the 2026-11-27 icon-fill stays the
+         active signal. The capsule's transform is pure CSS off the index
+         custom property; this component only drives the squash window. -->
     <nav v-show="isTabRootView && !isRootTextFocused" class="bottom-tab-bar rph-glass rph-acrylic" aria-label="主导航">
+        <div class="bottom-tab__capsule" :class="{ 'is-traveling': capsuleTraveling }"
+            :style="{ '--tab-capsule-index': capsuleIndex }" aria-hidden="true"></div>
         <button v-for="tab in tabs" :key="tab.id" type="button" class="bottom-tab"
             :class="{ 'is-active': activeTab === tab.id }"
             :aria-current="activeTab === tab.id ? 'page' : undefined" :aria-label="tab.label"
@@ -28,7 +34,7 @@
 </template>
 
 <script>
-import { inject } from "vue";
+import { inject, computed, ref, watch, onBeforeUnmount } from "vue";
 import { TAB_ORDER } from "../../modules/tab-navigation.mjs";
 
 // Labels and icon paths mirror the sidebar's (SideNav.vue) so a destination
@@ -58,7 +64,20 @@ const tabs = TAB_ORDER.map(id => ({ id, ...TAB_META[id] }));
 export default {
   setup() {
     const app = inject("appContext") || {};
-    return { ...app, tabs };
+    // Capsule travel (continuity spec §2g): the transform is pure CSS driven
+    // by the index custom property; this window only toggles the squash
+    // keyframe for one tab-switch duration (400ms move + a settling tail).
+    // No travel on mount — the capsule starts already in place.
+    const capsuleTraveling = ref(false);
+    let capsuleTravelTimer = 0;
+    watch(() => app.activeTab?.value, () => {
+      capsuleTraveling.value = true;
+      clearTimeout(capsuleTravelTimer);
+      capsuleTravelTimer = setTimeout(() => { capsuleTraveling.value = false; }, 440);
+    });
+    onBeforeUnmount(() => clearTimeout(capsuleTravelTimer));
+    const capsuleIndex = computed(() => Math.max(0, TAB_ORDER.indexOf(app.activeTab?.value)));
+    return { ...app, tabs, capsuleTraveling, capsuleIndex };
   }
 };
 </script>

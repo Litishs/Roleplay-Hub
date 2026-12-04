@@ -74,7 +74,7 @@ test('app.mjs wires the sheet-first push and the real-DOM pop into the currentVi
     // device finding). An early-armed push spent the slide budget while the
     // loads ran (sheet started at the tap), so the landing waits only the
     // remaining time, never a fresh 240ms.
-    assert.match(app, /pageFxTimer = setTimeout\(\(\) => \{\s*pageSheet\.phase = 'settled';\s*const deadline = performance\.now\(\) \+ 3000;\s*const waitPaint = \(\) => \{\s*const el = shellEl\(to\);\s*if \(!el && performance\.now\(\) < deadline\) \{\s*requestAnimationFrame\(waitPaint\);\s*return;\s*\}\s*requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => \{\s*pageEnterFx\.phase = 'reveal';\s*pageFxTimer = setTimeout\(endPageFx, 160\);\s*\}\)\);\s*\};\s*waitPaint\(\);\s*\}, Math\.max\(0, 240 - sheetElapsed\)\);/);
+    assert.match(app, /pageFxTimer = setTimeout\(\(\) => \{\s*pageSheet\.phase = 'settled';\s*const deadline = performance\.now\(\) \+ 3000;\s*const waitPaint = \(\) => \{\s*const el = shellEl\(to\);\s*if \(!el && performance\.now\(\) < deadline\) \{\s*requestAnimationFrame\(waitPaint\);\s*return;\s*\}\s*requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => \{\s*pageEnterFx\.phase = 'reveal';[\s\S]{0,400}if \(to === 'chat'\) \{\s*playArmedFlight\(document\.querySelector\('\[data-page-view="chat"\] \.chat-header-avatar'\)\);\s*\}\s*pageFxTimer = setTimeout\(endPageFx, 160\);\s*\}\)\);\s*\};\s*waitPaint\(\);\s*\}, Math\.max\(0, 240 - sheetElapsed\)\);/);
     // endPageFx parks a finished transition in the done phase (binding side)
     // and lifts the sheet - even on the teardown path (rapid taps).
     assert.match(app, /if \(pageFx\.enterView && pageEnterFx\.view === pageFx\.enterView\) \{\s*pageEnterFx\.phase = 'done';/);
@@ -115,8 +115,9 @@ test('the push is armed at the tap: early sheet, consumed landing, aborted retra
     // sit landed over an unrevealed page.
     assert.match(app, /if \(earlyPagePush\.to && \(to !== earlyPagePush\.to \|\| direction !== 'push'\)\) \{\s*abortEarlyPagePush\(\);\s*\}/);
     // Abort: the sheet slides back out, the origin is restored, the phases
-    // cleared - and the teardown only claims what is still ours.
-    assert.match(app, /const abortEarlyPagePush = \(\) => \{[\s\S]{0,700}pageSheet\.phase = 'retract';/);
+    // cleared - and the teardown only claims what is still ours. The armed
+    // shared-element flight is dropped with it (continuity spec, 2026-12-04).
+    assert.match(app, /const abortEarlyPagePush = \(\) => \{[\s\S]{0,900}pageSheet\.phase = 'retract';/);
     assert.match(app, /if \(pageSheet\.phase === 'retract'\) \{\s*pageSheet\.phase = '';\s*\n?\s*pageTransitioning\.value = false;\s*\}/);
     // selectCharacter arms right after the busy/char guards (before the
     // first native read) and retracts on read failure.

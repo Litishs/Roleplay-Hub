@@ -31,6 +31,7 @@ const RPHUpdateChecker = { compareVersions, checkForUpdate, fetchLatestRelease, 
 // Reduced-motion singleton (motion plan P0): one matchMedia subscription for
 // all JS-driven animation in this file (Sortable easing, iframe height).
 import { prefersReducedMotion, motionDuration } from './motion-preference.mjs';
+import { dropArmedFlight, playArmedFlight, playFlightBetweenElements } from './motion-flight.mjs';
 
 // STA1N 生图服务地址（用于状态检测 + quota 查询）
 const IMAGE_GEN_BASE_URL = 'https://nai.sta1n.cn';
@@ -695,6 +696,9 @@ const __app = createApp({
         const abortEarlyPagePush = () => {
             if (!earlyPagePush.to) return;
             earlyPagePush.to = null;
+            // The tap armed a shared-element flight for a landing that will
+            // never happen (read failure) - drop it before the sheet retracts.
+            dropArmedFlight();
             if (pageFx) {
                 if (pageFx.originEl) pageFx.originEl.classList.remove('page-origin-out');
                 if (pageFx.exitEl) pageFx.exitEl.classList.remove('page-out-pop');
@@ -733,6 +737,9 @@ const __app = createApp({
             const direction = (wide || isGenerating.value || isRemoteGenerating.value)
                 ? 'none'
                 : pageTransitionFor(from, to, stackTop);
+            // A flight only survives a push into the chat; every other flip
+            // (tab switch, pop, wide-screen jump) invalidates the capture.
+            if (to !== 'chat' || direction !== 'push') dropArmedFlight();
             // Drop any in-flight slide first: cancel a pending arm loop and
             // tear down a running transition. Pending is also cleared so a
             // 'none' decision never leaves stale suppression. (pageEnterFx is
@@ -786,6 +793,24 @@ const __app = createApp({
                 pageSheet.phase = 'slide';
             } else {
                 // Pop: clear any binding on the ghost so page-out-pop owns it.
+                // Continuity spec pattern a: the header avatar returns to its
+                // list row while the chat slides out. The watcher fires before
+                // Vue flushes the v-show flip, so the landing row is only
+                // measurable a frame later - defer until then, and bail if a
+                // newer navigation won the race. Skips silently when the row
+                // is filtered away, scrolled off-screen, privacy-redacted, or
+                // the character is gone.
+                if (from === 'chat' && isTabRoot(to)) {
+                    nextTick(() => requestAnimationFrame(() => {
+                        if (currentView.value !== to) return;
+                        const header = document.querySelector('[data-page-view="chat"] .chat-header-avatar');
+                        const uuid = currentCharacter.value?.uuid;
+                        const rowImg = uuid
+                            ? document.querySelector(`.app-views [data-char-uuid="${uuid}"] img`)
+                            : null;
+                        playFlightBetweenElements(header, rowImg?.closest('.is-redacted') ? null : rowImg);
+                    }));
+                }
                 pageEnterFx.view = null;
                 pageEnterFx.phase = null;
             }
@@ -829,6 +854,12 @@ const __app = createApp({
                                 }
                                 requestAnimationFrame(() => requestAnimationFrame(() => {
                                     pageEnterFx.phase = 'reveal';
+                                    // Continuity spec pattern a: the header avatar
+                                    // exists now, so its landing rect is finally
+                                    // measurable - fly the armed capture into it.
+                                    if (to === 'chat') {
+                                        playArmedFlight(document.querySelector('[data-page-view="chat"] .chat-header-avatar'));
+                                    }
                                     pageFxTimer = setTimeout(endPageFx, 160);
                                 }));
                             };

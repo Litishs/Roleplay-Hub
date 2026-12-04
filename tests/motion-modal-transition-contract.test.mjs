@@ -12,7 +12,12 @@ import test from 'node:test';
 const read = (p) => readFile(new URL(`../${p}`, import.meta.url), 'utf8');
 
 // The 11 editor modals + ConfirmDialog's second variant (the first variant
-// already had a fade transition of its own).
+// already had a fade transition of its own). Continuity spec (2026-12-04)
+// item 2 pulled ModalDialog.vue's eight resident modals in too: the model
+// selector (was a root-only fade), the context viewer, the story-branch
+// pair (were opacity-only), and the migration notice / memory citations /
+// author notice / user setup (were bare v-if, panel popped in with zero
+// animation on every launch).
 const MODALS = [
     'src/components/worldinfo/ActiveToolEditorModal.vue',
     'src/components/worldinfo/AutoImageGenModal.vue',
@@ -26,6 +31,7 @@ const MODALS = [
     'src/components/worldinfo/RegexEditorModal.vue',
     'src/components/worldinfo/UiTemplateEditorModal.vue',
     'src/components/common/ConfirmDialog.vue',
+    'src/components/common/ModalDialog.vue',
 ];
 
 test('every editor modal wraps its backdrop in the shared rph-modal transition', async () => {

@@ -1,10 +1,10 @@
 <template>
     <!-- Model Selector Modal (moved from WorldInfoPanel.vue: must be reachable from Settings/Memory/UiTemplate panels) -->
-    <transition name="fade">
+    <transition name="rph-modal">
         <div v-if="showModelSelector"
             class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
             <div
-                class="bg-white rounded-xl border border-gray-200 w-full max-w-2xl max-h-[90vh] h-[90vh] flex flex-col shadow-2xl transform transition-all scale-100">
+                class="rph-modal-panel bg-white rounded-xl border border-gray-200 w-full max-w-2xl max-h-[90vh] h-[90vh] flex flex-col shadow-2xl">
                 <div class="p-4 border-b border-gray-100 flex justify-between items-center">
                     <h3 class="text-lg font-bold text-gray-800">{{ isSlotMode ? '聊天模型' : '选择模型' }}</h3>
                     <button @click="closeModelSelector"
@@ -113,14 +113,12 @@
     </transition>
 
     <!-- Context Viewer Modal -->
-    <transition enter-active-class="transition-opacity duration-300 ease-modal-fade" enter-from-class="opacity-0"
-        enter-to-class="opacity-100" leave-active-class="transition-opacity duration-200 ease-in"
-        leave-from-class="opacity-100" leave-to-class="opacity-0">
+    <transition name="rph-modal">
         <div v-if="showContextViewerModal"
             class="fixed inset-0 z-[100] flex items-center justify-center bg-gray-900/40 backdrop-blur-sm p-4 sm:p-6"
             @click.self="showContextViewerModal = false">
             <div
-                class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl flex flex-col overflow-hidden max-h-[90vh] sm:max-h-[85vh] border border-gray-200/50 relative">
+                class="rph-modal-panel bg-white rounded-2xl shadow-2xl w-full max-w-4xl flex flex-col overflow-hidden max-h-[90vh] sm:max-h-[85vh] border border-gray-200/50 relative">
 
                 <!-- Header -->
                 <div
@@ -272,14 +270,12 @@
     </transition>
 
     <!-- Story Branch Modal -->
-    <transition enter-active-class="transition-opacity duration-300 ease-out" enter-from-class="opacity-0"
-        enter-to-class="opacity-100" leave-active-class="transition-opacity duration-200 ease-in"
-        leave-from-class="opacity-100" leave-to-class="opacity-0">
+    <transition name="rph-modal">
         <div v-if="showStoryBranchModal"
             class="fixed inset-0 z-[120] flex items-center justify-center bg-gray-900/40 backdrop-blur-sm p-4 sm:p-6"
             @click.self="showStoryBranchModal = false">
             <div
-                class="w-full max-w-6xl h-[92vh] sm:h-[88vh] bg-white rounded-2xl shadow-2xl border border-gray-200/70 overflow-hidden flex flex-col">
+                class="rph-modal-panel w-full max-w-6xl h-[92vh] sm:h-[88vh] bg-white rounded-2xl shadow-2xl border border-gray-200/70 overflow-hidden flex flex-col">
                 <div class="px-5 sm:px-6 py-4 border-b border-gray-100 bg-white flex items-center justify-between flex-shrink-0">
                     <div class="min-w-0">
                         <div class="flex items-center gap-2.5">
@@ -370,13 +366,11 @@
     </transition>
 
     <!-- Story Branch Name Editor -->
-    <transition enter-active-class="transition-opacity duration-200" enter-from-class="opacity-0"
-        enter-to-class="opacity-100" leave-active-class="transition-opacity duration-150"
-        leave-from-class="opacity-100" leave-to-class="opacity-0">
+    <transition name="rph-modal">
         <!-- No backdrop click-to-close: this is a data-entry form and a mis-tap would silently discard the draft name. -->
         <div v-if="showStoryBranchNameEditor"
             class="fixed inset-0 z-[180] flex items-center justify-center bg-gray-900/40 backdrop-blur-sm p-4">
-            <div class="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl">
+            <div class="rph-modal-panel w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-5 shadow-2xl">
                 <h3 class="text-lg font-bold text-gray-800">编辑分支名称</h3>
                 <p class="mt-1 text-sm text-gray-500">名称最多 30 个字。</p>
                 <input v-model="storyBranchNameDraft" maxlength="30" autofocus
@@ -400,10 +394,11 @@
     <!-- v6 §20: one-time memory upgrade notice. Shown only when legacy
          memory content was found without a ledger yet; offers a backup
          export before the background adoption sweep continues. -->
-    <div v-if="showMemoryMigrationNotice"
-        class="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
-        <div
-            class="bg-white rounded-xl border border-gray-200 w-full max-w-md flex flex-col shadow-2xl transform transition-all scale-100 overflow-hidden relative">
+    <transition name="rph-modal">
+        <div v-if="showMemoryMigrationNotice"
+            class="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+            <div
+                class="rph-modal-panel bg-white rounded-xl border border-gray-200 w-full max-w-md flex flex-col shadow-2xl overflow-hidden relative">
             <div class="bg-gradient-to-r from-primary-50 to-blue-50 p-5 border-b border-gray-100">
                 <h3 class="text-xl font-bold text-gray-900">记忆系统已升级</h3>
                 <p class="text-xs text-gray-500 mt-1">旧版摘要将过继到新的记忆账本</p>
@@ -425,13 +420,15 @@
             </div>
         </div>
     </div>
+    </transition>
 
     <!-- Memory citations: "判断依据" for [M12] chips in assistant replies.
          Clicking the backdrop or the close button just clears the refs. -->
-    <div v-if="memoryCitationItems.length > 0"
-        class="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in"
-        @click.self="closeMemoryCitation()">
-        <div class="bg-white rounded-xl border border-gray-200 w-full max-w-md flex flex-col shadow-2xl overflow-hidden">
+    <transition name="rph-modal">
+        <div v-if="memoryCitationItems.length > 0"
+            class="fixed inset-0 z-[90] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+            @click.self="closeMemoryCitation()">
+            <div class="rph-modal-panel bg-white rounded-xl border border-gray-200 w-full max-w-md flex flex-col shadow-2xl overflow-hidden">
             <div class="px-5 py-4 border-b border-gray-100 flex items-start justify-between gap-3">
                 <div>
                     <h3 class="text-lg font-bold text-gray-900">判断依据</h3>
@@ -458,12 +455,14 @@
             </div>
         </div>
     </div>
+    </transition>
 
     <!-- Author Notice Modal (首次启动致谢) -->
-    <div v-if="showAuthorNoticeModal"
-        class="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
-        <div
-            class="bg-white rounded-xl border border-gray-200 w-full max-w-md flex flex-col shadow-2xl transform transition-all scale-100 overflow-hidden relative">
+    <transition name="rph-modal">
+        <div v-if="showAuthorNoticeModal"
+            class="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+            <div
+                class="rph-modal-panel bg-white rounded-xl border border-gray-200 w-full max-w-md flex flex-col shadow-2xl overflow-hidden relative">
             <div class="bg-gradient-to-r from-primary-50 to-purple-50 p-5 border-b border-gray-100">
                 <h3 class="text-xl font-bold text-gray-900">致谢与来源</h3>
                 <p class="text-xs text-gray-500 mt-1">本项目基于 STA1N 的开源项目二次开发</p>
@@ -481,12 +480,14 @@
             </div>
         </div>
     </div>
+    </transition>
 
     <!-- User Setup Modal -->
-    <div v-if="showUserSetupModal"
-        class="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-fade-in">
-        <div
-            class="bg-white rounded-xl border border-gray-200 w-full max-w-md flex flex-col shadow-2xl transform transition-all scale-100">
+    <transition name="rph-modal">
+        <div v-if="showUserSetupModal"
+            class="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+            <div
+                class="rph-modal-panel bg-white rounded-xl border border-gray-200 w-full max-w-md flex flex-col shadow-2xl">
             <div class="p-6">
                 <div
                     class="flex items-center justify-center w-12 h-12 rounded-full bg-primary-100 text-primary-600 mb-4 mx-auto">
@@ -543,6 +544,7 @@
             </div>
         </div>
     </div>
+    </transition>
 </template>
 
 <script>
