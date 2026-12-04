@@ -135,6 +135,11 @@
 // the flight defers one frame (nextTick+rAF) because the watcher runs before
 // the landing v-show flushes, plus a navigation-won guard.
 // ConversationList.vue is an SFC and not budgeted).
+// 2026-12-04 (preset export selection): app.mjs 11602 → 11635 (+33 — the
+// preset-export.mjs import block and exportPresetsSelection orchestration
+// replacing exportPresetGroups; payload building itself lives in the new
+// src/modules/preset-export.mjs, PresetExportModal.vue is an SFC and not
+// budgeted).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -148,7 +153,7 @@ const countLines = async (path) => {
 };
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11602],
+    ['src/modules/app.mjs', 11635],
     ['assets/css/styles.css', 6276],
     ['src/composables/useMessageSender.mjs', 877],
     ['src/components/views/WorldInfoPanel.vue', 400],
@@ -170,7 +175,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11602],
+        ['src/modules/app.mjs', 11635],
         ['assets/css/styles.css', 6276],
         ['src/composables/useMessageSender.mjs', 877],
         ['src/components/views/WorldInfoPanel.vue', 400],

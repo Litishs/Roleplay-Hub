@@ -130,11 +130,12 @@ test('PresetsPanel renders groups as accordions with a group-level toggle', () =
 });
 
 test('PresetsPanel top bar is group-level and uses white buttons', () => {
-    // 顶栏改为分组级操作：导出分组 / 导入分组 / 新建分组（白色 settings-icon-button）
-    assert.ok(panel.includes('exportPresetGroups'), '顶栏导出分组');
+    // 顶栏改为分组级操作：导出预设（弹窗选择）/ 导入分组 / 新建分组（白色 settings-icon-button）
+    assert.ok(panel.includes('showPresetExportModal = true'), '顶栏打开导出预设弹窗');
+    assert.ok(panel.includes('PresetExportModal'), '导出预设弹窗组件已接线');
     assert.ok(panel.includes('importPresetGroups'), '顶栏导入分组');
     assert.ok(panel.includes('openCreateGroupModal'), '顶栏新建分组');
-    assert.ok(panel.includes('title="导出分组"'), '导出分组按钮');
+    assert.ok(panel.includes('title="导出预设"'), '导出预设按钮');
     assert.ok(panel.includes('title="导入分组"'), '导入分组按钮');
     assert.ok(panel.includes('title="新建分组"'), '新建分组按钮');
     // 分组级导入导出不应再走单条目勾选导出/数组导入
@@ -163,9 +164,12 @@ test('app.mjs createPreset accepts a target group', () => {
     assert.ok(app.includes("group: groupId || 'default'"), '新预设归属指定分组');
 });
 
-test('app.mjs exports/imports preset groups as a whole structure', () => {
-    assert.ok(app.includes('const exportPresetGroups = async () => {'), '导出分组函数');
-    assert.ok(app.includes("type: 'rp-hub-preset-groups'"), '导出文件带类型标记');
-    assert.ok(app.includes("const importPresetGroups = (event) => readJsonFileInput(event, (data) => {"), '导入分组函数');
-    assert.ok(app.includes('exportPresetGroups, importPresetGroups,'), '分组导出/导入暴露给模板');
+test('app.mjs exports/imports preset groups via the preset-export module', () => {
+    // 2026-12-04: 全量导出升级为「弹窗勾选 + 多格式」——纯 payload 构建移入
+    // src/modules/preset-export.mjs，app.mjs 只负责编排（下载/Toast）。
+    assert.ok(app.includes("from './preset-export.mjs';"), 'app.mjs 导入 preset-export 模块');
+    assert.ok(app.includes('const exportPresetsSelection = async (selectedIndices, format = \'groups\') => {'), '按勾选+格式导出函数');
+    assert.ok(app.includes("const importPresetGroups = (event) => readJsonFileInput(event, (data, fileName) => {"), '导入分组函数（透传文件名）');
+    assert.ok(app.includes('if (data?.type !== PRESET_GROUP_EXPORT_TYPE && isSillyTavernPresetFile(data)) {'), '酒馆预设文件转换为单分组结构');
+    assert.ok(app.includes('exportPresetsSelection, importPresetGroups,'), '分组导出/导入暴露给模板');
 });

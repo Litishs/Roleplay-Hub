@@ -7,7 +7,7 @@
                         </svg>
                     </template>
                     <!-- 分组级操作（白色） -->
-                    <button @click="exportPresetGroups" class="settings-icon-button" title="导出分组">
+                    <button @click="showPresetExportModal = true" class="settings-icon-button" title="导出预设">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor"><use href="#icon-export"></use></svg>
                     </button>
                     <label class="settings-icon-button cursor-pointer" title="导入分组">
@@ -184,6 +184,9 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- 导出预设弹窗（分组/单条勾选 + 格式选择） -->
+                <PresetExportModal v-if="showPresetExportModal" @close="showPresetExportModal = false" />
             </div>
 
             <!-- UI Templates View -->
@@ -192,10 +195,11 @@
 <script>
 import { inject, ref, computed } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
+import PresetExportModal from "./PresetExportModal.vue";
 // 2026-08-28 Phase 1.6: shared components are declared locally now that the
 // app-level global registration workaround has been removed.
 export default {
-  components: { SettingsPageHeader },
+  components: { SettingsPageHeader, PresetExportModal },
   setup() {
     const ctx = inject("appContext");
     const app = ctx || {};
@@ -222,6 +226,9 @@ export default {
       }));
     });
 
+    // 导出预设弹窗（选择粒度/格式在弹窗内，见 PresetExportModal）
+    const showPresetExportModal = ref(false);
+
     // 新建分组弹窗
     const showCreateGroupModal = ref(false);
     const newGroupName = ref('');
@@ -241,6 +248,7 @@ export default {
       presetGroupsView,
       isGroupOpen,
       toggleGroup,
+      showPresetExportModal,
       showCreateGroupModal,
       newGroupName,
       newGroupSeed,

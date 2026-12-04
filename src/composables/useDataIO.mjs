@@ -176,7 +176,9 @@ export function useDataIO(deps) {
             const reader = new FileReader();
             reader.onload = async ({ target }) => {
                 try {
-                    await handleData(JSON.parse(target.result));
+                    // Second argument (file name) lets handlers pick smarter defaults,
+                    // e.g. naming an imported group after the source file.
+                    await handleData(JSON.parse(target.result), file.name);
                 } catch (error) {
                     handleError(error);
                 } finally {

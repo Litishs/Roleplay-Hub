@@ -45,6 +45,16 @@ import {
     buildCotPresetContentV2
 } from './default-presets-v2.mjs';
 import { buildCotPresetContent } from './cot-builder.mjs';
+import {
+    PRESET_GROUP_EXPORT_TYPE,
+    buildPresetGroupExportPayload,
+    buildSillyTavernPresetPayload,
+    buildPresetMarkdown,
+    isSillyTavernPresetFile,
+    convertSillyTavernPresetToGroups,
+    getSingleSelectedGroupName,
+    sanitizeFileBaseName
+} from './preset-export.mjs';
 import { RPHStorage } from './storage-repository.mjs';
 import { RPHRuntimePolicy } from './runtime-policy.mjs';
 import RPHTts from './tts-engine.mjs';
@@ -10073,26 +10083,49 @@ const __app = createApp({
             });
         };
 
-        // 导出分组：把整个分组结构（分组 + 各组预设）打包为 JSON，导入时可完整重建。
-        const exportPresetGroups = async () => {
-            const data = {
-                type: 'rp-hub-preset-groups',
-                groups: presetGroups.value.map(g => ({ ...g })),
-                presets: presets.value.map(p => ({ ...p }))
-            };
+        // 导出预设（PresetsPanel → PresetExportModal 收集勾选后调用）：支持按
+        // 分组/单条勾选导出子集；格式可选 RP-Hub 分组 JSON（导入完整还原）、
+        // 酒馆预设 JSON（SillyTavern 互通）、Markdown 文本（人读存档）。
+        const exportPresetsSelection = async (selectedIndices, format = 'groups') => {
+            const indices = [...new Set(selectedIndices || [])];
+            if (indices.length === 0 || indices.some(i => !presets.value[i])) {
+                showToast('请先选择要导出的预设', 'warning');
+                return false;
+            }
+            const baseName = sanitizeFileBaseName(getSingleSelectedGroupName(presetGroups.value, presets.value, indices));
             try {
-                const { result } = await downloadJsonFile(data, 'preset_groups.json');
-                if (result.saved) {
-                    showToast(`成功导出 ${presetGroups.value.length} 个预设分组`, 'success');
+                let result;
+                if (format === 'sillytavern') {
+                    const data = buildSillyTavernPresetPayload(presetGroups.value, presets.value, indices);
+                    ({ result } = await downloadJsonFile(data, `${baseName || 'RP-Hub预设'}.json`));
+                } else if (format === 'markdown') {
+                    const markdown = buildPresetMarkdown(presetGroups.value, presets.value, indices);
+                    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+                    result = await cardUtils.downloadBlob(blob, `${baseName || 'presets'}.md`);
+                } else {
+                    const data = buildPresetGroupExportPayload(presetGroups.value, presets.value, indices);
+                    ({ result } = await downloadJsonFile(data, baseName ? `presets_${baseName}.json` : 'preset_groups.json'));
                 }
+                if (result?.saved) {
+                    const groupCount = new Set(indices.map(i => presets.value[i].group || 'default')).size;
+                    showToast(`成功导出 ${indices.length} 条预设（${groupCount} 个分组）`, 'success');
+                    return true;
+                }
+                return false;
             } catch (error) {
-                console.error('Export preset groups failed:', error);
-                showToast('导出分组失败: ' + (error?.message || error), 'error');
+                console.error('Export presets failed:', error);
+                showToast('导出预设失败: ' + (error?.message || error), 'error');
+                return false;
             }
         };
 
-        // 导入分组：读取导出的分组结构 JSON，重建分组与组内预设。
-        const importPresetGroups = (event) => readJsonFileInput(event, (data) => {
+        // 导入分组：读取导出的分组结构 JSON，重建分组与组内预设；酒馆
+        // （SillyTavern）预设文件先转换为单分组结构后走同一条导入链。
+        const importPresetGroups = (event) => readJsonFileInput(event, (data, fileName) => {
+            if (data?.type !== PRESET_GROUP_EXPORT_TYPE && isSillyTavernPresetFile(data)) {
+                const groupName = sanitizeFileBaseName(String(fileName || '').replace(/\.json$/i, '')) || '酒馆预设';
+                data = convertSillyTavernPresetToGroups(data, groupName);
+            }
             const importedGroups = Array.isArray(data?.groups) ? data.groups : [];
             const importedPresets = Array.isArray(data?.presets) ? data.presets : [];
             if (importedGroups.length === 0 && importedPresets.length === 0) {
@@ -11317,7 +11350,7 @@ const __app = createApp({
             openStoryBranchNameEditor, saveStoryBranchName, deleteSelectedStoryBranch,
             createPreset, editPreset, savePreset, deletePreset,
             presetGroups, setActivePresetGroup, createPresetGroup, deletePresetGroup,
-            exportPresetGroups, importPresetGroups,
+            exportPresetsSelection, importPresetGroups,
             renderMarkdown, messageUsesWideLayout, parseCot, parseMessageCot, closeCharacterEditor: () => showCharacterEditor.value = false,
             pluginRegistry, setPluginEnabled, setPluginSetting,
             openExportModal, toggleExportSelection, selectAllExportItems, deselectAllExportItems, confirmExport,
