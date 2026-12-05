@@ -916,7 +916,7 @@ public class NativeStoragePlugin extends Plugin {
         // guides the user through openInstallPermissionSettings instead.
         boolean granted;
         try {
-            granted = getContext().canRequestPackageInstalls();
+            granted = getContext().getPackageManager().canRequestPackageInstalls();
         } catch (Exception error) {
             granted = false;
         }
