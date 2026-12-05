@@ -878,11 +878,16 @@ public class NativeStoragePlugin extends Plugin {
 
     @PluginMethod
     public void installApk(PluginCall call) {
-        // NOTE (2026-11-12): not reachable from the UI right now. Before
-        // re-enabling the in-app update path, this method must accept the
-        // file:// URI that Capacitor Filesystem returns, and the manifest needs
-        // REQUEST_INSTALL_PACKAGES plus a <queries> entry for the package
-        // installer (Android 11+). See UpdateChecker.vue.
+        // Batch D (2026-12-05): the in-app update chain is live again. The JS
+        // side downloads the APK into Directory.Cache via the Filesystem
+        // plugin's downloadFile and passes the returned ABSOLUTE path here —
+        // no file:// URI assembly this time (the 2026-11-12 failure root).
+        // The FileProvider turns it into a content:// URI for the system
+        // installer. The manifest declares REQUEST_INSTALL_PACKAGES plus the
+        // package-archive <queries> entry; the JS side runs the
+        // canInstallPackages gate (and, when missing, the settings-page
+        // guidance) before ever calling this. (The old note pointed at the
+        // retired UpdateChecker.vue — that component no longer exists.)
         String filePath = call.getString("filePath");
         if (filePath == null) { call.reject("filePath is required"); return; }
         try {
@@ -901,6 +906,37 @@ public class NativeStoragePlugin extends Plugin {
             call.resolve();
         } catch (Exception error) {
             call.reject("Unable to install APK", error);
+        }
+    }
+
+    @PluginMethod
+    public void canInstallPackages(PluginCall call) {
+        // Batch D (2026-12-05): install-permission gate for the in-app update
+        // chain. The JS side calls this before downloading; when false it
+        // guides the user through openInstallPermissionSettings instead.
+        boolean granted;
+        try {
+            granted = getContext().canRequestPackageInstalls();
+        } catch (Exception error) {
+            granted = false;
+        }
+        JSObject result = new JSObject();
+        result.put("granted", granted);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void openInstallPermissionSettings(PluginCall call) {
+        // Batch D (2026-12-05): jump to the system "install unknown apps"
+        // page for this package so the user can grant the permission.
+        try {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + getContext().getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Unable to open install permission settings", error);
         }
     }
 
