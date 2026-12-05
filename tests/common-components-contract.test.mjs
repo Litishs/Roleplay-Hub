@@ -152,3 +152,30 @@ test("management item rows stack name above controls on narrow viewports", async
   // dark mode keeps the divider visible but muted
   assert.match(css, /\[data-theme='dark'\] \.management-item-controls/, "dark mode overrides the controls divider color");
 });
+test("EmbeddedViewContent carries the remote weak-network error state", async () => {
+  // Batch C1 (2026-12-05): a remote page that never loads used to spin the
+  // loading overlay forever. Three signals: (1) navigator.onLine false at
+  // mount or a window offline event flips the error state immediately, (2) a
+  // 20s watchdog catches connection black holes, (3) a fired load clears the
+  // watchdog — cross-origin error pages stay on the WebView's own error page
+  // (deliberately not intercepted; the system-browser button is that exit).
+  const embedded = await readFile(new URL("../src/components/common/EmbeddedViewContent.vue", import.meta.url), "utf8");
+  assert.match(embedded, /remoteError/, "internal error state exists");
+  assert.match(embedded, /addEventListener\('offline', this\.onWindowOffline\)/, "offline listener wired");
+  assert.match(embedded, /navigator\.onLine === false/, "dead-network fast path checked");
+  assert.match(embedded, /REMOTE_LOAD_TIMEOUT_MS = 20000/, "20s watchdog constant");
+  assert.match(embedded, /remoteRetry\(\)/, "retry handler exists");
+  assert.match(embedded, /:src="iframeSrc"/, "retry reloads through the cache-buster computed");
+  assert.match(embedded, /rphRetry/, "retry cache-buster param present");
+  assert.match(embedded, /v-if="remoteError"/, "error overlay template exists");
+  assert.match(embedded, /重试/, "retry button label");
+  assert.match(embedded, /网络连接不可用/, "shared error copy");
+  // Gating: only remote consumers opt in; the packaged workshop pages must
+  // stay bare so a local file:// load can never show a network error.
+  const square = await readFile(new URL("../src/components/views/SquarePanel.vue", import.meta.url), "utf8");
+  assert.match(square, /:remote="true"/, "SquarePanel (plaza) opts into the error state");
+  const generator = await readFile(new URL("../src/components/views/GeneratorPanel.vue", import.meta.url), "utf8");
+  const novel = await readFile(new URL("../src/components/views/NovelPanel.vue", import.meta.url), "utf8");
+  assert.ok(!generator.includes(":remote"), "GeneratorPanel (local workshop) must not opt in");
+  assert.ok(!novel.includes(":remote"), "NovelPanel (local workshop) must not opt in");
+});
