@@ -108,7 +108,7 @@ test("app.js renders release notes inline for the settings-footer card", () => {
     assert.ok(!/const downloadingUpdate = ref/.test(uiState), "download state removed with the dead flow");
     assert.ok(!/const downloadProgress = ref/.test(uiState), "progress state removed with the dead flow");
     assert.match(app, /const uiState = useUiState\(\);/);
-    assert.match(app, /checkForUpdates, checkingUpdate, updateAvailable, updateInfo, latestVersionName, openReleasePage,/);
+    assert.match(app, /checkForUpdates, checkingUpdate, updateCheckError, updateAvailable, updateInfo, latestVersionName, openReleasePage,/);
     assert.match(app, /updateNoticeDismissedToday, dismissUpdateNoticeToday, renderReleaseNotesHtml,/);
 });
 
