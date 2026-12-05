@@ -126,6 +126,37 @@ test('Android ThemeBridge plugin and values-night fallback exist', async () => {
   assert.match(night, /#121212/);
   assert.match(night, /windowLightStatusBar">false/);
 });
+
+test('Android 15 edge-to-edge enforcement is opted out in both theme folders', async () => {
+  // Batch B1 (2026-12-05): targetSdk 35 makes edge-to-edge mandatory and
+  // ignores statusBarColor/navigationBarColor. The opt-out attribute keeps
+  // the tinted system bars while MainActivity's manual insets padding keeps
+  // covering content. values-night holds a FULL redefinition of
+  // AppTheme.NoActionBar (items never merge across resource folders), so the
+  // attribute must be present in both files or dark mode loses it.
+  const attribute = 'android:windowOptOutEdgeToEdgeEnforcement';
+  const light = await readFile(
+    new URL('../android/app/src/main/res/values/styles.xml', import.meta.url),
+    'utf8'
+  );
+  const night = await readFile(
+    new URL('../android/app/src/main/res/values-night/styles.xml', import.meta.url),
+    'utf8'
+  );
+  for (const [label, source] of [['values', light], ['values-night', night]]) {
+    assert.ok(source.includes(attribute),
+      `${label}/styles.xml must carry the edge-to-edge opt-out on AppTheme.NoActionBar`);
+    assert.ok(source.includes('xmlns:tools="http://schemas.android.com/tools"'),
+      `${label}/styles.xml must declare the tools namespace for tools:targetApi`);
+    const styleAt = source.indexOf('name="AppTheme.NoActionBar"');
+    const attrAt = source.indexOf(attribute);
+    assert.ok(attrAt > styleAt,
+      `the opt-out item must live inside AppTheme.NoActionBar (${label})`);
+  }
+  const launch = light;
+  assert.ok(!launch.slice(launch.indexOf('AppTheme.NoActionBarLaunch')).includes(attribute),
+    'the splash theme stays untouched by the opt-out');
+});
 test('application theme and MainActivity prevent the title bar from showing on OEM skins', async () => {
   const manifest = await readFile(
     new URL('../android/app/src/main/AndroidManifest.xml', import.meta.url),

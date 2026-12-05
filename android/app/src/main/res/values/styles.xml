@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Base application theme. -->
     <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
@@ -17,6 +17,13 @@
         <item name="android:navigationBarColor">#F9FAFB</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
+        <!-- Batch B1 (2026-12-05): keep the tinted system bars on Android 15+
+             instead of the enforced edge-to-edge look. Manual insets padding in
+             MainActivity already covers content; this only preserves the
+             status/navigation bar colors and the light-icon semantics.
+             Deprecated from API 36 — the endgame is real edge-to-edge
+             adaptation; this only buys time. -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement" tools:targetApi="35">true</item>
     </style>
 
 
