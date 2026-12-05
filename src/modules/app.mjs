@@ -2479,7 +2479,6 @@ const __app = createApp({
 
         const onGeneratorLoad = () => {
             isGeneratorLoading.value = false;
-            console.log('%c[Generator] Character Workshop Iframe Loaded', 'color: #10b981; font-weight: bold;');
             syncSettingsToGenerator();
         };
 
@@ -2489,7 +2488,6 @@ const __app = createApp({
 
         const onSquareLoad = () => {
             isSquareLoading.value = false;
-            console.log('%c[Square] Character Square Iframe Loaded', 'color: #3b82f6; font-weight: bold;');
         };
 
         const openSquareExternally = async () => {
@@ -2534,7 +2532,6 @@ const __app = createApp({
 
         const onNovelLoad = () => {
             isNovelLoading.value = false;
-            console.log('%c[Novel] Novel Workshop Iframe Loaded', 'color: #a855f7; font-weight: bold;');
         };
 
         const initializeSortableList = (elementId, items) => {
@@ -9874,7 +9871,7 @@ const __app = createApp({
             downloadJsonFile, importItemFingerprint, readJsonFileInput, importUiTemplates,
             importCharacter,
             openExportModal, toggleExportSelection, selectAllExportItems, deselectAllExportItems, confirmExport,
-            importPresets, importRegex, importWorldInfo
+            importRegex, importWorldInfo
         } = useDataIO({
             // character / conversation state
             characters,
@@ -9887,7 +9884,6 @@ const __app = createApp({
             showAddCharacterMenu,
             defaultAvatar,
             // collection state + editors
-            presets,
             editingPreset,
             showPresetEditor,
             regexScripts,
@@ -9910,7 +9906,6 @@ const __app = createApp({
             // item normalization
             normalizeWorldInfoEntry,
             normalizeRegexScript,
-            normalizePreset,
             // story branch / scoped storage
             activeStoryBranchId,
             getStoryBranchScopeId,
@@ -10174,7 +10169,6 @@ const __app = createApp({
 
         // Expose triggerSlash for character cards (Defined early)
         window.triggerSlash = async (text) => {
-            console.log('triggerSlash called from UI:', text);
             if (!text) return;
 
             if (isGenerating.value) {
@@ -10374,7 +10368,6 @@ const __app = createApp({
             regexScripts.value = regexScripts.value.filter(r => !obsoleteRegexNames.includes(r.name));
 
             if (cleanedCount > 0 || regexScripts.value.length < currentOriginalLength) {
-                console.log(`[Cleanup] 已完成系统清理: ${obsoleteRegexNames.join(', ')}`);
                 saveData(); // 持久化清理结果
             }
 
@@ -11354,7 +11347,6 @@ const __app = createApp({
             renderMarkdown, messageUsesWideLayout, parseCot, parseMessageCot, closeCharacterEditor: () => showCharacterEditor.value = false,
             pluginRegistry, setPluginEnabled, setPluginSetting,
             openExportModal, toggleExportSelection, selectAllExportItems, deselectAllExportItems, confirmExport,
-            importPresets,
             // Regex Methods
             importRegex,
             createRegex: () => {

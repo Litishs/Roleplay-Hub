@@ -301,13 +301,14 @@ export function useMessageSender(deps) {
             const postprocessedChatContents = postprocessedChatHistory.map(m => m.content);
 
             // World info scan stage: trigger matching, probability rolls, budget
-            // selection, position grouping and the metadata-only trigger log.
+            // selection, position grouping and the zero-plaintext trigger summary.
             const worldInfoStage = buildWorldInfoScan({
                 entries: worldInfo.value.filter(e => e.enabled !== false),
                 worldInfoSettings,
                 postprocessedChatContents,
                 getWorldInfoTokenBudget,
-                estimateTokens
+                estimateTokens,
+                requestDiagnostic
             });
             const { budgetedEntries, wiGroups } = worldInfoStage;
 

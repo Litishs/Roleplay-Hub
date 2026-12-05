@@ -928,8 +928,9 @@ test('useDataLoader composable owns loadData', () => {
     assert.ok(dataLoaderSource.includes('const loadData = async () => {'), 'owns loadData');
     assert.ok(dataLoaderSource.includes('setDataLoadFailed(true); // 阻止后续 saveData 用默认空值覆盖存储中的数据'), 'flips the failure guard through the bridge');
     assert.ok(!/_dataLoadFailed\s*[=!]/.test(dataLoaderSource), 'no direct access to the shared guard binding');
-    // migrations stay intact
-    assert.ok(dataLoaderSource.includes('Migrated characters to UUID and timestamp system'), 'character UUID migration kept');
+    // migrations stay intact (the migration marker is the guard flag itself —
+    // its console.log went away in batch A3, 2026-12-05)
+    assert.ok(dataLoaderSource.includes('let migrated = false;'), 'character UUID migration kept');
     assert.ok(dataLoaderSource.includes("normalizeRegexScript(script, 'character')"), 'character regex normalization kept');
     assert.ok(dataLoaderSource.includes('Migrate single user to profiles'), 'user profile migration kept');
     assert.ok(dataLoaderSource.includes("Number(savedSettings?.slotProviderBindingVersion || 0) < 1"),
