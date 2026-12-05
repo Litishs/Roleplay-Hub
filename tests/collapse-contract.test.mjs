@@ -18,7 +18,10 @@ test('settings collapse rows, opacity and content settle together on base+standa
 
 test('the thinking card collapse rides the same pair and drops the wild shorthand', async () => {
   const css = await read('assets/css/styles.css');
-  assert.match(css, /\.cot-body \{[^}]*transition: grid-template-rows var\(--motion-base\) var\(--motion-standard\);/);
+  // 2026-12-05 batch B3: rows AND opacity share the pair, mirroring
+  // .settings-collapse — the collapse previously faded in the settings
+  // panels but the thinking card only slid.
+  assert.match(css, /\.cot-body \{[^}]*grid-template-rows var\(--motion-base\) var\(--motion-standard\),[\s\S]{0,120}opacity var\(--motion-base\) var\(--motion-standard\);/);
   // The cot-ui/cot-header `transition: all` shorthands narrow to real
   // properties on token curves (new-code red line: no transition-all).
   assert.match(css, /\.cot-ui \{[^}]*transition:\s*\n?\s*background-color var\(--motion-fast\) ease,/);

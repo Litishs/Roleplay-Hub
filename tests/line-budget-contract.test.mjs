@@ -1,7 +1,7 @@
 // Line-budget guards (audit 2026-11-27 #14): the four structural hotspots
 // from the audit's growth table must not silently regrow. The caps equal the
 // measured sizes when this guard landed (2026-11-28, post-split):
-//   app.mjs 11074 / styles.css 5134 / useMessageSender 878 / WorldInfoPanel 400
+//   app.mjs 11074 / styles.css 5134 / useMessageSender 877 / WorldInfoPanel 400
 // Growth beyond a cap must be a conscious decision: bump the number here AND
 // note the reason in the change (the audit's止涨 rule — 新功能优先抽独立模块).
 // 2026-11-30: app.mjs 11074 → 11084 (+10) — settings-page auto re-check hook
@@ -152,9 +152,13 @@ const countLines = async (path) => {
     return withoutTrailingNewline === '' ? 0 : withoutTrailingNewline.split(/\r?\n/).length;
 };
 
+// 2026-12-05 (mobile cleanup batches A3/B3): useMessageSender 877 → 878
+// (+1: requestDiagnostic dep passed to buildWorldInfoScan for the journal
+// downgrade) and styles.css 6276 → 6282 (+6: .cot-body opacity joins the
+// collapse transition, mirroring .settings-collapse).
 const BUDGETS = [
     ['src/modules/app.mjs', 11635],
-    ['assets/css/styles.css', 6276],
+    ['assets/css/styles.css', 6282],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -176,7 +180,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 11635],
-        ['assets/css/styles.css', 6276],
+        ['assets/css/styles.css', 6282],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

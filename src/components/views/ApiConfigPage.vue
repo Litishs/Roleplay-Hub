@@ -346,7 +346,7 @@
                             </button>
                         </div>
                         <div class="grid"
-                            :style="{ gridTemplateRows: chatParamsOpen ? '1fr' : '0fr', transition: 'grid-template-rows 300ms ease' }">
+                            :style="{ gridTemplateRows: chatParamsOpen ? '1fr' : '0fr', transition: 'grid-template-rows var(--motion-base) var(--motion-standard)' }">
                             <div :class="['min-h-0', chatParamsOpen ? '' : 'overflow-hidden']">
                                 <div class="flex flex-col gap-1 px-3 pb-3">
                                     <!-- 每行：标签 + 圈问号 + 数值 + 滑杆，同一行 -->
@@ -439,7 +439,7 @@
                                             </div>
                                         </div>
                                         <div class="grid"
-                                            :style="{ gridTemplateRows: timeoutsOpen ? '1fr' : '0fr', transition: 'grid-template-rows 250ms ease' }">
+                                            :style="{ gridTemplateRows: timeoutsOpen ? '1fr' : '0fr', transition: 'grid-template-rows var(--motion-base) var(--motion-standard)' }">
                                             <div :class="['min-h-0', timeoutsOpen ? '' : 'overflow-hidden']">
                                                 <div class="flex flex-col gap-1 pt-1">
                                                     <div v-for="item in requestTimeoutItems" :key="item.key" class="flex items-center gap-2.5">
@@ -486,7 +486,7 @@
                             </button>
                         </div>
                         <div class="grid"
-                            :style="{ gridTemplateRows: balanceGuardOpen ? '1fr' : '0fr', transition: 'grid-template-rows 300ms ease' }">
+                            :style="{ gridTemplateRows: balanceGuardOpen ? '1fr' : '0fr', transition: 'grid-template-rows var(--motion-base) var(--motion-standard)' }">
                             <div :class="['min-h-0', balanceGuardOpen ? '' : 'overflow-hidden']">
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 px-4 pb-4 pt-1.5">
                                     <div class="bg-gray-50/60 p-4 rounded-xl border border-gray-100 hover:bg-white hover:border-gray-200 hover:shadow-sm transition-all duration-200 md:col-span-2">
@@ -629,7 +629,7 @@
                             </button>
                         </div>
                         <div class="grid"
-                            :style="{ gridTemplateRows: genSectionOpen ? '1fr' : '0fr', transition: 'grid-template-rows 300ms ease' }">
+                            :style="{ gridTemplateRows: genSectionOpen ? '1fr' : '0fr', transition: 'grid-template-rows var(--motion-base) var(--motion-standard)' }">
                             <div :class="['min-h-0', genSectionOpen ? '' : 'overflow-hidden']">
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 px-4 pb-4 pt-1.5">
                             <!-- Image Key -->
