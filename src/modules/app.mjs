@@ -334,6 +334,7 @@ const __app = createApp({
             updateAvailable,
             updateInfo,
             checkingUpdate,
+            updateCheckError,
             lastUpdateCheck,
             latestVersionName,
             updateNoticeDismissedToday
@@ -376,13 +377,18 @@ const __app = createApp({
                 if (result.release) {
                     latestVersionName.value = result.release.tag_name.replace(/^v/i, '');
                 }
+                // Batch C2: a fetch failure comes back as
+                // { hasUpdate: false, error } instead of a throw —
+                // surface it instead of reading it as "already latest".
+                updateCheckError.value = Boolean(result.error);
                 if (result.hasUpdate && result.release) {
                     updateAvailable.value = true;
                     updateInfo.value = result.release;
-                } else if (showResult) {
+                } else if (showResult && !result.error) {
                     showToast('\u5f53\u524d\u5df2\u662f\u6700\u65b0\u7248\u672c', 'success');
                 }
             } catch (error) {
+                updateCheckError.value = true;
                 if (showResult) showToast('\u68c0\u67e5\u66f4\u65b0\u5931\u8d25', 'error');
             } finally {
                 checkingUpdate.value = false;
@@ -11496,7 +11502,7 @@ const __app = createApp({
 
             showRegexEditor, showWorldInfoEditor, editingRegex, editingWorldInfo, worldInfoKeysText, updateEditingWorldInfoKeys,
             worldInfoSettings, showWorldInfoSettings, showMemorySettings, settingsHelpTopic, showActiveToolSettings, showUiTemplateSettings, estimatedGenerationTime, currentWaitTime, waitHint,
-            appVersionName, appVersionCode, appBuildType, checkForUpdates, checkingUpdate, updateAvailable, updateInfo, latestVersionName, openReleasePage,
+            appVersionName, appVersionCode, appBuildType, checkForUpdates, checkingUpdate, updateCheckError, updateAvailable, updateInfo, latestVersionName, openReleasePage,
             globalConfirmModal,
             updateNoticeDismissedToday, dismissUpdateNoticeToday, renderReleaseNotesHtml, writeClipboardText,
             togglePlacement: (val) => {

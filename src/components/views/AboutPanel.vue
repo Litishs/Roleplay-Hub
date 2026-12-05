@@ -74,6 +74,11 @@
                                     </div>
                                 </template>
                                 <div v-else class="py-2 text-center">
+                                    <!-- Batch C2 (2026-12-05): a failed check used
+                                         to read as "already latest" (and even fired a
+                                         success toast). Surface it inline; this
+                                         existing button doubles as the retry. -->
+                                    <p v-if="updateCheckError" class="text-xs text-red-500 mb-1.5">检查失败，请检查网络后重试</p>
                                     <button type="button" @click="checkForUpdates(true)"
                                         class="text-xs text-primary-600 hover:text-primary-700 font-medium">未发现新版本 · 重新检查</button>
                                 </div>
