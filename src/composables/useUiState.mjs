@@ -139,6 +139,10 @@ export function useUiState() {
     const updateAvailable = ref(false);
     const updateInfo = ref(null);
     const checkingUpdate = ref(false);
+    // Batch D (2026-12-05): native in-app download state for the About card's
+    // primary button + percentage bar. 0-100.
+    const downloadingUpdate = ref(false);
+    const downloadProgress = ref(0);
     // Batch C2 (2026-12-05): the last check failed (fetch error) — surfaced
     // as an inline line on the About update card instead of a fake
     // "already latest" success toast.
@@ -199,6 +203,8 @@ export function useUiState() {
         updateInfo,
         checkingUpdate,
         updateCheckError,
+        downloadingUpdate,
+        downloadProgress,
         lastUpdateCheck,
         latestVersionName,
         updateNoticeDismissedToday,

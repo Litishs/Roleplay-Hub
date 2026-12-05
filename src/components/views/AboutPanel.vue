@@ -63,12 +63,24 @@
                                 <template v-else-if="updateAvailable && updateInfo">
                                     <div class="text-[13px] text-gray-600 leading-relaxed release-notes-body max-h-48 overflow-y-auto"
                                         v-html="renderReleaseNotesHtml(updateInfo.body)"></div>
-                                    <button type="button" @click="openReleasePage()" :disabled="checkingUpdate"
+                                    <!-- Batch D (2026-12-05): the native download+install
+                                         chain is back as the primary action; the browser
+                                         handoff stays as the secondary exit (and is what a
+                                         non-native environment gets from the primary button
+                                         too, via downloadAndInstallUpdate's fallback). -->
+                                    <button type="button" @click="downloadAndInstallUpdate()" :disabled="downloadingUpdate"
                                         class="mt-2 w-full py-2.5 bg-primary-600 hover:bg-primary-700 text-white text-sm font-bold rounded-xl shadow-md transition-all disabled:opacity-60">
-                                        前往发布页更新
+                                        {{ downloadingUpdate ? `下载中 ${downloadProgress}%` : '下载并安装' }}
                                     </button>
+                                    <div v-if="downloadingUpdate"
+                                        class="mt-1.5 h-1.5 w-full bg-gray-200 rounded-full overflow-hidden" role="progressbar"
+                                        :aria-valuenow="downloadProgress" aria-valuemin="0" aria-valuemax="100">
+                                        <div class="h-full bg-primary-600 transition-all"
+                                            :style="{ width: downloadProgress + '%' }"></div>
+                                    </div>
                                     <div class="mt-1.5 flex items-center justify-between gap-2">
-                                        <p class="text-[11px] text-gray-400">在浏览器中下载 APK 后安装</p>
+                                        <button type="button" @click="openReleasePage()" :disabled="checkingUpdate"
+                                            class="text-[11px] text-gray-500 hover:text-gray-700 transition-colors">前往发布页更新</button>
                                         <button type="button" @click="dismissUpdateCard"
                                             class="text-[11px] text-gray-400 hover:text-gray-600 transition-colors shrink-0">今日不再提示</button>
                                     </div>

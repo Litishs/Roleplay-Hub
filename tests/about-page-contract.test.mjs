@@ -132,7 +132,7 @@ test('a failed update check surfaces inline instead of a fake success toast', ()
     const app = read('src/modules/app.mjs');
     const uistate = read('src/composables/useUiState.mjs');
     assert.match(uistate, /const updateCheckError = ref\(false\);/, 'error flag declared in useUiState');
-    assert.match(uistate, /updateCheckError,\n {8}lastUpdateCheck,/, 'error flag exported from useUiState');
+    assert.match(uistate, /updateCheckError,\n {8}downloadingUpdate,/, 'error flag exported from useUiState');
     assert.match(app, /updateCheckError\.value = Boolean\(result\.error\);/, 'app.mjs captures result.error');
     assert.match(app, /else if \(showResult && !result\.error\)/, 'success toast suppressed on error');
     assert.match(app, /catch \(error\) \{\s*\n\s*updateCheckError\.value = true;/, 'throw path also flags the error');
