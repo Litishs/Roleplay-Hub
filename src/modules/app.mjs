@@ -25,8 +25,8 @@ import { installGlobalErrorHandlers } from './global-error-handler.mjs';
 // added anywhere in the document and suspends offscreen frames.
 import './html-frame-lifecycle.mjs';
 
-import { compareVersions, checkForUpdate, fetchLatestRelease, GITHUB_REPO, RELEASES_PAGE_URL } from './update-checker.mjs';
-const RPHUpdateChecker = { compareVersions, checkForUpdate, fetchLatestRelease, GITHUB_REPO, RELEASES_PAGE_URL };
+import { compareVersions, checkForUpdate, fetchLatestRelease, downloadApk, saveAndInstallApk, GITHUB_REPO, RELEASES_PAGE_URL } from './update-checker.mjs';
+const RPHUpdateChecker = { compareVersions, checkForUpdate, fetchLatestRelease, downloadApk, saveAndInstallApk, GITHUB_REPO, RELEASES_PAGE_URL };
 
 // Reduced-motion singleton (motion plan P0): one matchMedia subscription for
 // all JS-driven animation in this file (Sortable easing, iframe height).
@@ -334,6 +334,9 @@ const __app = createApp({
             updateAvailable,
             updateInfo,
             checkingUpdate,
+            updateCheckError,
+            downloadingUpdate,
+            downloadProgress,
             lastUpdateCheck,
             latestVersionName,
             updateNoticeDismissedToday
@@ -376,13 +379,18 @@ const __app = createApp({
                 if (result.release) {
                     latestVersionName.value = result.release.tag_name.replace(/^v/i, '');
                 }
+                // Batch C2: a fetch failure comes back as
+                // { hasUpdate: false, error } instead of a throw —
+                // surface it instead of reading it as "already latest".
+                updateCheckError.value = Boolean(result.error);
                 if (result.hasUpdate && result.release) {
                     updateAvailable.value = true;
                     updateInfo.value = result.release;
-                } else if (showResult) {
+                } else if (showResult && !result.error) {
                     showToast('\u5f53\u524d\u5df2\u662f\u6700\u65b0\u7248\u672c', 'success');
                 }
             } catch (error) {
+                updateCheckError.value = true;
                 if (showResult) showToast('\u68c0\u67e5\u66f4\u65b0\u5931\u8d25', 'error');
             } finally {
                 checkingUpdate.value = false;
@@ -401,10 +409,56 @@ const __app = createApp({
                 .catch(error => console.error('Update notice dismiss save failed:', error));
         };
 
-        // The update action hands the download off to the browser: WebView fetch
-        // cannot read GitHub release assets (the asset host sends no CORS
-        // headers), so the old in-app download/install path was retired on
-        // 2026-11-12. A native download+install flow is a planned follow-up.
+        // Batch D (2026-12-05): native in-app update chain. The download
+        // rides @capacitor/filesystem (native HTTP, no CORS), the returned
+        // absolute path goes into NativeStorage.installApk, and the cache
+        // APK is cleaned up on the next startup. Browser builds have no
+        // native bridge and stay on the release-page handoff
+        // (contract-locked behavior).
+        const UPDATE_APK_CLEANUP_KEY = 'update_apk_pending_cleanup';
+        const downloadAndInstallUpdate = async () => {
+            if (downloadingUpdate.value) return;
+            const Filesystem = window.Capacitor?.Plugins?.Filesystem;
+            if (!Filesystem?.downloadFile) {
+                showToast('当前环境不支持应用内更新，已打开发布页', 'info');
+                openReleasePage();
+                return;
+            }
+            if (!updateInfo.value) return;
+            downloadingUpdate.value = true;
+            downloadProgress.value = 0;
+            try {
+                const downloaded = await saveAndInstallApk(updateInfo.value, (percent) => {
+                    downloadProgress.value = percent;
+                });
+                // The installer reads the file asynchronously — deleting
+                // the cache APK now races the install (2026-11-12 root
+                // cause list). Register it for the next startup instead;
+                // the cleanup tolerates a missing file (the system may
+                // have reclaimed the cache directory in between).
+                await setStoredValue(UPDATE_APK_CLEANUP_KEY, downloaded.fileName);
+                showToast('安装器已启动，安装包将在下次启动时清理', 'success');
+            } catch (error) {
+                console.error('In-app update failed:', error);
+                showToast('应用内更新失败：' + (error?.message || error), 'error');
+            } finally {
+                downloadingUpdate.value = false;
+                downloadProgress.value = 0;
+            }
+        };
+        const cleanupPendingUpdateApk = async () => {
+            try {
+                const pending = await getStoredValue(UPDATE_APK_CLEANUP_KEY);
+                if (!pending) return;
+                const Filesystem = window.Capacitor?.Plugins?.Filesystem;
+                if (Filesystem?.deleteFile) {
+                    try {
+                        await Filesystem.deleteFile({ path: pending, directory: 'CACHE' });
+                    } catch (_) { /* cache may have been reclaimed by the system */ }
+                }
+                await setStoredValue(UPDATE_APK_CLEANUP_KEY, '');
+            } catch (_) { /* best-effort */ }
+        };
         const openReleasePage = async () => {
             const url = (updateInfo.value && updateInfo.value.html_url) || RELEASES_PAGE_URL;
             try {
@@ -2479,7 +2533,6 @@ const __app = createApp({
 
         const onGeneratorLoad = () => {
             isGeneratorLoading.value = false;
-            console.log('%c[Generator] Character Workshop Iframe Loaded', 'color: #10b981; font-weight: bold;');
             syncSettingsToGenerator();
         };
 
@@ -2489,7 +2542,6 @@ const __app = createApp({
 
         const onSquareLoad = () => {
             isSquareLoading.value = false;
-            console.log('%c[Square] Character Square Iframe Loaded', 'color: #3b82f6; font-weight: bold;');
         };
 
         const openSquareExternally = async () => {
@@ -2534,7 +2586,6 @@ const __app = createApp({
 
         const onNovelLoad = () => {
             isNovelLoading.value = false;
-            console.log('%c[Novel] Novel Workshop Iframe Loaded', 'color: #a855f7; font-weight: bold;');
         };
 
         const initializeSortableList = (elementId, items) => {
@@ -9874,7 +9925,7 @@ const __app = createApp({
             downloadJsonFile, importItemFingerprint, readJsonFileInput, importUiTemplates,
             importCharacter,
             openExportModal, toggleExportSelection, selectAllExportItems, deselectAllExportItems, confirmExport,
-            importPresets, importRegex, importWorldInfo
+            importRegex, importWorldInfo
         } = useDataIO({
             // character / conversation state
             characters,
@@ -9887,7 +9938,6 @@ const __app = createApp({
             showAddCharacterMenu,
             defaultAvatar,
             // collection state + editors
-            presets,
             editingPreset,
             showPresetEditor,
             regexScripts,
@@ -9910,7 +9960,6 @@ const __app = createApp({
             // item normalization
             normalizeWorldInfoEntry,
             normalizeRegexScript,
-            normalizePreset,
             // story branch / scoped storage
             activeStoryBranchId,
             getStoryBranchScopeId,
@@ -10174,7 +10223,6 @@ const __app = createApp({
 
         // Expose triggerSlash for character cards (Defined early)
         window.triggerSlash = async (text) => {
-            console.log('triggerSlash called from UI:', text);
             if (!text) return;
 
             if (isGenerating.value) {
@@ -10237,6 +10285,9 @@ const __app = createApp({
                             console.warn('Failed to read build type:', typeError);
                         }
                     }
+                    // Batch D: an install intent fired last session left a
+                    // cache APK behind — clean it up now (missing file OK).
+                    await cleanupPendingUpdateApk();
                     // Journal schema v2: stamp every record with the session
                     // context so a mixed-version export can be sliced per build.
                     try {
@@ -10374,7 +10425,6 @@ const __app = createApp({
             regexScripts.value = regexScripts.value.filter(r => !obsoleteRegexNames.includes(r.name));
 
             if (cleanedCount > 0 || regexScripts.value.length < currentOriginalLength) {
-                console.log(`[Cleanup] 已完成系统清理: ${obsoleteRegexNames.join(', ')}`);
                 saveData(); // 持久化清理结果
             }
 
@@ -11354,7 +11404,6 @@ const __app = createApp({
             renderMarkdown, messageUsesWideLayout, parseCot, parseMessageCot, closeCharacterEditor: () => showCharacterEditor.value = false,
             pluginRegistry, setPluginEnabled, setPluginSetting,
             openExportModal, toggleExportSelection, selectAllExportItems, deselectAllExportItems, confirmExport,
-            importPresets,
             // Regex Methods
             importRegex,
             createRegex: () => {
@@ -11504,7 +11553,7 @@ const __app = createApp({
 
             showRegexEditor, showWorldInfoEditor, editingRegex, editingWorldInfo, worldInfoKeysText, updateEditingWorldInfoKeys,
             worldInfoSettings, showWorldInfoSettings, showMemorySettings, settingsHelpTopic, showActiveToolSettings, showUiTemplateSettings, estimatedGenerationTime, currentWaitTime, waitHint,
-            appVersionName, appVersionCode, appBuildType, checkForUpdates, checkingUpdate, updateAvailable, updateInfo, latestVersionName, openReleasePage,
+            appVersionName, appVersionCode, appBuildType, checkForUpdates, checkingUpdate, updateCheckError, updateAvailable, updateInfo, latestVersionName, openReleasePage, downloadAndInstallUpdate, cleanupPendingUpdateApk, downloadingUpdate, downloadProgress,
             globalConfirmModal,
             updateNoticeDismissedToday, dismissUpdateNoticeToday, renderReleaseNotesHtml, writeClipboardText,
             togglePlacement: (val) => {

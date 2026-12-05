@@ -26,12 +26,19 @@ const databaseJava = await readFile(
     "utf8"
 );
 
+// Batch D (2026-12-05): the manifest must carry the install permission and
+// the package-archive <queries> entry for the system installer.
+const manifestXml = await readFile(
+    new URL("../android/app/src/main/AndroidManifest.xml", import.meta.url),
+    "utf8"
+);
+
 test("index.html uses Vite module entry point", () => {
     assert.ok(html.includes('<script type="module" src="/src/main.js">'), "Vite module entry should be present");
 });
 
 test("update-checker fetches release body for display", () => {
-    assert.match(checker, /export { compareVersions, checkForUpdate, fetchLatestRelease, fetchReleases, GITHUB_REPO, RELEASES_PAGE_URL }/);
+    assert.match(checker, /export { compareVersions, checkForUpdate, fetchLatestRelease, fetchReleases, downloadApk, saveAndInstallApk, GITHUB_REPO, RELEASES_PAGE_URL }/);
     assert.match(checker, /checkForUpdate/);
     assert.match(checker, /Litishs\/Roleplay-Hub/);
     // Latest release body (GitHub release notes) must be surfaced for display
@@ -46,15 +53,30 @@ test("fetchReleases feeds the About page's in-app changelog", () => {
     assert.match(checker, /catch \(e\) \{\s*return null;\s*\}/);
 });
 
-test("the in-app APK download path stays removed", () => {
-    // Regression (2026-11-12): the old flow downloaded the APK with WebView
-    // fetch, which the release asset host blocks with CORS, then handed a
-    // file:// URI to a native installer that cannot open it. The update card
-    // now opens the release page; a native download+install flow is planned.
-    assert.doesNotMatch(checker, /downloadApk/);
-    assert.doesNotMatch(checker, /saveAndInstallApk/);
-    assert.doesNotMatch(app, /downloadAndInstallUpdate/);
-    assert.doesNotMatch(app, /saveAndInstallApk/);
+test("the in-app APK download chain is native (batch D, 2026-12-05)", () => {
+    // Flipped from doesNotMatch (batch D): the 2026-11-12 WebView-fetch
+    // flow is replaced by @capacitor/filesystem's downloadFile into
+    // Directory.Cache — no CORS (native HTTP), no base64 peak, and the
+    // returned absolute path goes straight into NativeStorage.installApk.
+    assert.match(checker, /downloadApk/);
+    assert.match(checker, /saveAndInstallApk/);
+    assert.match(app, /downloadAndInstallUpdate/);
+    assert.match(app, /saveAndInstallApk/);
+    // The native plugin chain, not the retired WebView fetch:
+    assert.match(checker, /downloadFile\(/, 'download rides the Filesystem plugin');
+    assert.match(checker, /"CACHE"/, 'the APK lands in Directory.Cache (FileProvider only declares cache-path)');
+    assert.match(checker, /progress: typeof onProgress === "function"/, 'progress flag drives the listener');
+    assert.doesNotMatch(checker, /readAsDataURL/, 'no base64 accumulation on the download path');
+    // The debug gate sits at the LAST step only (item 5): download,
+    // progress and permission guidance stay testable on debug builds.
+    assert.match(checker, /buildType === "debug"/);
+    // Browser builds never enter the download chain — release page instead.
+    assert.match(app, /!Filesystem\?\.downloadFile/);
+    // The install intent must not race the installer with an instant
+    // cache deletion (2026-11-12 root cause list): register + next-startup
+    // cleanup instead.
+    assert.match(app, /update_apk_pending_cleanup/);
+    assert.match(app, /cleanupPendingUpdateApk/);
 });
 
 test("the update badge only advertises an upgrade when one exists", () => {
@@ -105,10 +127,12 @@ test("app.js renders release notes inline for the settings-footer card", () => {
     assert.ok(!/releaseNotesModal/.test(app), "release-notes modal state removed");
     // Update display state lives in useUiState (Phase 2); app.mjs keeps the logic
     assert.match(uiState, /const latestVersionName = ref/);
-    assert.ok(!/const downloadingUpdate = ref/.test(uiState), "download state removed with the dead flow");
-    assert.ok(!/const downloadProgress = ref/.test(uiState), "progress state removed with the dead flow");
+    // Flipped from doesNotMatch (batch D): the native chain restored both
+    // states, now next to the check state they serve.
+    assert.match(uiState, /const downloadingUpdate = ref/);
+    assert.match(uiState, /const downloadProgress = ref/);
     assert.match(app, /const uiState = useUiState\(\);/);
-    assert.match(app, /checkForUpdates, checkingUpdate, updateAvailable, updateInfo, latestVersionName, openReleasePage,/);
+    assert.match(app, /checkForUpdates, checkingUpdate, updateCheckError, updateAvailable, updateInfo, latestVersionName, openReleasePage,/);
     assert.match(app, /updateNoticeDismissedToday, dismissUpdateNoticeToday, renderReleaseNotesHtml,/);
 });
 
@@ -144,9 +168,11 @@ test("AboutPanel folds the update announcement into the 检查更新 section", (
     // the shared startup check finds an update, and dismissal collapses it
     // for the day.
     assert.match(aboutPanelHtml, /v-html="renderReleaseNotesHtml\(updateInfo\.body\)"/);
+    assert.match(aboutPanelHtml, /@click="downloadAndInstallUpdate\(\)"/, 'primary button drives the native chain');
+    assert.match(aboutPanelHtml, /下载并安装/, 'primary label');
+    assert.match(aboutPanelHtml, /downloadProgress/, 'progress-driven bar in the card');
     assert.match(aboutPanelHtml, /@click="openReleasePage\(\)"/);
-    assert.match(aboutPanelHtml, /前往发布页更新/);
-    assert.ok(!/downloadProgress/.test(aboutPanelHtml), "no download progress in the card");
+    assert.match(aboutPanelHtml, /前往发布页更新/, 'browser handoff stays as the secondary exit');
     // Auto-expand rides the shared state; dismissal collapses for today and
     // resolves the shared helper off the injected context (bare identifiers
     // are not in the setup closure — found by the 2026-12-02 device check).
@@ -163,12 +189,17 @@ test("release notes modal component is fully removed from the app", () => {
     assert.ok(!html.includes('<release-notes-modal>'), "index.html no longer mounts release-notes-modal");
 });
 
-test("installApk stays dormant until the native update path is rebuilt", () => {
-    // The JS side no longer calls installApk (see the removed-download
-    // regression test); the native method is kept as the scaffold for the
-    // planned native download+install flow.
-    // installApk launches the system package installer via ACTION_VIEW — it never
-    // touches app storage, so a same-package APK upgrade preserves user data.
+test("installApk is the live install handoff with a permission gate", () => {
+    // Batch D (2026-12-05): the native update path is rebuilt. installApk
+    // launches the system package installer via ACTION_VIEW over a
+    // FileProvider content:// URI — it never touches app storage, so a
+    // same-package APK upgrade preserves user data. The JS side runs the
+    // canInstallPackages gate first and, when the permission is missing,
+    // guides the user to ACTION_MANAGE_UNKNOWN_APP_SOURCES.
+    assert.match(java, /canRequestPackageInstalls\(\)/, 'permission check method exists');
+    assert.match(java, /ACTION_MANAGE_UNKNOWN_APP_SOURCES/, 'settings-page guidance method exists');
+    assert.match(java, /public void canInstallPackages/);
+    assert.match(java, /public void openInstallPermissionSettings/);
     assert.match(java, /public void installApk/);
     assert.match(java, /FileProvider\.getUriForFile/);
     assert.match(java, /Intent\.ACTION_VIEW/);
@@ -177,4 +208,16 @@ test("installApk stays dormant until the native update path is rebuilt", () => {
     assert.match(databaseJava, /void onUpgrade\(SQLiteDatabase/);
     assert.ok(!/DROP TABLE/.test(databaseJava), 'onUpgrade must not drop tables');
     assert.ok(!/DELETE FROM/.test(databaseJava), 'database must not delete rows on upgrade');
+});
+
+
+test("the manifest declares the install permission and package-archive queries", () => {
+    // Batch D (2026-12-05), root cause 3 of the 2026-11-12 list: without
+    // REQUEST_INSTALL_PACKAGES the system ignores the install intent, and
+    // without a <queries> entry Android 11+ package visibility filters the
+    // installer out so startActivity cannot resolve it.
+    assert.match(manifestXml, /android\.permission\.REQUEST_INSTALL_PACKAGES/);
+    assert.match(manifestXml, /<queries>/);
+    assert.match(manifestXml, /android\.intent\.action\.VIEW/);
+    assert.match(manifestXml, /application\/vnd\.android\.package-archive/);
 });

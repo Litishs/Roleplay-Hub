@@ -64,7 +64,7 @@
                     <div class="flex flex-1 w-full md:w-auto md:max-w-md gap-2" v-if="!isBatchDeleteMode">
                         <div class="relative flex-1 group">
                             <input v-model="characterSearchQuery" type="text" placeholder="检索角色卡名称或描述..."
-                                class="w-full bg-white/80 backdrop-blur-sm border border-gray-200 rounded-2xl pl-10 pr-4 py-2.5 text-sm focus:ring-4 focus:ring-primary-500/10 focus:border-primary-500 outline-none transition-all shadow-sm group-hover:border-gray-300">
+                                class="w-full bg-white/95 border border-gray-200 rounded-2xl pl-10 pr-4 py-2.5 text-sm focus:ring-4 focus:ring-primary-500/10 focus:border-primary-500 outline-none transition-all shadow-sm group-hover:border-gray-300">
                             <div class="absolute left-3 top-0 bottom-0 flex items-center text-gray-400 transition-colors group-focus-within:text-primary-500 pointer-events-none">
                                 <svg class="w-5 h-5" style="display:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -175,7 +175,7 @@
                         <div v-if="currentCharacter && currentCharacter.uuid === char.uuid && !isBatchDeleteMode"
                             class="absolute top-3 left-3 z-10">
                             <div
-                                class="flex items-center text-[10px] font-bold text-white bg-green-600/60 backdrop-blur-xl px-2 py-1 rounded-full border border-white/30 shadow-lg">
+                                class="flex items-center text-[10px] font-bold text-white bg-green-600 px-2 py-1 rounded-full border border-white/30 shadow-lg">
                                 <span
                                     class="w-1.5 h-1.5 bg-green-400 rounded-full mr-1.5 shadow-[0_0_5px_rgba(74,222,128,0.8)]"></span>
                                 当前使用
@@ -185,7 +185,7 @@
                         <!-- Quick Actions (Mobile Top Right) -->
                         <div class="absolute top-3 right-3 flex flex-col gap-2 z-20" v-if="!isBatchDeleteMode">
                             <button @click.stop="editCharacter(char.originalIndex)"
-                                class="p-2 hit-expand bg-overlay-white/20 backdrop-blur-md text-white rounded-full border border-white/20 active:bg-overlay-white/40 shadow-lg">
+                                class="p-2 hit-expand bg-overlay-white/70 text-white rounded-full border border-white/20 active:bg-overlay-white/90 shadow-lg">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                         d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z">
@@ -193,14 +193,14 @@
                                 </svg>
                             </button>
                             <button @click.stop="openCharacterExportModal(char.originalIndex)"
-                                class="p-2 hit-expand bg-overlay-white/20 backdrop-blur-md text-white rounded-full border border-white/20 active:bg-overlay-white/40 shadow-lg">
+                                class="p-2 hit-expand bg-overlay-white/70 text-white rounded-full border border-white/20 active:bg-overlay-white/90 shadow-lg">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                         d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
                                 </svg>
                             </button>
                             <button @click.stop="toggleCharacterFavorite(char.originalIndex)"
-                                class="p-2 hit-expand bg-overlay-white/20 backdrop-blur-md rounded-full border border-white/20 active:bg-overlay-white/40 shadow-lg transition-colors"
+                                class="p-2 hit-expand bg-overlay-white/70 rounded-full border border-white/20 active:bg-overlay-white/90 shadow-lg transition-colors"
                                 :class="isCharacterFavorite(char) ? 'text-amber-300' : 'text-white'"
                                 :title="isCharacterFavorite(char) ? '取消收藏' : '收藏角色'"
                                 :aria-label="isCharacterFavorite(char) ? '取消收藏' : '收藏角色'">
@@ -216,11 +216,11 @@
                             <div class="flex items-center justify-between" v-if="!isBatchDeleteMode">
                                 <div class="flex flex-wrap gap-1">
                                     <span
-                                        class="px-1.5 py-0.5 bg-overlay-white/20 backdrop-blur-md text-white text-[8px] rounded border border-white/10">
+                                        class="px-1.5 py-0.5 bg-overlay-white/70 text-white text-[8px] rounded border border-white/10">
                                         {{ getCharacterWICount(char) }} 世界书
                                     </span>
                                     <span
-                                        class="px-1.5 py-0.5 bg-overlay-white/20 backdrop-blur-md text-white text-[8px] rounded border border-white/10">
+                                        class="px-1.5 py-0.5 bg-overlay-white/70 text-white text-[8px] rounded border border-white/10">
                                         {{ getCharacterRegexCount(char) }} 正则
                                     </span>
                                 </div>
@@ -255,7 +255,7 @@
                             <div v-if="currentCharacter && currentCharacter.uuid === char.uuid && !isBatchDeleteMode"
                                 class="absolute top-4 left-4 z-10">
                                 <div
-                                    class="flex items-center text-xs font-bold text-white bg-green-600/60 backdrop-blur-xl px-3 py-1.5 rounded-full border border-white/30 shadow-[0_8px_20px_-4px_rgba(0,0,0,0.3)]">
+                                    class="flex items-center text-xs font-bold text-white bg-green-600 px-3 py-1.5 rounded-full border border-white/30 shadow-[0_8px_20px_-4px_rgba(0,0,0,0.3)]">
                                     <span
                                         class="w-2 h-2 bg-green-400 rounded-full mr-2 animate-pulse shadow-[0_0_8px_rgba(74,222,128,0.8)]"></span>
                                     当前使用
@@ -266,7 +266,7 @@
                             <div class="absolute top-3 right-3 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
                                 v-if="!isBatchDeleteMode">
                                 <button @click.stop="editCharacter(char.originalIndex)"
-                                    class="p-2 hit-expand bg-white/90 backdrop-blur-sm text-gray-700 hover:text-primary-600 rounded-full shadow-lg transition-all hover:scale-110"
+                                    class="p-2 hit-expand bg-white text-gray-700 hover:text-primary-600 rounded-full shadow-lg transition-all hover:scale-110"
                                     title="编辑角色">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -275,7 +275,7 @@
                                     </svg>
                                 </button>
                                 <button @click.stop="openCharacterExportModal(char.originalIndex)"
-                                    class="p-2 hit-expand bg-white/90 backdrop-blur-sm text-gray-700 hover:text-primary-600 rounded-full shadow-lg transition-all hover:scale-110"
+                                    class="p-2 hit-expand bg-white text-gray-700 hover:text-primary-600 rounded-full shadow-lg transition-all hover:scale-110"
                                     title="导出角色">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -283,7 +283,7 @@
                                     </svg>
                                 </button>
                                 <button @click.stop="toggleCharacterFavorite(char.originalIndex)"
-                                    class="p-2 hit-expand bg-white/90 backdrop-blur-sm rounded-full shadow-lg transition-all hover:scale-110"
+                                    class="p-2 hit-expand bg-white rounded-full shadow-lg transition-all hover:scale-110"
                                     :class="isCharacterFavorite(char) ? 'text-amber-500 hover:text-amber-600' : 'text-gray-700 hover:text-amber-500'"
                                     :title="isCharacterFavorite(char) ? '取消收藏' : '收藏角色'"
                                     :aria-label="isCharacterFavorite(char) ? '取消收藏' : '收藏角色'">
@@ -291,7 +291,7 @@
                                 </button>
 
                                 <button @click.stop="deleteCharacter(char.originalIndex)"
-                                    class="p-2 hit-expand bg-white/90 backdrop-blur-sm text-red-500 hover:text-red-700 rounded-full shadow-lg transition-all hover:scale-110"
+                                    class="p-2 hit-expand bg-white text-red-500 hover:text-red-700 rounded-full shadow-lg transition-all hover:scale-110"
                                     title="删除角色">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -306,11 +306,11 @@
                                 </h3>
                                 <div class="flex items-center gap-2">
                                     <span
-                                        class="px-2 py-0.5 bg-overlay-white/20 backdrop-blur-md text-white text-[10px] rounded-md border border-white/10">
+                                        class="px-2 py-0.5 bg-overlay-white/70 text-white text-[10px] rounded-md border border-white/10">
                                         {{ getCharacterWICount(char) }} 世界书
                                     </span>
                                     <span
-                                        class="px-2 py-0.5 bg-overlay-white/20 backdrop-blur-md text-white text-[10px] rounded-md border border-white/10">
+                                        class="px-2 py-0.5 bg-overlay-white/70 text-white text-[10px] rounded-md border border-white/10">
                                         {{ getCharacterRegexCount(char) }} 正则
                                     </span>
                                 </div>

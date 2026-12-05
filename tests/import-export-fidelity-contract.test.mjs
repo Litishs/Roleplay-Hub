@@ -89,21 +89,22 @@ test('chat import dialog is exposed to the template with overwrite/append/cancel
   assert.match(app, /showChatImportDialog, chatImportDialog, confirmChatImportOverwrite, confirmChatImportAppend, cancelChatImport,/);
 });
 
-test('preset/regex/worldbook imports dedupe by content fingerprint and show a preview', async () => {
-  // 2026-08-29 (Phase 2.2): defs/preview live in useDataIO; the ctx export stays in app.mjs
+test('regex/worldbook imports dedupe by content fingerprint and show a preview', async () => {
+  // 2026-08-29 (Phase 2.2): defs/preview live in useDataIO; the ctx export stays in app.mjs.
+  // 2026-12-05 (batch A2): the per-item preset import is gone — presets move
+  // through the group-level importPresetGroups in app.mjs.
   const source = await read('../src/composables/useDataIO.mjs');
   const app = await read('../src/modules/app.mjs');
   assert.match(source, /const stableJsonStringify = \(value\) =>/);
   assert.match(source, /const importItemFingerprint = \(item, fields\) =>/);
-  assert.match(source, /importItemFingerprint\(p, \['role', 'content'\]\)/);
   assert.match(source, /importItemFingerprint\(script, \['name', 'regex', 'flags', 'replacement'\]\)/);
   assert.match(source, /importItemFingerprint\(entry, \['keys', 'content'\]\)/);
-  assert.match(source, /title: '导入预设'/);
   assert.match(source, /title: '导入正则脚本'/);
   assert.match(source, /title: '导入世界书'/);
   assert.match(source, /importPreview\.value = \{/);
   assert.match(source, /showImportPreview\.value = true/);
   assert.match(app, /showImportPreview, importPreview, confirmImportPreview, cancelImportPreview,/);
+  assert.doesNotMatch(source, /title: '导入预设'/);
 });
 
 test('workshop import preserves the same external fields', async () => {

@@ -1,8 +1,9 @@
 // world-info-scan — send-pipeline stage: the per-generation world info scan.
 //
 // Owns trigger matching (key / regex, probability rolls), the P4 budget
-// selection, position grouping, the metadata-only trigger log and the
-// trigger-floor lookup used by the context viewer.
+// selection, position grouping, the zero-plaintext trigger summary (activity
+// journal behavior event) and the trigger-floor lookup used by the context
+// viewer.
 //
 // Extracted verbatim from useMessageSender.generateResponseCore (audit
 // 2026-11-27 #7: split the 1.5k-line function into stage modules with the
@@ -11,7 +12,9 @@
 // cache are keyed to a fixed history snapshot.
 //
 // Console output in this file is metadata-only by contract
-// (tests/send-pipeline-console-privacy-contract.test.mjs scans it).
+// (tests/send-pipeline-console-privacy-contract.test.mjs scans it); the
+// per-request trigger log lives in the activity journal since batch A3
+// (2026-12-05) — only entry counts travel, never names or keys.
 
 import { createWorldInfoScanCache } from '../../modules/world-info-cache.mjs';
 
@@ -25,7 +28,8 @@ export function buildWorldInfoScan({
     worldInfoSettings,
     postprocessedChatContents,
     getWorldInfoTokenBudget,
-    estimateTokens
+    estimateTokens,
+    requestDiagnostic
 }) {
     // One cache per generation: the history snapshot is fixed here, so
     // repeated depths / keys / patterns can be reused instead of
@@ -158,19 +162,19 @@ export function buildWorldInfoScan({
         budgetedEntries = selected;
     }
 
-    // --- Output Trigger Log ---
-    console.groupCollapsed('📚 World Info Trigger Log');
-    if (budgetedEntries.length === 0) {
-        console.log('No World Info entries triggered for this request.');
-    } else {
-        budgetedEntries.forEach(entry => {
-            const data = triggeredEntries.get(entry);
-            const keysStr = data && data.matchedKeys ? data.matchedKeys.join(', ') : 'Unknown';
-            console.log(`[${entry.comment || 'Unnamed'}] (Pos: ${entry.position || 'at_depth'}, Order: ${entry.order || 0})`);
-            console.log(`  ↪ Matched Keys: ${keysStr}`);
-        });
-    }
-    console.groupEnd();
+    // --- Output trigger summary (activity journal, zero plaintext) ---
+    // Batch A3 (2026-12-05): the old console trigger log (entry names,
+    // positions, matched keys) is gone — the WebView console is remotely
+    // debuggable, so only counts travel on the generation's journal record,
+    // mirroring the memory_recall behavior event in useMessageSender.
+    requestDiagnostic?.behavior?.({
+        name: 'world_info_scan',
+        result: 'ok',
+        meta: {
+            triggered: String(dedupedEntries.length),
+            kept: String(budgetedEntries.length)
+        }
+    });
 
     // 5. Group by Position
     const wiGroups = {

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <!-- 系统深色模式下的主题覆盖：保证首屏启动（JS 尚未跑、ThemeBridge 未联动）
          时状态栏/导航栏即为深色，不闪浅色 #F9FAFB。
@@ -12,6 +12,10 @@
         <item name="android:navigationBarColor">#121212</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
+        <!-- Batch B1 (2026-12-05): values-night is a full redefinition of the
+             style (items do not merge across resource folders) — the opt-out
+             must be repeated here or dark mode loses it on Android 15+. -->
+        <item name="android:windowOptOutEdgeToEdgeEnforcement" tools:targetApi="35">true</item>
     </style>
 
 </resources>

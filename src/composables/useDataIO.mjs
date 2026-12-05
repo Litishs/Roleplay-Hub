@@ -36,7 +36,6 @@ export function useDataIO(deps) {
         showAddCharacterMenu,
         defaultAvatar,
         // collection state + editors
-        presets,
         regexScripts,
         worldInfo,
         // ui-template runtime
@@ -49,7 +48,6 @@ export function useDataIO(deps) {
         // item normalization
         normalizeWorldInfoEntry,
         normalizeRegexScript,
-        normalizePreset,
         // story branch / scoped storage
         activeStoryBranchId,
         getStoryBranchScopeId,
@@ -65,7 +63,7 @@ export function useDataIO(deps) {
 
     // Export Modal State
     const showExportModal = ref(false);
-    const exportType = ref(null); // 'presets', 'regex', 'worldinfo', 'uitemplates'
+    const exportType = ref(null); // 'regex', 'worldinfo', 'uitemplates'
     const exportItems = ref([]);
     const selectedExportIndices = ref(new Set());
     // Chat Import Dialog State (overwrite / append confirmation)
@@ -393,7 +391,6 @@ export function useDataIO(deps) {
                         char.worldInfo = entries
                             .map(entry => normalizeWorldInfoEntry({ ...entry, scope: 'character' }))
                             .filter(entry => entry.scope !== 'global');
-                        console.log(`Imported and normalized ${char.worldInfo.length} World Info entries.`);
                     }
 
                     // --- Process Regex Scripts ---
@@ -647,9 +644,7 @@ const openExportModal = (type) => {
                 exportType.value = type;
                 selectedExportIndices.value.clear();
 
-                if (type === 'presets') {
-                    exportItems.value = presets.value;
-                } else if (type === 'regex') {
+                if (type === 'regex') {
                     exportItems.value = regexScripts.value;
                 } else if (type === 'worldinfo') {
                     exportItems.value = worldInfo.value;
@@ -685,10 +680,7 @@ const confirmExport = async () => {
                 let fileName = 'export.json';
                 let dataToExport = items;
 
-                if (exportType.value === 'presets') {
-                    fileName = 'presets.json';
-                    // Presets are exported as a direct array of objects
-                } else if (exportType.value === 'regex') {
+                if (exportType.value === 'regex') {
                     fileName = 'regex_scripts.json';
                     dataToExport = items.map(script => toRegexExportEntry(script));
                 } else if (exportType.value === 'worldinfo') {
@@ -714,40 +706,6 @@ const confirmExport = async () => {
                     showToast('导出失败: ' + (error?.message || error), 'error');
                 }
             };
-
-const importPresets = (event) => readJsonFileInput(event, data => {
-                const items = Array.isArray(data) ? data : [data];
-                const normalized = items.map(normalizePreset);
-                const existing = new Set(presets.value.map(p => importItemFingerprint(p, ['role', 'content'])));
-                const newItems = [];
-                let duplicateCount = 0;
-                let invalidCount = 0;
-                normalized.forEach(item => {
-                    if (!String(item.content || '').trim()) { invalidCount++; return; }
-                    const fingerprint = importItemFingerprint(item, ['role', 'content']);
-                    if (existing.has(fingerprint)) { duplicateCount++; return; }
-                    existing.add(fingerprint);
-                    newItems.push(item);
-                });
-                if (newItems.length === 0) {
-                    showToast(`没有需要导入的预设（重复 ${duplicateCount} 条${invalidCount ? `，无效 ${invalidCount} 条` : ''}）`, 'warning');
-                    return;
-                }
-                importPreview.value = {
-                    title: '导入预设',
-                    itemLabel: '预设',
-                    totalCount: normalized.length,
-                    newCount: newItems.length,
-                    duplicateCount,
-                    invalidCount,
-                    apply: async () => {
-                        presets.value = [...presets.value, ...newItems];
-                        await saveData();
-                        showToast(`成功导入 ${newItems.length} 条预设${duplicateCount ? `，跳过 ${duplicateCount} 条重复` : ''}`, 'success');
-                    }
-                };
-                showImportPreview.value = true;
-            }, () => showToast('导入失败: 格式错误', 'error'));
 
             // Regex Methods
 
@@ -876,6 +834,6 @@ const importWorldInfo = (event) => readJsonFileInput(event, data => {
         downloadJsonFile, stableJsonStringify, importItemFingerprint, readJsonFileInput, importUiTemplates,
         importCharacter, buildCharacterExportData, exportCharacterJson, exportCharacterChat, exportCharacterPng,
         openExportModal, toggleExportSelection, selectAllExportItems, deselectAllExportItems, confirmExport,
-        importPresets, importRegex, importWorldInfo
+        importRegex, importWorldInfo
     };
 }

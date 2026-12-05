@@ -167,7 +167,6 @@ export function useDataLoader(deps) {
                     });
                     if (migrated) {
                         await setStoredValue('characters', characters.value);
-                        console.log('Migrated characters to UUID and timestamp system');
                     }
                 }
 

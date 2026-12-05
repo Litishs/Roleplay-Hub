@@ -8,9 +8,10 @@
 // zero-plaintext diagnostic journal (requestDiagnostic behavior events) is the
 // only sanctioned telemetry channel for this pipeline.
 //
-// Kept on purpose (no content): structural world-info trigger metadata (entry
-// name / position / order / matched keys), stream parse warnings, and
-// error-path console.error calls — none of them carry message bodies.
+// Kept on purpose (no content): stream parse warnings and error-path
+// console.error calls. The world-info trigger log moved into the zero-plaintext
+// activity journal (batch A3, 2026-12-05) — only entry counts travel — and the
+// manual-SSE fallback marks a journal stage instead of console.log.
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
@@ -85,11 +86,7 @@ test('the send pipeline keeps only content-free console output', async () => {
     // warnings with error objects, and error paths.
     const allowed = [
         "console.warn(`Invalid world info regex:",
-        "console.log('No World Info entries triggered for this request.');",
-        "console.log(`[${entry.comment || 'Unnamed'}] (Pos: ${entry.position || 'at_depth'}, Order: ${entry.order || 0})`);",
-        "console.log(`  ↪ Matched Keys: ${keysStr}`);",
         "console.warn('Error parsing stream chunk:', e);",
-        "console.log('Non-standard JSON response detected, attempting manual SSE parsing...');",
         "console.warn('[MessageSender] degenerate reply: reasoning without content, user should retry manually');",
         "console.error('Final chat save failed:', error);",
         "console.error('Unhandled generation failure:', error);",
@@ -103,4 +100,29 @@ test('the send pipeline keeps only content-free console output', async () => {
                 `unexpected console call in the send pipeline (${label}): "${trimmed}" — it must stay free of message content or be removed`);
         }
     }
+});
+
+test('the pipeline journals its per-request diagnostics instead of console.log', async () => {
+    // Batch A3 (2026-12-05): the world-info trigger log and the SSE-fallback
+    // notice downgraded into the activity journal; console.log is banned from
+    // the whole pipeline surface.
+    const worldInfoScan = await read('../src/composables/send-pipeline/world-info-scan.mjs');
+    const reader = await read('../src/composables/send-pipeline/chat-response-reader.mjs');
+    for (const [label, source] of await SEND_PIPELINE_SOURCES()) {
+        const logs = source.match(/^\s*console\.log\b.*$/gm) || [];
+        assert.equal(logs.length, 0,
+            `${label} must not console.log — diagnostics travel on the zero-plaintext journal (found: ${logs.join(" | ")})`);
+    }
+    assert.ok(worldInfoScan.includes("name: 'world_info_scan'"),
+        'the world-info trigger summary journals counts as a behavior event');
+    assert.ok(worldInfoScan.includes("requestDiagnostic?.behavior?.({"),
+        'the summary rides the generation journal handle');
+    assert.ok(!worldInfoScan.includes('console.groupCollapsed'),
+        'the old console trigger group is gone from the scan stage');
+    assert.ok(!worldInfoScan.includes("Matched Keys"),
+        'matched keys must not be printed back out of the scan stage');
+    assert.ok(!worldInfoScan.includes("entry.comment || 'Unnamed'"),
+        'entry names must not be printed back out of the scan stage');
+    assert.ok(reader.includes("requestDiagnostic?.stage('sse_fallback_parse')"),
+        'the manual-SSE fallback marks a journal stage instead of console.log');
 });

@@ -152,10 +152,17 @@ const countLines = async (path) => {
     return withoutTrailingNewline === '' ? 0 : withoutTrailingNewline.split(/\r?\n/).length;
 };
 
+// 2026-12-05 (batch D): app.mjs 11635 → 11684 (+49) — the native in-app
+// update chain orchestration (downloadAndInstallUpdate + next-startup cache
+// cleanup) replaces the retired browser-handoff-only path.
+// 2026-12-05 (mobile cleanup batches A3/B3): useMessageSender 877 → 878
+// (+1: requestDiagnostic dep passed to buildWorldInfoScan for the journal
+// downgrade) and styles.css 6276 → 6282 (+6: .cot-body opacity joins the
+// collapse transition, mirroring .settings-collapse).
 const BUDGETS = [
-    ['src/modules/app.mjs', 11635],
-    ['assets/css/styles.css', 6276],
-    ['src/composables/useMessageSender.mjs', 877],
+    ['src/modules/app.mjs', 11684],
+    ['assets/css/styles.css', 6282],
+    ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
 
@@ -175,9 +182,9 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11635],
-        ['assets/css/styles.css', 6276],
-        ['src/composables/useMessageSender.mjs', 877],
+        ['src/modules/app.mjs', 11684],
+        ['assets/css/styles.css', 6282],
+        ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);
 });

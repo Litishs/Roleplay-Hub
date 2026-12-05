@@ -218,7 +218,7 @@ export async function readChatResponse({
             if (e.isApiError) throw e;
             // 2. If JSON fails, try parsing as SSE text (data: {...})
             // This handles cases where API returns stream format even if stream=false
-            console.log('Non-standard JSON response detected, attempting manual SSE parsing...');
+            requestDiagnostic?.stage('sse_fallback_parse');
             const lines = rawText.split('\n');
             let finalReasoning = '';
             for (const line of lines) {

@@ -56,8 +56,12 @@ test('glass highlights use the overlay token instead of bg-white', async () => {
   assert.doesNotMatch(index, /bg-white\/(?:10|20|30)\b/);
   assert.doesNotMatch(panel, /bg-white\/(?:10|20|30|40)\b/);
   assert.match(index, /bg-overlay-white\/20/);
-  assert.match(panel, /bg-overlay-white\/20/);
-  assert.match(panel, /active:bg-overlay-white\/40/);
+  // 2026-12-05 batch B2: the panel's small elements dropped their
+  // backdrop-filter and the overlay token moved up to /70 (active /90) —
+  // still token-driven over covers, just near-solid instead of glassy.
+  assert.match(panel, /bg-overlay-white\/70/);
+  assert.match(panel, /active:bg-overlay-white\/90/);
+  assert.ok(!panel.includes('backdrop-blur-md'), 'small card elements carry no backdrop blur (batch B2)');
 });
 
 test('redundant dark overrides are gone but divergent ones stay', async () => {

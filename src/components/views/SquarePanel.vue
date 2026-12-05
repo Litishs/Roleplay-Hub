@@ -7,7 +7,7 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 3h7v7m0-7L10 14M5 7v12h12v-5"></path>
                     </svg>
                 </button>
-                <embedded-view-content :src="squareUrl" :loading="isSquareLoading"
+                <embedded-view-content :src="squareUrl" :loading="isSquareLoading" :remote="true"
                     loading-text="加载万相广场中..." @back="goBack" @load="onSquareLoad">
                 </embedded-view-content>
             </div>

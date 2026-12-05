@@ -4273,13 +4273,19 @@ opacity: 0;
         .cot-body {
             display: grid;
             grid-template-rows: 0fr;
+            opacity: 0;
             /* P3: same base+standard pair as the settings collapse, so the
-               thinking card stops trailing its own open animation. */
-            transition: grid-template-rows var(--motion-base) var(--motion-standard);
+               thinking card stops trailing its own open animation. Batch B3
+               (2026-12-05): opacity rides the same transition — the collapse
+               also faded the content, the bare rows animation did not. */
+            transition:
+                grid-template-rows var(--motion-base) var(--motion-standard),
+                opacity var(--motion-base) var(--motion-standard);
         }
 
         .cot-body.is-open {
             grid-template-rows: 1fr;
+            opacity: 1;
         }
 
         .cot-inner {

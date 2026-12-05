@@ -173,3 +173,12 @@ test('app.mjs exports/imports preset groups via the preset-export module', () =>
     assert.ok(app.includes('if (data?.type !== PRESET_GROUP_EXPORT_TYPE && isSillyTavernPresetFile(data)) {'), '酒馆预设文件转换为单分组结构');
     assert.ok(app.includes('exportPresetsSelection, importPresetGroups,'), '分组导出/导入暴露给模板');
 });
+
+test('per-preset importPresets stays removed (dead path after export-modal rework)', async () => {
+    // 2026-12-05 批 A2：预设改走分组级 importPresetGroups / 弹窗导出后，
+    // useDataIO 的单条目 importPresets 路径无人消费，已删除并锁缺席防回涨。
+    const dataIO = await read('src/composables/useDataIO.mjs');
+    assert.ok(!dataIO.includes('importPresets'), 'useDataIO 不再含 importPresets');
+    assert.ok(!app.includes('importPresets'), 'app.mjs 不再解构/暴露 importPresets');
+    assert.ok(dataIO.includes("exportType = ref(null); // 'regex', 'worldinfo', 'uitemplates'"), '导出弹窗合法类型注释已收敛');
+});
