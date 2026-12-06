@@ -74,16 +74,22 @@
                                     {{ group.presetCount }} 条预设 · {{ group.enabled ? '启用中' : '未启用' }}
                                 </span>
                             </span>
-                            <span class="settings-accordion-summary" @click.stop>
-                                <label v-if="!groupDeleteMode" class="relative inline-flex items-center cursor-pointer" title="启用/关闭该分组（同一时间仅启用一个分组）">
+                            <span class="settings-accordion-summary">
+                                <!-- 删除模式下选择圈自己接管点击（带扩热区）；普通模式
+                                     开关阻止冒泡以免连带展开/收起手风琴 -->
+                                <label v-if="!groupDeleteMode" @click.stop
+                                    class="relative inline-flex items-center cursor-pointer" title="启用/关闭该分组（同一时间仅启用一个分组）">
                                     <input type="checkbox" class="settings-toggle-input sr-only"
                                         :checked="group.enabled"
                                         @change="setActivePresetGroup(group.id)">
                                     <div class="settings-toggle"></div>
                                 </label>
-                                <span v-else class="w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0"
+                                <span v-else @click.stop="toggleGroupDeleteSelection(group)"
+                                    class="hit-expand [--hit-out:-6px] w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer"
                                     :class="group.builtin ? 'border-gray-300 opacity-40' : (selectedDeleteGroupIds.has(group.id) ? 'bg-red-500 border-red-500' : 'border-gray-400')"
-                                    :title="group.builtin ? '默认预设组不可删除' : '点击选择'">
+                                    :title="group.builtin ? '默认预设组不可删除' : '点击选择'"
+                                    :aria-checked="!group.builtin && selectedDeleteGroupIds.has(group.id)" role="checkbox"
+                                    :aria-label="group.builtin ? '默认预设组不可删除' : `选择 ${group.name}`">
                                     <svg v-if="!group.builtin && selectedDeleteGroupIds.has(group.id)" class="w-4 h-4 text-white" fill="none"
                                         stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>

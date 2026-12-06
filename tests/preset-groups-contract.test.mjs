@@ -134,6 +134,10 @@ test('PresetsPanel renders groups as accordions with a group-level toggle', () =
     assert.ok(panel.includes('@click="exitGroupDeleteMode"'), '顶栏取消删除');
     assert.ok(!panel.includes('deletePresetGroup(group.id)'), '组头不再有内联删除键');
     assert.ok(panel.includes('默认预设组不可删除'), '默认组删除保护提示');
+    // 选择圈自己接管点击（带扩热区）：上一版依赖圈右侧的行空隙，
+    // 触摸目标与视觉错位（2026-12-06 真机反馈）。
+    assert.ok(panel.includes('@click.stop="toggleGroupDeleteSelection(group)"'), '选择圈自接点击');
+    assert.ok(panel.includes('hit-expand [--hit-out:-6px] w-6 h-6 rounded-full'), '选择圈扩热区');
     assert.ok(panel.includes('createPresetGroup?.({ name: newGroupName.value, seedFromDefault: newGroupSeed.value === \'default\' })'), '新建分组支持基于默认预设/空白分组');
     assert.ok(panel.includes('group.builtin'), '内置标记');
 });
