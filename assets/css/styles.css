@@ -4607,6 +4607,49 @@ opacity: 0;
             border-color: var(--d-hover);
         }
 
+        /* —— 深色版开屏（2026-12-06）：entry-transition 此前只有浅色版，深色用户
+           冷启动会先看到一整块白底闪屏再切深色。结构与动效（时长/曲线/关键帧）
+           完全复用浅色版，仅翻转配色：墨玉底、浅灰文字、白与蓝的微光。 —— */
+        [data-theme='dark'] .entry-transition {
+            background:
+                linear-gradient(118deg, transparent 0 28%, rgba(30, 32, 38, 0.86) 44%, rgba(30, 41, 59, 0.6) 52%, transparent 66%),
+                radial-gradient(ellipse at 50% 47%, rgba(30, 32, 38, 0.98) 0 18%, rgba(23, 27, 38, 0.7) 42%, transparent 68%),
+                linear-gradient(135deg, rgba(15, 16, 20, 0.995), rgba(20, 22, 27, 0.99) 54%, rgba(17, 19, 24, 0.99));
+        }
+
+        [data-theme='dark'] .entry-transition::before {
+            background:
+                linear-gradient(112deg, transparent 30%, rgba(148, 163, 184, 0.14) 42%, rgba(59, 130, 246, 0.16) 50%, transparent 62%);
+        }
+
+        [data-theme='dark'] .entry-transition-brand {
+            color: #d1d5db;
+        }
+
+        [data-theme='dark'] .entry-transition-brand::before {
+            border-color: rgba(255, 255, 255, 0.14);
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.07), transparent);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.1),
+                0 24px 58px -42px rgba(96, 165, 250, 0.55);
+        }
+
+        [data-theme='dark'] .entry-transition-logo::before {
+            background: linear-gradient(105deg, transparent 22%, rgba(255, 255, 255, 0.12) 48%, transparent 74%);
+        }
+
+        [data-theme='dark'] .entry-logo-rp {
+            background: linear-gradient(135deg, #e5e7eb 0%, #cbd5e1 48%, #e5e7eb 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+        }
+
+        /* "Hub" 的蓝色渐变在深底上对比充足，维持原样不翻转 */
+
+        [data-theme='dark'] .entry-transition-logo i {
+            background: rgba(71, 85, 105, 0.6);
+        }
+
         [data-theme='dark'] .user-settings-profile-trigger {
             border-color: var(--d-border);
             background: var(--d-field);
