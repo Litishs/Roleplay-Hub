@@ -50,10 +50,14 @@
                         <p class="text-sm font-medium">暂无预设分组</p>
                         <p class="mt-1 text-xs">点击右上角「新建分组」创建，或导入预设文件。</p>
                     </div>
-                    <!-- 预设分组（手风琴） -->
+                    <!-- 预设分组（手风琴 + 标准卡片壳）：settings-group-card 白底/
+                         圆角/描边/裁剪与设置页同款，展开体的白底属于卡片自身，
+                         不再是底图上无边界的白斑（2026-12-06 真机反馈） -->
                     <section v-for="group in presetGroupsView" :key="group.id"
-                        class="settings-accordion rounded-xl"
-                        :class="{'is-open': isGroupOpen(group.id), 'ring-2 ring-red-500': groupDeleteMode && selectedDeleteGroupIds.has(group.id)}">
+                        class="settings-group rounded-xl overflow-hidden"
+                        :class="{'ring-2 ring-red-500': groupDeleteMode && selectedDeleteGroupIds.has(group.id)}">
+                      <div class="settings-group-card" :class="{ 'is-open': isGroupOpen(group.id) }">
+                        <div class="settings-accordion">
                         <button type="button"
                             @click="groupDeleteMode ? toggleGroupDeleteSelection(group) : toggleGroup(group.id)"
                             class="settings-accordion-trigger"
@@ -123,24 +127,16 @@
                                          （移动端走 ▲▼，见条目左侧按钮） -->
                                     <div :id="'preset-items-' + group.id" class="space-y-2">
                                     <div v-for="(item, index) in group.presets" :key="item.preset.name + index"
-                                        class="management-item-card bg-white p-4 rounded-xl border border-gray-200 flex items-center justify-between group shadow-sm hover:shadow-md transition-all mb-2">
+                                        class="management-item-card bg-white p-4 rounded-2xl border border-gray-200 flex items-center justify-between group shadow-sm hover:shadow-md transition-all mb-2">
                                         <div class="management-item-name flex items-center flex-1 min-w-0 mr-4">
-                                            <!-- 移动端排序：相邻交换 ▲▼（拖拽在触屏上与滚动冲突
-                                                 且难以发现，2026-12-06 真机反馈） -->
-                                            <div class="flex flex-col mr-2 flex-shrink-0 md:hidden" v-if="!groupDeleteMode">
-                                                <button type="button" @click.stop="movePresetWithinGroup(item.index, -1)" :disabled="index === 0"
-                                                    class="p-0.5 text-gray-400 hover:text-primary-600 active:text-primary-700 disabled:opacity-30" title="上移">
-                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"></path>
-                                                    </svg>
-                                                </button>
-                                                <button type="button" @click.stop="movePresetWithinGroup(item.index, 1)" :disabled="index === group.presets.length - 1"
-                                                    class="p-0.5 text-gray-400 hover:text-primary-600 active:text-primary-700 disabled:opacity-30" title="下移">
-                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                                                    </svg>
-                                                </button>
-                                            </div>
+                                            <!-- 移动端排序：▲ 独占名称行首（拖拽在触屏上与滚动冲突
+                                                 且难以发现，2026-12-06 真机反馈；▼ 落在控件行首） -->
+                                            <button type="button" v-if="!groupDeleteMode" @click.stop="movePresetWithinGroup(item.index, -1)" :disabled="index === 0"
+                                                class="hit-expand [--hit-out:-4px] mr-1 flex-shrink-0 p-0.5 text-gray-400 hover:text-primary-600 active:text-primary-700 disabled:opacity-30 md:hidden" title="上移">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"></path>
+                                                </svg>
+                                            </button>
                                             <div class="cursor-move hidden md:block text-gray-400 mr-3 hover:text-gray-600 flex-shrink-0" title="拖动排序" v-if="!groupDeleteMode">
                                                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -156,13 +152,17 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="management-item-controls flex items-center space-x-4 flex-shrink-0">
-                                            <label class="relative inline-flex items-center cursor-pointer" v-if="!groupDeleteMode">
-                                                <input type="checkbox" v-model="item.preset.enabled" class="settings-toggle-input sr-only">
-                                                <div class="settings-toggle"></div>
-                                            </label>
+                                        <div class="management-item-controls flex items-center space-x-4 flex-shrink-0" v-if="!groupDeleteMode">
+                                            <!-- ▼ 与 ▲ 上下对齐，同在卡片左缘（mr-auto 在右对齐的
+                                                 控件行里把它钉回左缘，其余控件靠右） -->
+                                            <button type="button" @click.stop="movePresetWithinGroup(item.index, 1)" :disabled="index === group.presets.length - 1"
+                                                class="hit-expand [--hit-out:-4px] mr-auto flex-shrink-0 p-0.5 text-gray-400 hover:text-primary-600 active:text-primary-700 disabled:opacity-30 md:hidden" title="下移">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                                </svg>
+                                            </button>
                                             <!-- 组内条目操作（蓝色） -->
-                                            <div class="flex space-x-2 border-l border-gray-200 pl-4" v-if="!groupDeleteMode">
+                                            <div class="flex space-x-2 border-l border-gray-200 pl-4">
                                                 <button @click="editPreset(item.index)"
                                                     class="item-action-button item-action-button--edit"
                                                     title="编辑">
@@ -174,12 +174,19 @@
                                                     <svg class="w-5 h-5" fill="none" stroke="currentColor"><use href="#icon-delete"></use></svg>
                                                 </button>
                                             </div>
+                                            <!-- 启用滑块固定在最右 -->
+                                            <label class="relative inline-flex items-center cursor-pointer">
+                                                <input type="checkbox" v-model="item.preset.enabled" class="settings-toggle-input sr-only">
+                                                <div class="settings-toggle"></div>
+                                            </label>
                                         </div>
                                     </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
+                      </div>
+                    </div>
                     </section>
                 </div>
 
