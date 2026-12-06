@@ -75,9 +75,11 @@ test('app.mjs syncs COT content dynamically and watches its drivers', () => {
 test('app.mjs exposes preset group management', () => {
     assert.ok(app.includes('const setActivePresetGroup = (groupId) => {'), '互斥启用分组');
     assert.ok(app.includes('const createPresetGroup = ({ name = \'\', seedFromDefault = false } = {}) => {'), '新建分组（含基于默认预设选项）');
-    assert.ok(app.includes('const deletePresetGroup = (groupId) => {'), '删除分组');
-    assert.ok(app.includes('if (!group || group.builtin) return;'), '默认预设组不可删除');
-    assert.ok(app.includes('presetGroups, setActivePresetGroup, createPresetGroup, deletePresetGroup,'), '分组状态与函数暴露给模板');
+    // 2026-12-06: single-group delete moved into PresetsPanel's batch delete
+    // mode (top-bar trash, built-in group protected).
+    assert.ok(!app.includes('const deletePresetGroup'), '单分组删除不再留在 app.mjs');
+    assert.ok(panel.includes('if (group.builtin) return;'), '默认预设组不可删除（面板选择守卫）');
+    assert.ok(app.includes('presetGroups, setActivePresetGroup, createPresetGroup,'), '分组状态与函数暴露给模板');
 });
 
 test('saveData persists preset_groups and the applied definition version', () => {
@@ -124,7 +126,14 @@ test('PresetsPanel renders groups as accordions with a group-level toggle', () =
     assert.ok(panel.includes('settings-collapse'), '折叠面板');
     assert.ok(panel.includes('settings-toggle'), '组级滑块开关');
     assert.ok(panel.includes('setActivePresetGroup(group.id)'), '组级滑块调用互斥启用');
-    assert.ok(panel.includes('deletePresetGroup(group.id)'), '删除分组按钮');
+    // 2026-12-06: deletion moved to a top-bar batch mode (trash rightmost,
+    // cancel + confirm with count badge); the in-header delete button -
+    // which got crushed to an ellipsis by the summary max-width clamp - is gone.
+    assert.ok(panel.includes('@click="enterGroupDeleteMode"'), '顶栏进入删除模式');
+    assert.ok(panel.includes('@click="confirmGroupDelete"'), '顶栏确认删除');
+    assert.ok(panel.includes('@click="exitGroupDeleteMode"'), '顶栏取消删除');
+    assert.ok(!panel.includes('deletePresetGroup(group.id)'), '组头不再有内联删除键');
+    assert.ok(panel.includes('默认预设组不可删除'), '默认组删除保护提示');
     assert.ok(panel.includes('createPresetGroup?.({ name: newGroupName.value, seedFromDefault: newGroupSeed.value === \'default\' })'), '新建分组支持基于默认预设/空白分组');
     assert.ok(panel.includes('group.builtin'), '内置标记');
 });
@@ -181,4 +190,23 @@ test('per-preset importPresets stays removed (dead path after export-modal rewor
     assert.ok(!dataIO.includes('importPresets'), 'useDataIO 不再含 importPresets');
     assert.ok(!app.includes('importPresets'), 'app.mjs 不再解构/暴露 importPresets');
     assert.ok(dataIO.includes("exportType = ref(null); // 'regex', 'worldinfo', 'uitemplates'"), '导出弹窗合法类型注释已收敛');
+});
+
+
+test('in-group item sorting is rebuilt for the group view (2026-12-06)', () => {
+    // The 2026-12-04 group rework left the Sortable wiring on the old flat
+    // #presets-list container: dragging an item's handle dragged the whole
+    // group section and spliced the flat presets array by section index,
+    // scrambling entries across groups. Sorting now lives in PresetsPanel:
+    // mobile gets adjacent-swap up/down buttons; desktop (>=640px) binds a
+    // per-group Sortable with correct granularity.
+    assert.ok(!app.includes("presets: ['presets-list'"), 'app.mjs 不再为预设绑旧扁平列表 Sortable');
+    assert.ok(app.includes("regex: ['regex-list', regexScripts]"), '正则/世界书的旧接线保留（仍是扁平列表）');
+    assert.match(panel, /:id="'preset-items-' \+ group\.id"/, '每分组可排序容器');
+    assert.match(panel, /movePresetWithinGroup\(item\.index, -1\)/, '上移按钮');
+    assert.match(panel, /movePresetWithinGroup\(item\.index, 1\)/, '下移按钮');
+    assert.match(panel, /matchMedia\('\(min-width: 640px\)'\)/, '拖拽仅桌面初始化');
+    assert.match(panel, /new Sortable\(el, \{/, '分组容器 Sortable 初始化');
+    assert.match(panel, /reorderPresetInGroup\(group\.id, oldIndex, newIndex\)/, '按组粒度重排');
+    assert.match(panel, /dataset\.rphSortable/, '容器防重复绑定');
 });
