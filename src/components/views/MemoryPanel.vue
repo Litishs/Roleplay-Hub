@@ -105,10 +105,9 @@
                             <div class="space-y-3">
                                 <div class="bg-gray-50/60 p-3 rounded-xl border border-gray-100">
                                     <label class="text-xs font-medium text-gray-500">记忆供应商（滚动总结）</label>
-                                    <select v-model="memorySettings.memoryProviderId"
-                                        class="w-full mt-2 px-3 py-2 text-sm bg-white/80 border border-gray-200 rounded-xl focus:border-primary-300 focus:outline-none transition-all">
-                                        <option v-for="p in memoryProviderSelectOptions" :key="p.id" :value="p.id">{{ p.name }}</option>
-                                    </select>
+                                    <custom-select v-model="memorySettings.memoryProviderId" :options="memoryProviderSelectOptions"
+                                        button-class="w-full mt-2 px-3 py-2 text-sm bg-white/80 border border-gray-200 rounded-xl"
+                                        menu-class="text-sm"></custom-select>
                                     <div class="text-[10px] text-gray-400 mt-1.5">当前记忆请求使用：<span class="font-mono text-teal-600">{{ memoryProviderLabel }}</span>。留空则跟随聊天供应商，可同时保存多家 Key。</div>
                                 </div>
                                 <div class="bg-gray-50/60 p-3 rounded-xl border border-gray-100">
@@ -595,11 +594,9 @@
                                         </div>
                                         <div>
                                             <label class="block text-[10px] text-gray-500">状态</label>
-                                            <select v-model="factDraft.status"
-                                                class="w-full mt-1 px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl focus:border-primary-300 focus:outline-none">
-                                                <option value="open">进行中</option>
-                                                <option value="closed">已关闭</option>
-                                            </select>
+                                            <custom-select v-model="factDraft.status" :options="factStatusOptions"
+                                                button-class="w-full mt-1 px-3 py-2 text-xs bg-white border border-gray-200 rounded-xl"
+                                                menu-class="text-xs"></custom-select>
                                         </div>
                                     </div>
                                 </template>
@@ -715,10 +712,11 @@
 <script>
 import { computed, inject, reactive, ref } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
+import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 // 2026-08-28 Phase 1.6: shared components are declared locally now that the
 // app-level global registration workaround has been removed.
 export default {
-  components: { SettingsPageHeader },
+  components: { SettingsPageHeader, CustomSelect },
   setup() {
     const ctx = inject("appContext") || {};
     // v6 L4: panel-local editor state. Ledger truth stays in app.mjs; these
@@ -853,6 +851,17 @@ export default {
       memoryEntryDetail.value = ctx.getMemoryEntryDetail?.(entryId) || null;
     };
 
+    // 原生 <select> 在 Android 上唤起系统选择弹窗，与全应用风格脱节
+    // （2026-12-06 真机反馈）——统一走 CustomSelect。ctx 的供应商选项是
+    // {id,name} 形状，换算成 {value,label}；事实卡状态是固定两值。
+    const memoryProviderSelectOptions = computed(() =>
+      (ctx.memoryProviderSelectOptions?.value || ctx.memoryProviderSelectOptions || [])
+        .map(p => ({ value: p.id, label: p.name })));
+    const factStatusOptions = [
+      { value: 'open', label: '进行中' },
+      { value: 'closed', label: '已关闭' }
+    ];
+
     return {
       ...ctx,
       memoryLedgerTab,
@@ -860,6 +869,8 @@ export default {
       openMemoryEntryDetail,
       pinDraft,
       factDraft,
+      memoryProviderSelectOptions,
+      factStatusOptions,
       memoryBudgetRows,
       migrationPercent,
       foldedSourcesOpen,

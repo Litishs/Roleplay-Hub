@@ -48,9 +48,12 @@ test('regex style packs: three packs, global display-only, deduped then persiste
 });
 
 test('per-character TTS: editor exposes the voice picker bound to the character field', () => {
-    // 2026-11-28 (audit #9): the character editor moved to its own modal component
+    // 2026-11-28 (audit #9): the character editor moved to its own modal component.
+    // 2026-12-06: the native <select> became a styled CustomSelect — the empty
+    // value stays a real option ("跟随全局设置") inside characterVoiceSelectOptions.
     assert.match(characterEditorModal, /v-model="editingCharacter\.data\.ttsVoice"/);
-    assert.match(characterEditorModal, /<option value="">跟随全局设置<\/option>/);
+    assert.match(characterEditorModal, /:options="characterVoiceSelectOptions"/);
+    assert.match(characterEditorModal, /value: '', label: '跟随全局设置'/);
     assert.match(characterEditorModal, /ctx\.settings\?\.ttsService === 'cloud'/, 'voice source switches with the service');
     // The host-side read path exists (character voice wins over the global setting)
     assert.match(app, /const characterVoice = currentCharacter\.value\?\.ttsVoice;/);

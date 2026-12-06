@@ -129,11 +129,9 @@
                         </div>
                         <div class="flex-shrink-0">
                             <label class="block text-sm font-bold text-gray-600 mb-2">专属语音（TTS）</label>
-                            <select v-model="editingCharacter.data.ttsVoice"
-                                class="w-full bg-gray-50/60 border border-gray-300 rounded-xl px-4 py-2.5 text-gray-800 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none shadow-inner transition-all">
-                                <option value="">跟随全局设置</option>
-                                <option v-for="voice in ttsVoiceOptions" :key="voice" :value="voice">{{ voice }}</option>
-                            </select>
+                            <custom-select v-model="editingCharacter.data.ttsVoice" :options="characterVoiceSelectOptions"
+                                button-class="w-full bg-gray-50/60 border border-gray-300 rounded-xl px-4 py-2.5 text-gray-800 shadow-inner"
+                                menu-class="text-sm"></custom-select>
                             <p class="text-[10px] text-gray-400 mt-1.5">按当前语音服务（{{ settings.ttsService === 'cloud' ? '云端' : '系统' }}）列出可选音色；留空则使用全局设置。切到该角色朗读时自动使用。</p>
                         </div>
                     </div>
@@ -158,11 +156,13 @@
 <script>
 import { inject } from "vue";
 import { computed, onMounted } from "vue";
+import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 // Split from WorldInfoPanel.vue (2026-11-28, audit #9): this modal belongs
 // to its own domain; all state and handlers still come from the shared
 // app context, so behavior is unchanged.
 export default {
   name: "CharacterEditorModal",
+  components: { CustomSelect },
   setup() {
     const ctx = inject("appContext");
     // Per-character voice candidates: the source switches with the current
@@ -174,8 +174,15 @@ export default {
         ? (ctx.ttsCloudVoiceOptions || [])
         : (ctx.ttsVoiceChoices || []);
     });
+    // 原生 <select> 在 Android 上唤起系统选择弹窗，与全应用风格脱节
+    // （2026-12-06 真机反馈）——统一走 CustomSelect。空值语义保留为
+    // 「跟随全局设置」选项本身。
+    const characterVoiceSelectOptions = computed(() => ([
+      { value: '', label: '跟随全局设置' },
+      ...ttsVoiceOptions.value
+    ]));
     onMounted(() => { ctx?.loadTtsVoiceChoices?.(); });
-    return { ...(ctx || {}), ttsVoiceOptions };
+    return { ...(ctx || {}), ttsVoiceOptions, characterVoiceSelectOptions };
   }
 };
 </script>
