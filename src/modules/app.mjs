@@ -3114,10 +3114,16 @@ const __app = createApp({
                 console.warn('[saveData] Skipped: data load failed, refusing to overwrite stored data with defaults');
                 return;
             }
+            settings.contextSize = MAX_CONTEXT_SIZE;
+            normalizeActiveToolAggressivenessSettings();
+
+            // Data-safety P0 (plan §4.2): three independent segments. The old
+            // single try/catch meant a global-kv failure skipped the chat save
+            // entirely — that decoupling is exactly the "kv write failure made
+            // the clear not land" root cause. Each segment catches, journals
+            // and fails on its own.
             try {
                 if (!db) await initDB();
-                settings.contextSize = MAX_CONTEXT_SIZE;
-                normalizeActiveToolAggressivenessSettings();
                 await persistNativeMediaAssets();
                 // All global kv keys land in one atomic transaction; a kill
                 // mid-save can no longer leave a partially updated generation.
@@ -3147,21 +3153,36 @@ const __app = createApp({
                     if (activeProfileId.value) kvEntries.push(['active_profile_id', activeProfileId.value]);
                 }
                 await setStoredMany(kvEntries);
+            } catch (e) {
+                // Segment A: media persistence + global kv.
+                console.error('Save failed (global kv):', e);
+                globalThis.RPHRequestDiagnostics?.logStorageEvent?.('kv_save_failed', { error: e });
+                if (e.name === 'QuotaExceededError') {
+                    showToast('存储空间不足，无法保存', 'error');
+                }
+            }
 
-                // Save Chat State
+            try {
+                // Segment B: chat state — runs even when segment A failed.
                 if (currentCharacterIndex.value >= 0) {
                     await setStoredValue('last_active_char', currentCharacterIndex.value);
                     await saveChatHistoryNow();
                 }
+            } catch (e) {
+                // saveChatHistoryNow reports its own failures via
+                // notifyChatSaveFailure; this catch covers last_active_char and
+                // any unexpected throw from the save pipeline.
+                console.error('Save failed (chat state):', e);
+                globalThis.RPHRequestDiagnostics?.logStorageEvent?.('chat_save_failed', { error: e, chatScopeId: getCurrentChatStorageScopeId() });
+            }
 
-                // Save Memory State
+            try {
+                // Segment C: memory state.
                 await saveMemorySettingsNow();
                 await saveClassicMemoriesNow();
             } catch (e) {
-                console.error('Save failed:', e);
-                if (e.name === 'QuotaExceededError') {
-                    showToast('存储空间不足，无法保存', 'error');
-                }
+                console.error('Save failed (memory state):', e);
+                globalThis.RPHRequestDiagnostics?.logStorageEvent?.('memory_save_failed', { error: e });
             }
         };
 

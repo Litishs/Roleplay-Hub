@@ -166,8 +166,10 @@ const countLines = async (path) => {
 // drain, replaceChat, read-back verify, baseline re-anchor, awaited memory-key
 // deletes, memory swap last, conditional toasts) and persistSingleDraft rides
 // the shared save queue; the growth is the price of deletion being verifiable.
+// The same day, the saveData split into three independent failure segments
+// added +21 more: 11764 → 11785 (each segment journals its own failures).
 const BUDGETS = [
-    ['src/modules/app.mjs', 11764],
+    ['src/modules/app.mjs', 11785],
     ['assets/css/styles.css', 6325],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 400],
@@ -189,7 +191,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11764],
+        ['src/modules/app.mjs', 11785],
         ['assets/css/styles.css', 6325],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 400],
