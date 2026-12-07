@@ -162,3 +162,12 @@ test('overwrite-import diff derives deletes for every replaced message (pure sem
     ['new-1', 'new-2']
   );
 });
+
+test('an empty scope anchors an empty baseline so the greeting row persists', () => {
+  const body = sectionOf(appSource, 'const loadStoredChatHistory', 'const DEFAULT_USER_REGEX_NAME');
+  assert.match(body,
+    /resetPersistedChatBaseline\(scopeId, savedChat\.length > 0 \? \(recoveredDrafts \? savedChat : loaded\) : \[\]\)/,
+    'empty scope => empty baseline; the freshly built greeting must be written by the first save');
+  assert.doesNotMatch(body, /resetPersistedChatBaseline\(scopeId, recoveredDrafts \? savedChat : loaded\);/,
+    'the old phantom adoption (greeting counted as persisted) is gone');
+});

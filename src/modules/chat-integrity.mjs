@@ -72,4 +72,4 @@ const buildChatIntegrityReport = (auditRows, characters, branchesByCharacterId =
 
 const RPHChatIntegrity = { buildChatIntegrityReport };
 
-export { RPHChatIntegrity };
+export { RPHChatIntegrity, buildChatIntegrityReport };

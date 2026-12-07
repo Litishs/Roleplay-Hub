@@ -9312,7 +9312,12 @@ const __app = createApp({
             const loaded = savedChat.length > 0
                 ? prepareLoadedChatHistoryForDisplay(savedChat)
                 : createInitialChatHistory(char);
-            resetPersistedChatBaseline(scopeId, recoveredDrafts ? savedChat : loaded);
+            // Data-safety P1: an empty scope means NOTHING is persisted yet —
+            // anchoring the baseline to the freshly built greeting row made the
+            // first diff save skip it forever (the greeting existed only in
+            // memory and every reload minted a new id for it). An empty
+            // baseline lets the next save actually write it.
+            resetPersistedChatBaseline(scopeId, savedChat.length > 0 ? (recoveredDrafts ? savedChat : loaded) : []);
             if (recoveredDrafts) {
                 const upserts = loaded.map((message, position) => ({ position, message: serializeChatMessage(message, 'final') }));
                 await db.applyChatChanges(scopeId, upserts, []);

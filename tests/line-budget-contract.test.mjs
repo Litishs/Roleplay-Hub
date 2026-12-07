@@ -172,9 +172,11 @@ const countLines = async (path) => {
 // the storage-observability wiring at 11785 → 11795. The P1 baseline fixes
 // (branch-switch loader reuse + adoption predicate) added the final +12:
 // 11795 → 11807. The native audit wiring (chatIntegrity section builder +
-// chat-integrity import) closed the P1 batch at 11807 → 11835.
+// chat-integrity import) closed the P1 batch at 11807 → 11835; the
+// acceptance-found empty-scope baseline fix (greeting row never persisted)
+// added the final +5: 11835 → 11840.
 const BUDGETS = [
-    ['src/modules/app.mjs', 11835],
+    ['src/modules/app.mjs', 11840],
     ['assets/css/styles.css', 6325],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 400],
@@ -196,7 +198,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11835],
+        ['src/modules/app.mjs', 11840],
         ['assets/css/styles.css', 6325],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 400],
