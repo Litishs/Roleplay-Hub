@@ -3026,7 +3026,15 @@ const __app = createApp({
                                 upserts.map(({ position, message }) => ({ position, message })),
                                 deletes
                             );
-                            if (currentCharacter.value?.uuid === characterId) {
+                            if (getCurrentChatStorageScopeId() === String(characterId)) {
+                                // Data-safety P1 (plan §5.2): adoption keys off the
+                                // STORAGE scope, not the character uuid — branch
+                                // scopes used to never adopt, forcing a full
+                                // upsert re-push on every save and keeping the
+                                // baseline from ever mirroring branch content.
+                                // Comparing against the CURRENT scope also
+                                // prevents a queued save for an abandoned scope
+                                // from clobbering the fresh baseline.
                                 persistedChatCharacterId = String(characterId);
                                 upserts.forEach(({ message, signature }) => persistedChatSignatures.set(message.id, signature));
                                 deletes.forEach(id => persistedChatSignatures.delete(id));
@@ -9567,6 +9575,7 @@ const __app = createApp({
             getDb,
             // storage layer
             flushCurrentBranchState,
+            flushPendingChatHistorySave,
             getStoryBranchScopeId,
             getStoredChatHistoryWithRetry,
             getScopedStoredValue,
@@ -9574,6 +9583,7 @@ const __app = createApp({
             deleteScopedStoredValue,
             setStoredValue,
             cloneForStorage,
+            resetPersistedChatBaseline,
             saveMemorySettingsNow,
             saveStoryBranchesForCharacter,
             // v6 §7: branch memory inheritance is a covers ⊆ survivors filter.
@@ -9617,19 +9627,20 @@ const __app = createApp({
                 }
                 if (!await flushCurrentBranchState()) return;
                 const targetScopeId = getStoryBranchScopeId(char.uuid, branchId);
-                const [savedChat, savedClassicMemories] = await Promise.all([
-                    getStoredChatHistoryWithRetry(targetScopeId),
-                    getScopedStoredValue('classic_memories', targetScopeId)
-                ]);
+                const savedClassicMemories = await getScopedStoredValue('classic_memories', targetScopeId);
                 await loadMemorySummaries(targetScopeId);
                 await loadMemoryProfile(targetScopeId);
                 await loadMemoryLedger(targetScopeId);
                 _isApplyingCharacterScopedData = true;
                 activeStoryBranchId.value = branchId;
                 resetChatRenderWindow();
-                chatHistory.value = Array.isArray(savedChat) && savedChat.length
-                    ? prepareLoadedChatHistoryForDisplay(savedChat)
-                    : createInitialChatHistory(char);
+                // Data-safety P1 (plan §5.1): route the load through
+                // loadStoredChatHistory — a bare prepare/assign left the diff
+                // baseline pointing at the PREVIOUS scope, so the first save in
+                // the new branch never produced deletes (the 12-07 incident
+                // path). It also brings draft recovery + final write-back on
+                // branch switches, matching selectCharacter semantics.
+                chatHistory.value = await loadStoredChatHistory(char, null, targetScopeId);
                 // Project the target branch ledger against the new chat.
                 if (memoryLedger.value) applyMemoryLedgerProjection(memoryLedger.value);
                 classicMemories.value = prepareClassicMemoriesForRuntime(savedClassicMemories);
@@ -10005,6 +10016,7 @@ const __app = createApp({
             // app.mjs orchestration (persistence / confirm / toast / chat view)
             saveChatHistoryNow,
             flushPendingChatHistorySave,
+            resetPersistedChatBaseline,
             discardPendingSwipeBase,
             confirmAction,
             showToast,

@@ -169,9 +169,11 @@ const countLines = async (path) => {
 // The same day, the saveData split into three independent failure segments
 // added +21 more: 11764 → 11785 (each segment journals its own failures);
 // the notifyChatSaveFailure journal + D6 fallback instrumentation completed
-// the storage-observability wiring at 11785 → 11795.
+// the storage-observability wiring at 11785 → 11795. The P1 baseline fixes
+// (branch-switch loader reuse + adoption predicate) added the final +12:
+// 11795 → 11807.
 const BUDGETS = [
-    ['src/modules/app.mjs', 11795],
+    ['src/modules/app.mjs', 11807],
     ['assets/css/styles.css', 6325],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 400],
@@ -193,7 +195,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11795],
+        ['src/modules/app.mjs', 11807],
         ['assets/css/styles.css', 6325],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 400],
