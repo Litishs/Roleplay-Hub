@@ -121,6 +121,13 @@
         error.name = 'StorageWriteBlockedError';
         error.code = 'STORAGE_WRITE_BLOCKED';
         error.storageKey = storageKey;
+        // Data-safety P0: write-block rejections must be visible in the
+        // diagnostics journal. Optional global access on purpose — this file
+        // is loaded bare (export-stripped) by vm-based contract tests where
+        // the diagnostics module does not exist.
+        try {
+            globalThis.RPHRequestDiagnostics?.logStorageEvent?.('write_blocked', { error, keyChars: storageKey.length });
+        } catch (_) { /* the journal must never break its caller */ }
         throw error;
     };
 

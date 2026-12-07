@@ -334,6 +334,44 @@ const breadcrumb = (name, meta) => {
 };
 const breadcrumbsSnapshot = () => clone(breadcrumbs);
 
+// ---- Storage failure journaling (data-safety P0, plan §4.3) --------------------------
+//
+// Storage-side failures used to be invisible in diagnostics exports (the
+// 12-07 package carried zero storage traces, so the incident could only be
+// diagnosed by pure code reading). Every storage-side failure now funnels
+// through this helper: category 'storage', one action per failure kind.
+// The zero-plaintext contract holds: records carry the error name/code
+// (storage errors are key + fixed code only, never payloads), the chat scope
+// id (whitelisted scope key) and key lengths — no user content.
+// Per-action 5s throttle: a broken backend during streaming retries fires a
+// chat-save failure every ~300ms; unthrottled, the 30-slot ring buffer would
+// hold nothing but identical rows. One row per 5s keeps the timeline useful.
+const STORAGE_EVENT_THROTTLE_MS = 5000;
+const storageEventLastAt = new Map();
+const logStorageEvent = (action, { error, chatScopeId, keyChars } = {}) => {
+    try {
+        const name = String(action || '').replace(/[^a-z0-9_]/gi, '_').slice(0, 40);
+        if (!name) return;
+        const nowMs = Date.now();
+        if (nowMs - (storageEventLastAt.get(name) || 0) < STORAGE_EVENT_THROTTLE_MS) return;
+        storageEventLastAt.set(name, nowMs);
+        const handle = begin({ category: 'storage', action: name, scope: chatScopeId ? { chatScopeId } : {} });
+        if (keyChars !== undefined && keyChars !== null) {
+            handle.input({ kind: 'storage_key', chars: Math.max(0, Number(keyChars) || 0) });
+        }
+        if (error) {
+            handle.behavior({
+                name: 'storage_error',
+                result: 'failed',
+                meta: { errorName: String(error?.name || ''), errorCode: String(error?.code || '') }
+            });
+            handle.fail(error);
+        } else {
+            handle.complete();
+        }
+    } catch (_) { /* the journal must never break its caller */ }
+};
+
 // ---- Activity record factory --------------------------------------------------------
 
 // Local wall-clock timestamp (no timezone offset, no "T"), e.g.
@@ -1100,6 +1138,9 @@ if (bootstrappedRecords.length > 0) {
 const RPHRequestDiagnostics = Object.freeze({
     // New unified API
     begin,
+    // Storage failure journaling (data-safety P0): category 'storage',
+    // one throttled record per failure kind.
+    logStorageEvent,
     // Legacy request-oriented API (preserved on contract)
     start,
     // Session context & breadcrumbs (schema v2)

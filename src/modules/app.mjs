@@ -2983,12 +2983,15 @@ const __app = createApp({
 
         const notifyChatSaveFailure = (error) => {
             console.error('Failed to save chat history after retries:', error);
+            // Data-safety P0: storage failures must be visible in diagnostics
+            // exports (the 12-07 package had zero storage traces).
+            globalThis.RPHRequestDiagnostics?.logStorageEvent?.('chat_save_failed', { error, chatScopeId: getCurrentChatStorageScopeId() });
             const now = Date.now();
             if (now - lastChatSaveErrorToastAt < 5000) return;
             lastChatSaveErrorToastAt = now;
             const message = error?.name === 'QuotaExceededError'
                 ? '存储空间不足，聊天记录未能保存，请先释放浏览器存储空间'
-                : '聊天记录保存失败，旧记录未被覆盖，请不要刷新并稍后重试';
+                : '聊天记录保存失败，旧记录未被覆盖，请稍后重试；可稍后在设置中导出诊断日志排查';
             showToast(message, 'error', 5000);
         };
 
@@ -9250,6 +9253,13 @@ const __app = createApp({
             let savedChat = await getStoredChatHistoryWithRetry(scopeId);
             if (savedChat === undefined && scopeId === char?.uuid && Number.isInteger(fallbackIndex)) {
                 savedChat = await getStoredChatHistoryWithRetry(fallbackIndex);
+                if (Array.isArray(savedChat) && savedChat.length) {
+                    // D6 (2026-12-07): the legacy numeric-scope fallback is under
+                    // observation — zero hits over a release cycle means it can
+                    // be deleted (plan §6.4, P2). Journal hits so the period is
+                    // measurable; deletion stays out of scope for now.
+                    globalThis.RPHRequestDiagnostics?.logStorageEvent?.('legacy_scope_fallback_hit', { chatScopeId: scopeId });
+                }
             }
             if (savedChat === undefined) {
                 const initial = createInitialChatHistory(char);
