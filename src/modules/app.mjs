@@ -37,6 +37,7 @@ import { dropArmedFlight, playArmedFlight, playFlightBetweenElements } from './m
 const IMAGE_GEN_BASE_URL = 'https://nai.sta1n.cn';
 
 import { RPHChatPersistence } from './chat-persistence.mjs';
+import { buildChatIntegrityReport } from './chat-integrity.mjs';
 import { captureActiveCandidate, normalizeSwipes, swipeMaxCandidates } from './swipe-candidates.mjs';
 import { DEFAULT_PRESET_DEFINITIONS, DEFAULT_PRESET_DEFINITIONS_VERSION } from './default-presets.mjs';
 import {
@@ -4955,10 +4956,37 @@ const __app = createApp({
                     records: diagnostics?.getAll?.() || []
                 };
         };
+        // Data-safety P1 (plan §5.4): storage-integrity audit for the export.
+        // Native-only — the aggregate SQL runs in SQLite. Strictly read-only:
+        // collapsed/orphan scopes are surfaced for the maintainer (D2 ruled
+        // report-first; there is no auto-repair). Desktop/web has no bridge
+        // and exports null instead of a fake report.
+        const buildChatIntegritySection = async () => {
+            const nativeStorage = window.Capacitor?.Plugins?.NativeStorage;
+            if (!nativeStorage?.chatAudit) return null;
+            try {
+                const result = await nativeStorage.chatAudit();
+                const rows = JSON.parse(result?.json || '[]');
+                const branchesByCharacterId = {};
+                for (const character of characters.value) {
+                    if (!character?.uuid) continue;
+                    try {
+                        branchesByCharacterId[character.uuid] = (await readStoryBranchesForCharacter(character)).branches || [];
+                    } catch (_) {
+                        branchesByCharacterId[character.uuid] = [];
+                    }
+                }
+                return buildChatIntegrityReport(rows, characters.value, branchesByCharacterId);
+            } catch (error) {
+                console.warn('[Diagnostics] chatAudit failed:', error);
+                return { error: String(error?.message || error?.name || 'chat audit failed').slice(0, 80) };
+            }
+        };
         const exportRequestDiagnostics = async (mode = 'copy') => {
             const diagnostics = RPHRequestDiagnostics;
             if (!diagnostics) { showToast('请求诊断不可用', 'error'); return { ok: false }; }
             const envelope = buildDiagnosticsExportEnvelope();
+            envelope.chatIntegrity = await buildChatIntegritySection();
             if (!envelope.records.length) {
                 showToast('暂无诊断记录', 'info');
                 return { ok: false, empty: true };

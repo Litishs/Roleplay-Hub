@@ -265,6 +265,19 @@ public class NativeStoragePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void chatAudit(PluginCall call) {
+        // Read-only integrity report for the diagnostics export (no args, no
+        // mutation) — see RoleplayDatabase.chatAudit.
+        try {
+            JSObject result = new JSObject();
+            result.put("json", database.chatAudit().toString());
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Unable to audit chat", error);
+        }
+    }
+
+    @PluginMethod
     public void memoryList(PluginCall call) {
         String characterId = call.getString("characterId");
         if (characterId == null) { call.reject("characterId is required"); return; }
