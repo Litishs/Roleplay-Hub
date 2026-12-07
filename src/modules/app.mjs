@@ -2946,17 +2946,25 @@ const __app = createApp({
             draftPersistenceTimer = null;
         };
 
-        const persistSingleDraft = async message => {
-            const characterId = getCurrentChatStorageScopeId();
-            if (!message || !characterId) return;
-            if (!db) await initDB();
-            const position = chatHistory.value.indexOf(message);
-            if (position < 0) return;
-            const serialized = serializeChatMessage(message, 'draft');
-            await db.applyChatChanges(characterId, [{ position, message: serialized }], []);
-            if (persistedChatCharacterId === String(characterId)) {
-                persistedChatSignatures.set(serialized.id, getChatMessageSignature(serialized, position));
-            }
+        // Draft writes ride the same queue as diff saves (data-safety P0):
+        // flushPendingChatHistorySave then drains in-flight draft writes too,
+        // so a draft snapshot can never land after the authoritative
+        // replaceChat of a clear and resurrect an old row.
+        const persistSingleDraft = message => {
+            const task = async () => {
+                const characterId = getCurrentChatStorageScopeId();
+                if (!message || !characterId) return;
+                if (!db) await initDB();
+                const position = chatHistory.value.indexOf(message);
+                if (position < 0) return;
+                const serialized = serializeChatMessage(message, 'draft');
+                await db.applyChatChanges(characterId, [{ position, message: serialized }], []);
+                if (persistedChatCharacterId === String(characterId)) {
+                    persistedChatSignatures.set(serialized.id, getChatMessageSignature(serialized, position));
+                }
+            };
+            chatHistorySaveQueue = chatHistorySaveQueue.then(task, task);
+            return chatHistorySaveQueue;
         };
 
         const startDraftPersistence = message => {
@@ -5589,38 +5597,126 @@ const __app = createApp({
         };
 
         const clearChat = () => {
-            confirmAction('确定要清空聊天记录吗？记忆也将一并清空，此操作无法撤销。', () => {
+            // Data-safety P0 (plan §4.1): clearing is an authoritative storage
+            // operation now. Order is strict — stop producers, drain the save
+            // queue, replace in DB, verify, re-anchor the diff baseline, delete
+            // memory keys, and only then touch memory (write DB first, memory
+            // second, so a mid-clear kill converges to "cleared" on reload).
+            const inBranch = activeStoryBranchId.value && activeStoryBranchId.value !== 'main';
+            confirmAction(inBranch
+                ? '确定要清空当前分支的聊天记录吗？该分支的记忆也将一并清空，此操作无法撤销。'
+                : '确定要清空聊天记录吗？记忆也将一并清空，此操作无法撤销。', async () => {
+                // 1. Stop the producers first so nothing writes old content back.
                 abortUiTemplateUpdate();
                 abortClassicBatchExtraction();
-                clearPendingChatImages();
-                resetChatRenderWindow();
-                chatHistory.value = [];
-                if (currentCharacter.value && currentCharacter.value.first_mes) {
-                    chatHistory.value.push({
-                        id: generateUUID(),
-                        role: 'assistant',
-                        name: currentCharacter.value.name,
-                        content: currentCharacter.value.first_mes,
-                        storageStatus: 'final'
-                    });
+                stopGeneration();
+                if (!await waitForConversationIdle()) {
+                    showToast('正在停止生成，请稍后再清空', 'warning');
+                    return;
                 }
+                stopDraftPersistence();
+                clearPendingChatImages();
+
+                // 2. No storage scope (no open character) → reset runtime state only.
+                const scopeId = getCurrentChatStorageScopeId();
+                if (!scopeId) {
+                    resetChatRenderWindow();
+                    chatHistory.value = [];
+                    classicMemories.value = [];
+                    memorySummaries.value = null;
+                    memoryProfile.value = null;
+                    memoryLedger.value = null;
+                    clearSummaryProgress();
+                    resetUiTemplateRuntimeState();
+                    scheduleChatStatsRecompute(0);
+                    showToast('聊天记录已清空', 'success');
+                    return;
+                }
+
+                // 3. Drain the pending save queue (diff saves and draft writes
+                // share one chain) so a queued snapshot of the OLD content
+                // cannot upsert rows back after the replace below.
+                try {
+                    await flushPendingChatHistorySave();
+                } catch (error) {
+                    // A failed queued write must not block the clear; the
+                    // authoritative replace below wipes the scope regardless.
+                    console.warn('[clearChat] pending save flush failed:', error);
+                }
+
+                // 4+5. Authoritative replace: one transaction that deletes every
+                // row of the scope before inserting the new first message.
+                const newHistory = currentCharacter.value?.first_mes ? [{
+                    id: generateUUID(),
+                    role: 'assistant',
+                    name: currentCharacter.value.name,
+                    content: currentCharacter.value.first_mes,
+                    storageStatus: 'final'
+                }] : [];
+                try {
+                    await setScopedStoredValue('chat', scopeId, newHistory);
+                } catch (error) {
+                    console.error('Failed to clear chat:', error);
+                    globalThis.RPHRequestDiagnostics?.logStorageEvent?.('clear_chat_failed', { error, chatScopeId: scopeId });
+                    showToast('清空失败，原记录已保留，请稍后重试', 'error', 5000);
+                    return;
+                }
+
+                // 6. Read back and verify before touching memory.
+                try {
+                    const check = await getScopedStoredValue('chat', scopeId);
+                    if (!Array.isArray(check) || check.length !== newHistory.length
+                        || (newHistory.length > 0 && check[0]?.id !== newHistory[0].id)) {
+                        throw new Error('cleared chat verification mismatch');
+                    }
+                } catch (error) {
+                    console.error('Cleared chat verification failed:', error);
+                    globalThis.RPHRequestDiagnostics?.logStorageEvent?.('clear_verify_failed', { error, chatScopeId: scopeId });
+                    showToast('清空失败，原记录已保留，请稍后重试', 'error', 5000);
+                    return;
+                }
+
+                // 7. Re-anchor the diff baseline BEFORE touching memory, so the
+                // next diff save sees an empty change set instead of trying to
+                // "restore" the old rows (the 12-07 incident path).
+                resetPersistedChatBaseline(scopeId, newHistory);
+
+                // 8. Memory keys are authoritative deletes too. Per D1 the chat
+                // stays cleared even when these fail — failures are collected
+                // for the step-11 partial-failure toast instead of swallowed.
+                const memoryKeyFailures = [];
+                await Promise.all(['memory_summaries', 'memory_profile', 'memory_ledger', 'classic_memories'].map(async (name) => {
+                    try {
+                        await deleteScopedStoredValue(name, scopeId);
+                    } catch (error) {
+                        memoryKeyFailures.push({ name, error });
+                        globalThis.RPHRequestDiagnostics?.logStorageEvent?.('clear_chat_failed', { error, chatScopeId: scopeId });
+                    }
+                }));
+
+                // 9. Only now mutate memory — the DB is already authoritative.
+                resetChatRenderWindow();
+                chatHistory.value = newHistory;
                 classicMemories.value = [];
+                _classicMemoriesLoaded = false;
                 // v6: the ledger is the derived store; clearing the chat drops
                 // it (the legacy memories_* shards are retired in L6).
                 memorySummaries.value = null;
                 memoryProfile.value = null;
                 memoryLedger.value = null;
                 clearSummaryProgress();
-                if (currentCharacter.value?.uuid) {
-                    const scopeId = getCurrentChatStorageScopeId();
-                    deleteScopedStoredValue('memory_summaries', scopeId).catch(() => { });
-                    deleteScopedStoredValue('memory_profile', scopeId).catch(() => { });
-                    deleteScopedStoredValue('memory_ledger', scopeId).catch(() => { });
-                }
                 resetUiTemplateRuntimeState();
                 scheduleChatStatsRecompute(0);
+
+                // 10. kv follow-up (stats etc.) — the chat no longer depends on it.
                 saveData();
-                showToast('聊天记录、记忆和变量记录已清空', 'success');
+
+                // 11. Outcome toasts — success is no longer unconditional.
+                if (memoryKeyFailures.length > 0) {
+                    showToast('聊天已清空，但记忆数据清理失败，可在设置中导出诊断日志', 'warning', 5000);
+                } else {
+                    showToast('聊天记录、记忆和变量记录已清空', 'success');
+                }
             });
         };
 
