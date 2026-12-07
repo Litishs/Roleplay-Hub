@@ -45,10 +45,10 @@
                                                     </div>
                                                     <div>
                                                         <label class="block text-xs font-medium text-gray-500 mb-1">服务商</label>
-                                                        <select v-model="settings.ttsCloudProviderId" @change="onTtsCloudProviderChange"
-                                                            class="w-full bg-white border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-teal-300">
-                                                            <option v-for="provider in ttsCloudProviderOptions" :key="provider.id" :value="provider.id">{{ provider.name }}</option>
-                                                        </select>
+                                                        <custom-select v-model="settings.ttsCloudProviderId" :options="ttsCloudProviderSelectOptions"
+                                                            @change="onTtsCloudProviderChange"
+                                                            button-class="w-full bg-white border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-700"
+                                                            menu-class="text-xs"></custom-select>
                                                     </div>
                                                     <div>
                                                         <label class="block text-xs font-medium text-gray-500 mb-1">Base URL</label>
@@ -63,10 +63,10 @@
                                                     </div>
                                                     <div>
                                                         <label class="block text-xs font-medium text-gray-500 mb-1">模型</label>
-                                                        <select v-if="ttsCloudModelOptions.length" v-model="settings.ttsCloudModel"
-                                                            class="w-full bg-white border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-teal-300">
-                                                            <option v-for="model in ttsCloudModelOptions" :key="model" :value="model">{{ model }}</option>
-                                                        </select>
+                                                        <custom-select v-if="ttsCloudModelOptions.length" v-model="settings.ttsCloudModel"
+                                                            :options="ttsCloudModelOptions"
+                                                            button-class="w-full bg-white border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-700"
+                                                            menu-class="text-xs"></custom-select>
                                                         <input v-else type="text" v-model.trim="settings.ttsCloudModel" placeholder="tts-1"
                                                             class="w-full bg-white border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-teal-300">
                                                     </div>
@@ -88,10 +88,10 @@
                                                                 <span class="settings-help-popover-content">角色设置里的「角色音色」填写相同格式的音色 id，可按角色覆盖这里的默认音色。</span>
                                                             </div>
                                                         </div>
-                                                        <select v-if="ttsCloudVoiceOptions.length" v-model="settings.ttsCloudVoice"
-                                                            class="w-full bg-white border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-teal-300">
-                                                            <option v-for="voice in ttsCloudVoiceOptions" :key="voice" :value="voice">{{ voice }}</option>
-                                                        </select>
+                                                        <custom-select v-if="ttsCloudVoiceOptions.length" v-model="settings.ttsCloudVoice"
+                                                            :options="ttsCloudVoiceOptions"
+                                                            button-class="w-full bg-white border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-700"
+                                                            menu-class="text-xs"></custom-select>
                                                         <input v-else type="text" v-model.trim="settings.ttsCloudVoice" placeholder="音色 id，取决于服务商"
                                                             class="w-full bg-white border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-teal-300">
                                                     </div>
@@ -159,11 +159,9 @@
                                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                                     <div>
                                                         <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2 ml-1">朗读内容</label>
-                                                        <select v-model="ttsReadMode"
-                                                            class="w-full bg-gray-50/60 border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-teal-300 focus:bg-white transition-all">
-                                                            <option value="full">全文朗读</option>
-                                                            <option value="dialogue">只读台词（引号内容）</option>
-                                                        </select>
+                                                        <custom-select v-model="ttsReadMode" :options="ttsReadModeOptions"
+                                                            button-class="w-full bg-gray-50/60 border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-700"
+                                                            menu-class="text-sm"></custom-select>
                                                     </div>
                                                     <div>
                                                         <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2 ml-1">最长朗读字数</label>
@@ -190,13 +188,24 @@
 </template>
 
 <script>
-import { inject } from "vue";
+import { computed, inject } from "vue";
 import SecretInput from "../common/SecretInput.vue";
+import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 export default {
-    components: { SecretInput },
+    components: { SecretInput, CustomSelect },
     setup() {
         const ctx = inject("appContext");
-        return ctx || {};
+        // 原生 <select> 在 Android 上唤起系统选择弹窗，与全应用风格脱节
+        // （2026-12-06 真机反馈）——统一走 CustomSelect。ctx 里的选项是
+        // ref/computed，这里换算成 CustomSelect 需要的 {value,label} 形状。
+        const unwrap = (source) => (Array.isArray(source) ? source : (source?.value || []));
+        const ttsCloudProviderSelectOptions = computed(() =>
+            unwrap(ctx?.ttsCloudProviderOptions).map(provider => ({ value: provider.id, label: provider.name })));
+        const ttsReadModeOptions = [
+            { value: 'full', label: '全文朗读' },
+            { value: 'dialogue', label: '只读台词（引号内容）' }
+        ];
+        return { ...(ctx || {}), ttsCloudProviderSelectOptions, ttsReadModeOptions };
     }
 };
 </script>

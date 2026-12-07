@@ -2643,8 +2643,10 @@ const __app = createApp({
                 isNovelLoading.value = true;
                 novelUrl.value = `./novel/index.html?t=${Date.now()}`;
             } else {
+                // presets 不再在此接线（2026-12-06）：分组视图的条目排序由
+                // PresetsPanel 自行按分组容器初始化（移动端 ▲▼ / 桌面拖拽），
+                // 旧的扁平列表绑定会把整分组当条目拖、并错改其它组的顺序。
                 const sortable = {
-                    presets: ['presets-list', presets],
                     regex: ['regex-list', regexScripts],
                     worldinfo: ['worldinfo-list', worldInfo]
                 }[newView];
@@ -10114,24 +10116,6 @@ const __app = createApp({
         };
 
         // 删除自定义分组 = 删除该分组下全部预设（D5.2）；默认预设组不可删除。
-        const deletePresetGroup = (groupId) => {
-            const group = presetGroups.value.find(g => g.id === groupId);
-            if (!group || group.builtin) return;
-            const count = presets.value.filter(p => p.group === groupId).length;
-            confirmAction(`确定要删除该分组及组内 ${count} 条预设吗？此操作无法撤销。`, () => {
-                presetGroups.value = presetGroups.value.filter(g => g.id !== groupId);
-                presets.value = presets.value.filter(p => p.group !== groupId);
-                // 若删除的是当前启用分组，回落到默认预设组
-                if (group.enabled) {
-                    presetGroups.value = presetGroups.value.map(g => ({
-                        ...g,
-                        enabled: g.id === 'default'
-                    }));
-                }
-                showToast('预设分组已删除', 'success');
-            });
-        };
-
         // 导出预设（PresetsPanel → PresetExportModal 收集勾选后调用）：支持按
         // 分组/单条勾选导出子集；格式可选 RP-Hub 分组 JSON（导入完整还原）、
         // 酒馆预设 JSON（SillyTavern 互通）、Markdown 文本（人读存档）。
@@ -11399,8 +11383,8 @@ const __app = createApp({
             handleStoryRouteNodeClick, startStoryRouteDrag, moveStoryRouteDrag, endStoryRouteDrag,
             openStoryBranchNameEditor, saveStoryBranchName, deleteSelectedStoryBranch,
             createPreset, editPreset, savePreset, deletePreset,
-            presetGroups, setActivePresetGroup, createPresetGroup, deletePresetGroup,
-            exportPresetsSelection, importPresetGroups,
+            presetGroups, setActivePresetGroup, createPresetGroup,
+            exportPresetsSelection, importPresetGroups, confirmAction,
             renderMarkdown, messageUsesWideLayout, parseCot, parseMessageCot, closeCharacterEditor: () => showCharacterEditor.value = false,
             pluginRegistry, setPluginEnabled, setPluginSetting,
             openExportModal, toggleExportSelection, selectAllExportItems, deselectAllExportItems, confirmExport,

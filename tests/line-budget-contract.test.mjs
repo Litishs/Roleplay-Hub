@@ -152,6 +152,8 @@ const countLines = async (path) => {
     return withoutTrailingNewline === '' ? 0 : withoutTrailingNewline.split(/\r?\n/).length;
 };
 
+// 2026-12-06 (dark entry splash): styles.css 6282 → 6325 (+43) — data-theme
+// dark overrides for the entry-transition boot animation (10 elements).
 // 2026-12-05 (batch D): app.mjs 11635 → 11684 (+49) — the native in-app
 // update chain orchestration (downloadAndInstallUpdate + next-startup cache
 // cleanup) replaces the retired browser-handoff-only path.
@@ -161,7 +163,7 @@ const countLines = async (path) => {
 // collapse transition, mirroring .settings-collapse).
 const BUDGETS = [
     ['src/modules/app.mjs', 11684],
-    ['assets/css/styles.css', 6282],
+    ['assets/css/styles.css', 6325],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 400],
 ];
@@ -183,7 +185,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 11684],
-        ['assets/css/styles.css', 6282],
+        ['assets/css/styles.css', 6325],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 400],
     ]);

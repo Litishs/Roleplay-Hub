@@ -19,6 +19,25 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
                         </svg>
                     </button>
+                    <!-- 删除分组模式（2026-12-06）：组头删除键在窄屏会被 summary 的
+                         8rem 钳位挤成省略号，动作上移到顶栏最右，批量选择一次确认 -->
+                    <button v-if="!groupDeleteMode" @click="enterGroupDeleteMode"
+                        class="settings-icon-button settings-icon-button--danger" title="删除分组">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor"><use href="#icon-delete"></use></svg>
+                    </button>
+                    <template v-else>
+                        <button @click="exitGroupDeleteMode" class="settings-icon-button" title="取消删除">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                            </svg>
+                        </button>
+                        <button @click="confirmGroupDelete" :disabled="selectedDeleteGroupIds.size === 0"
+                            class="settings-icon-button settings-icon-button--danger relative disabled:opacity-50" title="确认删除">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor"><use href="#icon-delete"></use></svg>
+                            <span v-if="selectedDeleteGroupIds.size"
+                                class="absolute -top-1 -right-1 bg-white text-red-600 text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-red-200 leading-none">{{ selectedDeleteGroupIds.size }}</span>
+                        </button>
+                    </template>
                 </settings-page-header>
 
                 <div id="presets-list" class="space-y-4">
@@ -31,12 +50,18 @@
                         <p class="text-sm font-medium">暂无预设分组</p>
                         <p class="mt-1 text-xs">点击右上角「新建分组」创建，或导入预设文件。</p>
                     </div>
-                    <!-- 预设分组（手风琴） -->
+                    <!-- 预设分组（手风琴 + 标准卡片壳）：settings-group-card 白底/
+                         圆角/描边/裁剪与设置页同款，展开体的白底属于卡片自身，
+                         不再是底图上无边界的白斑（2026-12-06 真机反馈） -->
                     <section v-for="group in presetGroupsView" :key="group.id"
-                        class="settings-accordion" :class="{'is-open': isGroupOpen(group.id)}">
+                        class="settings-group rounded-xl overflow-hidden"
+                        :class="{'ring-2 ring-red-500': groupDeleteMode && selectedDeleteGroupIds.has(group.id)}">
+                      <div class="settings-group-card" :class="{ 'is-open': isGroupOpen(group.id) }">
+                        <div class="settings-accordion">
                         <button type="button"
-                            @click="toggleGroup(group.id)"
-                            class="settings-accordion-trigger" :aria-expanded="isGroupOpen(group.id)"
+                            @click="groupDeleteMode ? toggleGroupDeleteSelection(group) : toggleGroup(group.id)"
+                            class="settings-accordion-trigger"
+                            :aria-expanded="isGroupOpen(group.id)"
                             :aria-controls="'preset-group-panel-' + group.id">
                             <span class="settings-accordion-icon settings-accordion-avatar">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -53,17 +78,27 @@
                                     {{ group.presetCount }} 条预设 · {{ group.enabled ? '启用中' : '未启用' }}
                                 </span>
                             </span>
-                            <span class="settings-accordion-summary" @click.stop>
-                                <label class="relative inline-flex items-center cursor-pointer" title="启用/关闭该分组（同一时间仅启用一个分组）">
+                            <span class="settings-accordion-summary">
+                                <!-- 删除模式下选择圈自己接管点击（带扩热区）；普通模式
+                                     开关阻止冒泡以免连带展开/收起手风琴 -->
+                                <label v-if="!groupDeleteMode" @click.stop
+                                    class="relative inline-flex items-center cursor-pointer" title="启用/关闭该分组（同一时间仅启用一个分组）">
                                     <input type="checkbox" class="settings-toggle-input sr-only"
                                         :checked="group.enabled"
                                         @change="setActivePresetGroup(group.id)">
                                     <div class="settings-toggle"></div>
                                 </label>
-                                <button v-if="!group.builtin" @click="deletePresetGroup(group.id)"
-                                    class="settings-icon-button settings-icon-button--danger ml-3" title="删除分组">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor"><use href="#icon-delete"></use></svg>
-                                </button>
+                                <span v-else @click.stop="toggleGroupDeleteSelection(group)"
+                                    class="hit-expand [--hit-out:-6px] w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer"
+                                    :class="group.builtin ? 'border-gray-300 opacity-40' : (selectedDeleteGroupIds.has(group.id) ? 'bg-red-500 border-red-500' : 'border-gray-400')"
+                                    :title="group.builtin ? '默认预设组不可删除' : '点击选择'"
+                                    :aria-checked="!group.builtin && selectedDeleteGroupIds.has(group.id)" role="checkbox"
+                                    :aria-label="group.builtin ? '默认预设组不可删除' : `选择 ${group.name}`">
+                                    <svg v-if="!group.builtin && selectedDeleteGroupIds.has(group.id)" class="w-4 h-4 text-white" fill="none"
+                                        stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>
+                                    </svg>
+                                </span>
                             </span>
                             <svg :class="{'rotate-180': isGroupOpen(group.id)}"
                                 class="settings-collapse-chevron settings-accordion-chevron" fill="none"
@@ -78,7 +113,7 @@
                             <div class="settings-collapse__inner">
                                 <div class="settings-collapse__content settings-panel-body">
                                     <!-- 组内新建条目（蓝色） -->
-                                    <button @click="createPreset(group.id)"
+                                    <button v-if="!groupDeleteMode" @click="createPreset(group.id)"
                                         class="settings-create-button inline-flex items-center gap-1 text-sm px-3 py-2 mb-3" title="在该分组新建预设">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
@@ -88,10 +123,21 @@
                                     <p v-if="group.presets.length === 0" class="text-xs text-gray-400 py-2">
                                         该分组暂无预设
                                     </p>
+                                    <!-- 组内条目容器：桌面 ≥640px 在其上初始化 Sortable 拖拽
+                                         （移动端走 ▲▼，见条目左侧按钮） -->
+                                    <div :id="'preset-items-' + group.id" class="space-y-2">
                                     <div v-for="(item, index) in group.presets" :key="item.preset.name + index"
-                                        class="management-item-card bg-white p-4 rounded-xl border border-gray-200 flex items-center justify-between group shadow-sm hover:shadow-md transition-all mb-2">
-                        <div class="management-item-name flex items-center flex-1 min-w-0 mr-4">
-                                            <div class="cursor-move text-gray-400 mr-3 hover:text-gray-600 flex-shrink-0" title="拖动排序">
+                                        class="management-item-card bg-white p-4 rounded-2xl border border-gray-200 flex items-center justify-between group shadow-sm hover:shadow-md transition-all mb-2">
+                                        <div class="management-item-name flex items-center flex-1 min-w-0 mr-4">
+                                            <!-- 移动端排序：▲ 独占名称行首（拖拽在触屏上与滚动冲突
+                                                 且难以发现，2026-12-06 真机反馈；▼ 落在控件行首） -->
+                                            <button type="button" v-if="!groupDeleteMode" @click.stop="movePresetWithinGroup(item.index, -1)" :disabled="index === 0"
+                                                class="hit-expand [--hit-out:-4px] mr-1 flex-shrink-0 p-0.5 text-gray-400 hover:text-primary-600 active:text-primary-700 disabled:opacity-30 md:hidden" title="上移">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"></path>
+                                                </svg>
+                                            </button>
+                                            <div class="cursor-move hidden md:block text-gray-400 mr-3 hover:text-gray-600 flex-shrink-0" title="拖动排序" v-if="!groupDeleteMode">
                                                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                                         d="M4 8h16M4 16h16"></path>
@@ -106,11 +152,15 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="management-item-controls flex items-center space-x-4 flex-shrink-0">
-                                            <label class="relative inline-flex items-center cursor-pointer">
-                                                <input type="checkbox" v-model="item.preset.enabled" class="settings-toggle-input sr-only">
-                                                <div class="settings-toggle"></div>
-                                            </label>
+                                        <div class="management-item-controls flex items-center space-x-4 flex-shrink-0" v-if="!groupDeleteMode">
+                                            <!-- ▼ 与 ▲ 上下对齐，同在卡片左缘（mr-auto 在右对齐的
+                                                 控件行里把它钉回左缘，其余控件靠右） -->
+                                            <button type="button" @click.stop="movePresetWithinGroup(item.index, 1)" :disabled="index === group.presets.length - 1"
+                                                class="hit-expand [--hit-out:-4px] mr-auto flex-shrink-0 p-0.5 text-gray-400 hover:text-primary-600 active:text-primary-700 disabled:opacity-30 md:hidden" title="下移">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                                </svg>
+                                            </button>
                                             <!-- 组内条目操作（蓝色） -->
                                             <div class="flex space-x-2 border-l border-gray-200 pl-4">
                                                 <button @click="editPreset(item.index)"
@@ -124,11 +174,19 @@
                                                     <svg class="w-5 h-5" fill="none" stroke="currentColor"><use href="#icon-delete"></use></svg>
                                                 </button>
                                             </div>
+                                            <!-- 启用滑块固定在最右 -->
+                                            <label class="relative inline-flex items-center cursor-pointer">
+                                                <input type="checkbox" v-model="item.preset.enabled" class="settings-toggle-input sr-only">
+                                                <div class="settings-toggle"></div>
+                                            </label>
                                         </div>
+                                    </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
+                      </div>
+                    </div>
                     </section>
                 </div>
 
@@ -193,11 +251,14 @@
 </template>
 
 <script>
-import { inject, ref, computed } from "vue";
+import { computed, inject, nextTick, onMounted, ref, watch } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 import PresetExportModal from "./PresetExportModal.vue";
-// 2026-08-28 Phase 1.6: shared components are declared locally now that the
-// app-level global registration workaround has been removed.
+import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
+import { motionDuration } from "../../modules/motion-preference.mjs";
+// Split from WorldInfoPanel.vue (2026-11-28, audit #9): this modal belongs
+// to its own domain; all state and handlers still come from the shared
+// app context, so behavior is unchanged.
 export default {
   components: { SettingsPageHeader, PresetExportModal },
   setup() {
@@ -226,6 +287,107 @@ export default {
       }));
     });
 
+    // —— 删除分组模式（2026-12-06）——
+    // 组头删除键在窄屏会被 settings-accordion-summary 的 8rem 钳位挤成省略号
+    // （该样式本为文字值设计，开关+按钮约 102px 放不进），动作上移到顶栏最右：
+    // 进入批量选择模式后点分组行勾选，顶栏一次确认。默认组（builtin）不可删。
+    const groupDeleteMode = ref(false);
+    const selectedDeleteGroupIds = ref(new Set());
+    const enterGroupDeleteMode = () => {
+      selectedDeleteGroupIds.value = new Set();
+      groupDeleteMode.value = true;
+    };
+    const exitGroupDeleteMode = () => {
+      groupDeleteMode.value = false;
+      selectedDeleteGroupIds.value = new Set();
+    };
+    const toggleGroupDeleteSelection = (group) => {
+      if (group.builtin) return;
+      const next = new Set(selectedDeleteGroupIds.value);
+      if (next.has(group.id)) next.delete(group.id); else next.add(group.id);
+      selectedDeleteGroupIds.value = next;
+    };
+    const confirmGroupDelete = () => {
+      const ids = [...selectedDeleteGroupIds.value];
+      if (ids.length === 0) return;
+      const deletable = ids.filter(id => {
+        const group = app.presetGroups?.value.find(g => g.id === id);
+        return group && !group.builtin;
+      });
+      if (deletable.length === 0) return;
+      const count = (app.presets?.value || []).filter(p => deletable.includes(p.group)).length;
+      const hadEnabled = (app.presetGroups?.value || []).some(g => deletable.includes(g.id) && g.enabled);
+      app.confirmAction?.(`确定要删除所选 ${deletable.length} 个分组及组内共 ${count} 条预设吗？此操作无法撤销。`, () => {
+        app.presetGroups.value = app.presetGroups.value.filter(g => !deletable.includes(g.id));
+        app.presets.value = app.presets.value.filter(p => !deletable.includes(p.group));
+        // 被删分组若含启用组，回落到默认预设组（同一时间仅启用一个）
+        if (hadEnabled) {
+          app.presetGroups.value = app.presetGroups.value.map(g => ({ ...g, enabled: g.id === 'default' }));
+        }
+        app.showToast?.(`已删除 ${deletable.length} 个预设分组`, 'success');
+      });
+      exitGroupDeleteMode();
+    };
+
+    // —— 组内条目排序（2026-12-06 重写）——
+    // 旧接线把 Sortable 绑在 #presets-list（现装的是分组手风琴）并按分组位置
+    // splice 条目扁平数组：抓条目把手会拖走整个分组且错改其它组条目顺序。
+    // 现在：移动端 ▲▼ 相邻交换（触屏拖拽与滚动冲突且难以发现）；桌面 ≥640px
+    // 按分组容器初始化 Sortable，粒度正确。
+    const movePresetWithinGroup = (globalIndex, delta) => {
+      const presets = app.presets?.value || [];
+      const preset = presets[globalIndex];
+      if (!preset) return;
+      const groupId = preset.group || 'default';
+      const indices = [];
+      presets.forEach((p, i) => { if ((p.group || 'default') === groupId) indices.push(i); });
+      const pos = indices.indexOf(globalIndex);
+      const target = pos + delta;
+      if (target < 0 || target >= indices.length) return;
+      const next = [...presets];
+      [next[indices[pos]], next[indices[target]]] = [next[indices[target]], next[indices[pos]]];
+      app.presets.value = next;
+      app.saveData?.();
+    };
+    const reorderPresetInGroup = (groupId, fromPos, toPos) => {
+      if (fromPos === toPos || fromPos === null || toPos === null) return;
+      const presets = app.presets?.value || [];
+      const indices = [];
+      presets.forEach((p, i) => { if ((p.group || 'default') === groupId) indices.push(i); });
+      if (fromPos >= indices.length || toPos >= indices.length) return;
+      const next = [...presets];
+      const ordered = indices.map(i => next[i]);
+      const [moved] = ordered.splice(fromPos, 1);
+      ordered.splice(toPos, 0, moved);
+      indices.forEach((flatIndex, pos) => { next[flatIndex] = ordered[pos]; });
+      app.presets.value = next;
+      app.saveData?.();
+    };
+    const initGroupSortables = () => {
+      if (typeof window === 'undefined' || !window.matchMedia('(min-width: 640px)').matches) return;
+      if (typeof Sortable === 'undefined') return;
+      nextTick(() => {
+        presetGroupsView.value.forEach(group => {
+          const el = document.getElementById('preset-items-' + group.id);
+          if (!el || el.dataset.rphSortable === '1') return;
+          el.dataset.rphSortable = '1';
+          new Sortable(el, {
+            handle: '.cursor-move',
+            animation: motionDuration(150),
+            onEnd: ({ oldIndex, newIndex }) => {
+              if (oldIndex === newIndex) return;
+              // Sortable 已移动 DOM；先还原，再按状态重渲染（与 app.mjs 同模式）
+              const movedElement = el.children[newIndex];
+              el.insertBefore(movedElement, el.children[oldIndex < newIndex ? oldIndex : oldIndex + 1]);
+              reorderPresetInGroup(group.id, oldIndex, newIndex);
+            }
+          });
+        });
+      });
+    };
+    onMounted(() => { nextTick(initGroupSortables); });
+    watch(() => presetGroupsView.value.map(g => g.id).join('|'), () => { nextTick(initGroupSortables); });
+
     // 导出预设弹窗（选择粒度/格式在弹窗内，见 PresetExportModal）
     const showPresetExportModal = ref(false);
 
@@ -248,6 +410,13 @@ export default {
       presetGroupsView,
       isGroupOpen,
       toggleGroup,
+      groupDeleteMode,
+      selectedDeleteGroupIds,
+      enterGroupDeleteMode,
+      exitGroupDeleteMode,
+      toggleGroupDeleteSelection,
+      confirmGroupDelete,
+      movePresetWithinGroup,
       showPresetExportModal,
       showCreateGroupModal,
       newGroupName,

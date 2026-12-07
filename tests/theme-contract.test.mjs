@@ -204,3 +204,29 @@ test('HarmonyOS compat layer is opted out of the auto EMUI title bar', async () 
   assert.ok(superIdx !== -1, 'MainActivity calls super.onCreate()');
   assert.ok(featureIdx < superIdx, 'FEATURE_NO_TITLE is requested before super.onCreate()/setContentView()');
 });
+test('the native splash has dark-mode variants for every drawable bucket', async () => {
+  // 2026-12-06: the launch splash was light-only — dark-mode users saw a
+  // white flash before the app painted. drawable-night/-land-*/-port-*
+  // mirrors every light bucket with a #121212 variant; Android resolves the
+  // night bucket automatically from system dark mode.
+  const { readdirSync, statSync, readFileSync } = await import('node:fs');
+  const resDir = new URL('../android/app/src/main/res/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const buckets = readdirSync(resDir)
+    .filter(name => name.startsWith('drawable') && statSync(resDir + name).isDirectory())
+    .filter(name => { try { statSync(resDir + name + '/splash.png'); return true; } catch { return false; } });
+  const light = buckets.filter(name => !name.includes('-night'));
+  const night = buckets.filter(name => name.includes('-night'));
+  assert.ok(light.length >= 11, 'light splash buckets present');
+  for (const name of light) {
+    // Qualifier order is strict: orientation (land/port) comes BEFORE night.
+    const nightName = name === 'drawable'
+      ? 'drawable-night'
+      : name.replace('drawable-land-', 'drawable-land-night-').replace('drawable-port-', 'drawable-port-night-');
+    assert.ok(night.includes(nightName), `${nightName}/splash.png must exist for ${name}`);
+    const a = readFileSync(resDir + name + '/splash.png');
+    const b = readFileSync(resDir + nightName + '/splash.png');
+    const dims = buf => buf.readUInt32BE(16) + 'x' + buf.readUInt32BE(20);
+    assert.equal(dims(b), dims(a), `${nightName} splash dimensions must match ${name}`);
+    assert.ok(b.length > 1000, `${nightName} splash is a real image`);
+  }
+});

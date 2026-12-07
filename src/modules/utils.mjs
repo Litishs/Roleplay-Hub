@@ -366,7 +366,11 @@ export const buildExecutableHtmlDocument = (rawHtml, options = {}) => {
                     function isEditable(el) {
                         if (!el) return false;
                         var tag = el.tagName;
-                        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+                        // SELECT 不算可编辑：它唤起的是系统原生选择弹窗（没有软键盘需要
+                        // 让位），且弹窗关闭后 WebView 未必补发 focusout——2026-12-06
+                        // 真机实测（卡 02）：下拉一开输入坞就收起且不再回来，只能重进
+                        // 视图复位。INPUT/TEXTAREA 不存在这个弹层问题。
+                        if (tag === 'INPUT' || tag === 'TEXTAREA') return true;
                         return el.isContentEditable === true;
                     }
                     document.addEventListener('focusin', function(event) {
