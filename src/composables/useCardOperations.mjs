@@ -46,8 +46,8 @@ export function useCardOperations(deps) {
         getDb,
         initDB,
         saveData,
-        setStoredValue,
         scopedKeysStorage,
+        persistCharactersNow,
         collectCharacterScopeIds,
         getStoryBranchScopeId,
         // app.mjs orchestration (persistence / confirm / toast / chat view)
@@ -168,6 +168,11 @@ export function useCardOperations(deps) {
                     } else if (currentCharacterIndex.value > index) {
                         currentCharacterIndex.value--;
                     }
+                    // P2-B (plan §5.4 removal step): reap the card key and the
+                    // index entry right away — the deep watcher would do it
+                    // debounced, but an eager reap means a kill right after
+                    // deletion cannot resurrect the card.
+                    await persistCharactersNow();
                     showToast('角色已删除', 'success');
                 } catch (err) {
                     console.error('Failed to delete character or associated data:', err);
@@ -241,6 +246,8 @@ export function useCardOperations(deps) {
                         currentCharacterIndex.value = -1;
                     }
 
+                    // P2-B: same eager reap as the single delete.
+                    await persistCharactersNow();
                     showToast('删除成功', 'success');
                     toggleBatchDeleteMode();
                 } catch (err) {
@@ -320,7 +327,9 @@ export function useCardOperations(deps) {
                 if (!char.uuid) {
                     char.uuid = generateUUID();
                     if (!getDb()) await initDB();
-                    await setStoredValue('characters', characters.value);
+                    // P2-B: the uuid backfill persists the one touched card
+                    // (the old path rewrote the whole roster blob).
+                    await persistCharactersNow();
                 }
                 loadedBranchState = await readStoryBranchesForCharacter(char);
                 initialBranchScopeId = getStoryBranchScopeId(char.uuid, loadedBranchState.activeBranchId);

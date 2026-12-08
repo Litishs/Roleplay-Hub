@@ -174,12 +174,15 @@ test('an empty scope anchors an empty baseline so the greeting row persists', ()
 
 test('useDataLoader assigns uuids but no longer runs a fire-and-forget chat copy', async () => {
   const loaderSource = await readFile(new URL('../src/composables/useDataLoader.mjs', import.meta.url), 'utf8');
-  const from = loaderSource.indexOf('// Migration: Ensure all characters have a UUID');
-  assert.ok(from >= 0, 'the uuid/createdAt migration block exists');
-  const to = loaderSource.indexOf('if (savedSettings)', from);
+  // P2-B: the normalizer is a shared helper for both load branches (index
+  // path + legacy migration), so uuid assignment happens in exactly one place.
+  const from = loaderSource.indexOf('const normalizeLoadedCharacter = (char, index, total)');
+  assert.ok(from >= 0, 'the shared uuid/createdAt normalizer exists');
+  const to = loaderSource.indexOf('const loadData = async () => {', from);
   assert.ok(to > from);
   const body = loaderSource.slice(from, to);
   assert.match(body, /char\.uuid = generateUUID\(\)/, 'uuid assignment stays');
+  assert.match(body, /return migrated;/, 'the normalizer reports whether it changed the card');
   assert.doesNotMatch(body, /\.then\(oldChat/,
     'the fire-and-forget index→uuid chat copy is gone (migration-on-read replaced it)');
   assert.doesNotMatch(body, /deleteScopedStoredValue\('chat', index\)/,

@@ -41,6 +41,16 @@ function fixture() {
         setStoredMany: async (entries) => {
             for (const [key, value] of entries) writes.push({ key, value: JSON.parse(JSON.stringify(value)) });
         },
+        // P2-B: the roster persists through the single writer, not the kv
+        // batch — the mock records per-row persists under a distinct key.
+        characterStore: {
+            persistCharactersNow: async () => {
+                writes.push({ key: 'characters:per-row', value: JSON.parse(JSON.stringify(context.characters.value.map(card => card.uuid))) });
+            },
+            rebuildBaseline() {},
+            migrateLegacyCharacters: async () => 0,
+            writeEmptyIndex: async () => {}
+        },
         debounce: fn => () => pending.push(fn),
     });
     vm.runInContext(section('const saveData = async () => {', 'const saveConversationMutationNow ='), context);
@@ -66,7 +76,9 @@ test('successful loading permits saving restored values without writing startup 
     state.context._dataLoaded = true;
     await vm.runInContext('saveData({ saveMemories: false })', state.context);
     assert.equal(state.initCalls(), 1);
-    assert.equal(state.writes.find(row => row.key === 'characters').value[0].uuid, 'saved-card');
+    // P2-B: the roster persists per-row through the single writer.
+    assert.deepEqual(state.writes.find(row => row.key === 'characters:per-row').value, ['saved-card']);
+    assert.ok(!state.writes.some(row => row.key === 'characters'), 'the roster blob no longer rides the kv batch');
     assert.equal(state.writes.find(row => row.key === 'settings').value.model, 'saved-model');
     assert.ok(!state.writes.some(row => row.key === 'user' || row.key === 'user_profiles'));
 });
@@ -165,6 +177,14 @@ test('real storage parsing failures block loader hydration and pending autosaves
             initDB: state.context.initDB,
             getStoredValue: name => repository.get(`rp_hub_${name}`),
             setStoredValue: state.context.setStoredValue,
+            getStoredMany: async keys => repository.getMany(keys),
+            characterCardStorageKey: uuid => `rp_hub_character_card_${uuid}`,
+            characterStore: {
+                rebuildBaseline() {},
+                migrateLegacyCharacters: async () => 0,
+                persistCharactersNow: async () => {},
+                writeEmptyIndex: async () => {}
+            },
             setDataLoadFailed: value => { state.context._dataLoadFailed = value; },
             showToast: message => { state.context.errorToast = message; },
         });

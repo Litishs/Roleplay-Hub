@@ -957,16 +957,16 @@ test('app.mjs wires useDataLoader after its last dep', () => {
 
 test('useDataLoader restores data end-to-end with mocked storage (runtime)', async () => {
     const { useDataLoader } = await import('../src/composables/useDataLoader.mjs');
+    const { createCharacterStore } = await import('../src/modules/character-store.mjs');
     // in-memory storage mock
     const store = new Map();
     const getStoredValue = async (key) => structuredClone(store.get(key));
     const setStoredValue = async (key, value) => { store.set(key, structuredClone(value)); };
-    const getScopedStoredValue = async (name, id) => name === 'chat' ? store.get(`chat:${id}`) : store.get(`${name}:${id}`);
-    const setScopedStoredValue = async (name, id, value) => {
-        if (name === 'chat') store.set(`chat:${id}`, structuredClone(value));
-        else store.set(`${name}:${id}`, structuredClone(value));
-    };
-    const deleteScopedStoredValue = async (name, id) => { if (name === 'chat') store.delete(`chat:${id}`); else store.delete(`${name}:${id}`); };
+    // P2-B: full-key batched read over the same in-memory store.
+    const getStoredMany = async (keys) => keys.map(key => ({
+        key,
+        value: structuredClone(store.get(key.replace(/^rp_hub_/, '')))
+    }));
     const normalizeRegexScript = (script, scope) => ({ ...script, scope: script.scope || scope });
     const normalizeWorldInfoEntry = (entry) => ({ ...entry });
     const normalizeUiTemplate = (t) => ({ ...t });
@@ -985,10 +985,26 @@ test('useDataLoader restores data end-to-end with mocked storage (runtime)', asy
     store.set('user', { name: '老用户' });
     store.set('settings', { model: 'm1' });
     let loadErrorToast = null;
+    // The real character store, wired to the same in-memory kv (the
+    // repository mock strips the rp_hub_ prefix).
+    const kvRepository = {
+        async setMany(entries) {
+            entries.forEach(entry => store.set(entry.key.replace(/^rp_hub_/, ''), JSON.parse(entry.json)));
+        },
+        async remove(key) { store.delete(key.replace(/^rp_hub_/, '')); }
+    };
+    const charactersRef = { value: [] };
+    const characterStore = createCharacterStore({
+        getCharacters: () => charactersRef.value,
+        getRepository: () => kvRepository,
+        unwrapForStorage: value => JSON.parse(JSON.stringify(value)),
+        logStorageEvent: () => {}
+    });
     const loader = useDataLoader({
         initDB: async () => { },
-        getStoredValue, setStoredValue, getScopedStoredValue, setScopedStoredValue, deleteScopedStoredValue,
-        characters: { value: [] },
+        getStoredValue, setStoredValue, getStoredMany, characterStore,
+        characterCardStorageKey: (uuid) => `rp_hub_character_card_${uuid}`,
+        characters: charactersRef,
         settings: { model: '', fontFamily: 'modern', fontFamilyVersion: 4, contextSize: 0, apiProviderId: '', stream: false },
         presets: { value: [] },
         deletedDefaultPresetNames: { value: [] },
@@ -1032,11 +1048,20 @@ test('useDataLoader restores data end-to-end with mocked storage (runtime)', asy
     await loader.loadData();
     assert.equal(loadFailed, false, 'no failure guard flip on the happy path');
     assert.equal(loadErrorToast, null, 'no error toast on the happy path');
-    // characters restored + migrated
-    assert.equal(store.get('characters')[0].name, '旧卡');
-    assert.ok(store.get('characters')[0].uuid, 'legacy character migrated to uuid');
-    assert.ok(store.get('characters')[0].createdAt, 'legacy character migrated to createdAt');
-    assert.ok(!('scenario' in store.get('characters')[0]), 'legacy scenario field dropped');
+    // P2-B: the legacy blob migrated — the roster now lives in card keys
+    // plus the index; the frozen blob keeps its bytes (D9).
+    const index = store.get('character_index');
+    assert.equal(index.length, 1, 'the index carries the migrated roster');
+    const migratedUuid = index[0].uuid;
+    assert.ok(migratedUuid, 'legacy character migrated to uuid');
+    assert.equal(index[0].name, '旧卡');
+    assert.ok(index[0].createdAt, 'legacy character migrated to createdAt');
+    const cardKey = `character_card_${migratedUuid}`;
+    const storedCard = store.get(cardKey);
+    assert.ok(storedCard, 'the per-card key landed');
+    assert.ok(!('scenario' in storedCard), 'legacy scenario field dropped');
+    assert.ok(!storedCard.worldInfo.some(entry => entry.scope === 'global'), 'global worldinfo entries filtered');
+    assert.equal(store.get('characters')[0].name, '旧卡', 'the frozen blob keeps its bytes');
     // user restored
     assert.equal(store.get('user').name, '老用户');
     // settings merged (existing key only) + forced fields
