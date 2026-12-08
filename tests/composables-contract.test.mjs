@@ -989,7 +989,8 @@ test('useDataLoader restores data end-to-end with mocked storage (runtime)', asy
     // repository mock strips the rp_hub_ prefix).
     const kvRepository = {
         async setMany(entries) {
-            entries.forEach(entry => store.set(entry.key.replace(/^rp_hub_/, ''), JSON.parse(entry.json)));
+            // mirror the real repository: values arrive as objects, serialized here
+            entries.forEach(entry => store.set(entry.key.replace(/^rp_hub_/, ''), JSON.parse(JSON.stringify(entry.value))));
         },
         async remove(key) { store.delete(key.replace(/^rp_hub_/, '')); }
     };
