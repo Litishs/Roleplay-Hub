@@ -62,12 +62,14 @@ test('clearChat verifies, re-anchors the baseline, then swaps memory', () => {
     assert.match(body, /return;[\s\S]*?showToast\('清空失败/, 'a failed clear must not fall through to the memory swap');
 });
 
-test('clearChat deletes the four memory keys awaiting and collects failures (D1)', () => {
+test('clearChat deletes the registry-derived memory subset awaiting and collects failures (D1 + P2-A)', () => {
     const body = clearChatBody();
-    assert.match(body, /await Promise\.all\(\[/, 'memory-key deletes are awaited, not fire-and-forget');
-    for (const key of ['memory_summaries', 'memory_profile', 'memory_ledger', 'classic_memories']) {
-        assert.ok(body.includes(`'${key}'`), `memory key ${key} must be deleted`);
-    }
+    // P2-A: the key subset comes from the scoped-keys registry, not a
+    // hand-copied literal list.
+    assert.match(body, /CLEAR_CHAT_MEMORY_FAMILIES\.map\(async \(name\)/, 'memory-key deletes iterate the registry subset');
+    assert.match(body, /await deleteScopedStoredValue\(name, scopeId\);/, 'each subset key is deleted');
+    assert.ok(!/\['memory_summaries', 'memory_profile', 'memory_ledger', 'classic_memories'\]/.test(body),
+        'no hand-copied family list may remain in clearChat');
     assert.ok(!/deleteScopedStoredValue\('memory_summaries', scopeId\)\.catch\(\s*\(\)\s*=>\s*\{\s*\}\s*\)/.test(body),
         'the old silent .catch(() => {}) swallow is gone');
     assert.match(body, /memoryKeyFailures/, 'failures are collected for the partial-failure toast');

@@ -1153,7 +1153,9 @@ test('Phase 3.0 device-caught dep regressions stay locked', () => {
     assert.ok(!branchingSource.includes('memoryFacts'), 'fact dep stays removed');
 });
 
-test('v6: character deletion clears the memory ledger', () => {
-    const hits = cardOpsSource.split("deleteScopedStoredValue('memory_ledger', scopeId)").length - 1;
-    assert.equal(hits, 2, 'single and batch deletion both clear the ledger');
+test('v6: character deletion clears the memory ledger (via the scoped-keys registry)', () => {
+    // P2-A: the per-family list moved into deleteCharacterData; the sites
+    // call the helper (which covers memory_ledger among the six families).
+    const hits = (cardOpsSource.match(/deleteCharacterData\(/g) || []).length;
+    assert.equal(hits, 2, 'single and batch deletion both go through deleteCharacterData');
 });

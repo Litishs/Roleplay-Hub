@@ -57,6 +57,7 @@ import {
     sanitizeFileBaseName
 } from './preset-export.mjs';
 import { RPHStorage } from './storage-repository.mjs';
+import { CLEAR_CHAT_MEMORY_FAMILIES, deleteBranchSubtreeData } from './scoped-keys.mjs';
 import { RPHRuntimePolicy } from './runtime-policy.mjs';
 import RPHTts from './tts-engine.mjs';
 import RPHCloudTts from './tts-cloud-engine.mjs';
@@ -3223,6 +3224,19 @@ const __app = createApp({
             return dbDelete(scopedStorageKey(name, id));
         };
 
+        // Storage adapter for the scoped-keys registry helpers (data-safety
+        // P2-A): the pure orchestration helpers receive this handle instead of
+        // reaching into app state. deleteFragments resolves when the database
+        // is not open yet — parity with the branch-rollback site that ran it
+        // before initDB.
+        const scopedKeysStorage = {
+            deleteScopedStoredValue,
+            deleteFragments: (scopeId) => {
+                const repository = getDb();
+                return repository ? repository.deleteFragments(scopeId) : Promise.resolve();
+            }
+        };
+
         /* extracted generateUUID */
 
         // Auto-save memory settings when changed (debounced to avoid lag on slider drag)
@@ -5744,8 +5758,11 @@ const __app = createApp({
                 // 8. Memory keys are authoritative deletes too. Per D1 the chat
                 // stays cleared even when these fail — failures are collected
                 // for the step-11 partial-failure toast instead of swallowed.
+                // The key subset comes from the scoped-keys registry (P2-A):
+                // the chat itself is a replaceChat, not a key delete, and the
+                // v4-legacy memories shards are kept on clear.
                 const memoryKeyFailures = [];
-                await Promise.all(['memory_summaries', 'memory_profile', 'memory_ledger', 'classic_memories'].map(async (name) => {
+                await Promise.all(CLEAR_CHAT_MEMORY_FAMILIES.map(async (name) => {
                     try {
                         await deleteScopedStoredValue(name, scopeId);
                     } catch (error) {
@@ -9620,6 +9637,7 @@ const __app = createApp({
             getScopedStoredValue,
             setScopedStoredValue,
             deleteScopedStoredValue,
+            scopedKeysStorage,
             setStoredValue,
             cloneForStorage,
             resetPersistedChatBaseline,
@@ -9776,15 +9794,9 @@ const __app = createApp({
                         storyBranchSwitching.value = true;
                         if (!db) await initDB();
                         const scopeIds = deleteIds.map(branchId => getStoryBranchScopeId(char.uuid, branchId));
-                        await Promise.all(scopeIds.flatMap(scopeId => [
-                            deleteScopedStoredValue('chat', scopeId),
-                            deleteScopedStoredValue('memories', scopeId),
-                            deleteScopedStoredValue('classic_memories', scopeId),
-                            deleteScopedStoredValue('memory_summaries', scopeId),
-                            deleteScopedStoredValue('memory_profile', scopeId),
-                            deleteScopedStoredValue('memory_ledger', scopeId),
-                            db.deleteFragments(scopeId)
-                        ]));
+                        // Scoped-key registry (data-safety P2-A): one helper
+                        // owns the six families + fragments per pruned scope.
+                        await deleteBranchSubtreeData(scopedKeysStorage, scopeIds);
                         ensureGlobalUiTemplates().forEach(template => {
                             if (!template.runtimeByCharacter) return;
                             scopeIds.forEach(scopeId => delete template.runtimeByCharacter[scopeId]);
@@ -10050,6 +10062,7 @@ const __app = createApp({
             saveData,
             setStoredValue,
             deleteScopedStoredValue,
+            scopedKeysStorage,
             collectCharacterScopeIds,
             getStoryBranchScopeId,
             // app.mjs orchestration (persistence / confirm / toast / chat view)

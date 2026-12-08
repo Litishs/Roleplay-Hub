@@ -177,8 +177,15 @@ const countLines = async (path) => {
 // added the final +5: 11835 → 11840; the legacy-scope root-fix (migration-
 // on-read replacing the dead fallback gate + fire-and-forget copy) added
 // +6: 11840 → 11846.
+// 2026-12-08 (data-safety P2-A): app.mjs 11846 → 11859 (+13) — the scoped-keys
+// registry adapter (deleteFragments null-db tolerance comment included) and
+// the clearChat registry wiring; the four deletion sites collapsed into
+// registry helper calls, which alone nets roughly −9 here (the list literals
+// outweighed the helper calls) and −40+ across the composables. P2-B is
+// expected to pull the file below its pre-P2 size (five write sites collapse
+// into persistCharactersNow).
 const BUDGETS = [
-    ['src/modules/app.mjs', 11846],
+    ['src/modules/app.mjs', 11859],
     ['assets/css/styles.css', 6325],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 400],
@@ -200,7 +207,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11846],
+        ['src/modules/app.mjs', 11859],
         ['assets/css/styles.css', 6325],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 400],

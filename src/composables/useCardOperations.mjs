@@ -18,6 +18,7 @@
 //   when initDB runs, so a value-captured binding would go stale)
 
 import { generateUUID } from '../modules/utils.mjs';
+import { deleteCharacterData } from '../modules/scoped-keys.mjs';
 import { prefersReducedMotion } from '../modules/motion-preference.mjs';
 
 export function useCardOperations(deps) {
@@ -46,7 +47,7 @@ export function useCardOperations(deps) {
         initDB,
         saveData,
         setStoredValue,
-        deleteScopedStoredValue,
+        scopedKeysStorage,
         collectCharacterScopeIds,
         getStoryBranchScopeId,
         // app.mjs orchestration (persistence / confirm / toast / chat view)
@@ -149,16 +150,10 @@ export function useCardOperations(deps) {
                     if (char && char.uuid) {
                         if (!getDb()) await initDB();
                         const scopeIds = await collectCharacterScopeIds(char);
-                        await Promise.all(scopeIds.flatMap(scopeId => [
-                            deleteScopedStoredValue('chat', scopeId),
-                            deleteScopedStoredValue('memories', scopeId),
-                            deleteScopedStoredValue('classic_memories', scopeId),
-                            deleteScopedStoredValue('memory_summaries', scopeId),
-                            deleteScopedStoredValue('memory_profile', scopeId),
-                            deleteScopedStoredValue('memory_ledger', scopeId),
-                            getDb().deleteFragments(scopeId)
-                        ]));
-                        await deleteScopedStoredValue('branches', char.uuid);
+                        // Scoped-key registry (data-safety P2-A): one helper owns
+                        // the six families + fragments per scope and the
+                        // character-level branches key.
+                        await deleteCharacterData(scopedKeysStorage, scopeIds, char.uuid);
                     }
 
                     characters.value.splice(index, 1);
@@ -226,16 +221,9 @@ export function useCardOperations(deps) {
                         if (char && char.uuid) {
                             if (!getDb()) await initDB();
                             const scopeIds = await collectCharacterScopeIds(char);
-                            await Promise.all(scopeIds.flatMap(scopeId => [
-                                deleteScopedStoredValue('chat', scopeId),
-                                deleteScopedStoredValue('memories', scopeId),
-                                deleteScopedStoredValue('classic_memories', scopeId),
-                                deleteScopedStoredValue('memory_summaries', scopeId),
-                                deleteScopedStoredValue('memory_profile', scopeId),
-                                deleteScopedStoredValue('memory_ledger', scopeId),
-                                getDb().deleteFragments(scopeId)
-                            ]));
-                            await deleteScopedStoredValue('branches', char.uuid);
+                            // Scoped-key registry (data-safety P2-A), same as
+                            // the single delete above.
+                            await deleteCharacterData(scopedKeysStorage, scopeIds, char.uuid);
                         }
                         characters.value.splice(index, 1);
                     }

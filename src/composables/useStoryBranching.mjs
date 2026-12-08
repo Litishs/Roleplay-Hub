@@ -29,6 +29,7 @@
 import { generateUUID } from '../modules/utils.mjs';
 import { filterLedgerForBranch, normalizeLedger } from '../modules/memory-ledger.mjs';
 import { createId as rphBranchCreateId, defaultBranchName as rphBranchDefaultBranchName } from '../modules/story-branch.mjs';
+import { deleteBranchSubtreeData } from '../modules/scoped-keys.mjs';
 
 export function useStoryBranching(deps) {
     const {
@@ -52,7 +53,6 @@ export function useStoryBranching(deps) {
         setMemorySummaries,
         setMemoryProfile,
         setMemoryLedger,
-        getDb,
         // storage layer
         flushCurrentBranchState,
         flushPendingChatHistorySave,
@@ -60,7 +60,7 @@ export function useStoryBranching(deps) {
         getStoredChatHistoryWithRetry,
         getScopedStoredValue,
         setScopedStoredValue,
-        deleteScopedStoredValue,
+        scopedKeysStorage,
         setStoredValue,
         cloneForStorage,
         resetPersistedChatBaseline,
@@ -259,12 +259,12 @@ export function useStoryBranching(deps) {
                     });
                     loadGlobalUiTemplateRuntimeForCharacter(char);
                     await Promise.allSettled([
-                        deleteScopedStoredValue('chat', createdBranch.branchScopeId),
-                        deleteScopedStoredValue('classic_memories', createdBranch.branchScopeId),
-                        deleteScopedStoredValue('memory_summaries', createdBranch.branchScopeId),
-                        deleteScopedStoredValue('memory_profile', createdBranch.branchScopeId),
-                        deleteScopedStoredValue('memory_ledger', createdBranch.branchScopeId),
-                        getDb() ? getDb().deleteFragments(createdBranch.branchScopeId) : Promise.resolve(),
+                        // Scoped-key registry (data-safety P2-A): the doomed
+                        // scope's channels go through the same helper as a
+                        // pruned subtree (single scope). The memories shard has
+                        // nothing to hold on a scope this young — the old
+                        // five-key list simply never mentioned it.
+                        deleteBranchSubtreeData(scopedKeysStorage, [createdBranch.branchScopeId]),
                         saveStoryBranchesForCharacter(char),
                         saveMemorySettingsNow(),
                         setStoredValue('global_ui_templates', globalUiTemplates.value)
