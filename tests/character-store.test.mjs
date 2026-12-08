@@ -20,7 +20,8 @@ const createHarness = () => {
     const repository = {
         async setMany(entries) {
             batchCalls.push(entries.map(entry => entry.key));
-            entries.forEach(entry => kv.set(entry.key, entry.json));
+            // mirror the real repository: values are serialized on the way in
+            entries.forEach(entry => kv.set(entry.key, JSON.stringify(entry.value)));
         },
         async remove(key) { removed.push(key); kv.delete(key); }
     };

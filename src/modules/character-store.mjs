@@ -115,18 +115,20 @@ export function createCharacterStore(deps) {
         const indexPayload = [];
         for (const plain of plainCards) {
             const uuid = String(plain.uuid);
-            const json = JSON.stringify(plain);
-            const hash = fnv1a32(json);
+            const hash = fnv1a32(JSON.stringify(plain));
             indexPayload.push(buildIndexEntry(plain));
             if (baseline.get(uuid) !== hash) {
-                dirty.push({ uuid, json, hash });
+                dirty.push({ uuid, plain, hash });
             }
         }
 
         const removed = [...baseline.keys()].filter(uuid => !plainCards.some(plain => String(plain.uuid) === uuid));
 
-        const entries = dirty.map(item => ({ key: characterCardStorageKey(item.uuid), json: item.json }));
-        entries.push({ key: CHARACTER_INDEX_STORAGE_KEY, json: JSON.stringify(indexPayload) });
+        // setMany takes VALUES (it serializes + clones internally); the
+        // baseline hash above is computed over the exact same bytes
+        // (JSON.stringify of the unwrapped plain object is stable).
+        const entries = dirty.map(item => ({ key: characterCardStorageKey(item.uuid), value: item.plain }));
+        entries.push({ key: CHARACTER_INDEX_STORAGE_KEY, value: indexPayload });
         try {
             await repository.setMany(entries);
         } catch (error) {
@@ -156,11 +158,11 @@ export function createCharacterStore(deps) {
         const entries = cards.map(card => {
             const plain = unwrapForStorage(card);
             if (!plain.uuid) throw new Error('[CharacterStore] migration requires normalized cards with uuids');
-            return { key: characterCardStorageKey(String(plain.uuid)), json: JSON.stringify(plain) };
+            return { key: characterCardStorageKey(String(plain.uuid)), value: plain };
         });
         entries.push({
             key: CHARACTER_INDEX_STORAGE_KEY,
-            json: JSON.stringify(cards.map(card => buildIndexEntry(unwrapForStorage(card))))
+            value: cards.map(card => buildIndexEntry(unwrapForStorage(card)))
         });
         try {
             await repository.setMany(entries);
@@ -178,7 +180,7 @@ export function createCharacterStore(deps) {
     const writeEmptyIndex = async () => {
         const repository = getRepository();
         if (!repository) throw new Error('[CharacterStore] storage repository is not initialized');
-        await repository.setMany([{ key: CHARACTER_INDEX_STORAGE_KEY, json: '[]' }]);
+        await repository.setMany([{ key: CHARACTER_INDEX_STORAGE_KEY, value: [] }]);
         baseline.clear();
     };
 
