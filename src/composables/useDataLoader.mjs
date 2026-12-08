@@ -26,9 +26,9 @@ export function useDataLoader(deps) {
         initDB,
         getStoredValue,
         setStoredValue,
-        getScopedStoredValue,
-        setScopedStoredValue,
-        deleteScopedStoredValue,
+        // (getScopedStoredValue/setScopedStoredValue/deleteScopedStoredValue
+        // left the deps list with the fire-and-forget chat copy — legacy
+        // migration now lives in loadStoredChatHistory)
         // domain state
         characters,
         settings,
@@ -137,15 +137,18 @@ export function useDataLoader(deps) {
                     let migrated = false;
                     characters.value = savedChars.filter(char => char).map((char, index) => {
                         if (!char.uuid) {
+                            // Data-safety root-fix (2026-12-08): the old
+                            // fire-and-forget index→uuid chat copy lived here.
+                            // It could strand data forever — the uuid was
+                            // persisted before the un-awaited copy finished, so
+                            // a crash in between gated this branch out forever
+                            // with an empty uuid-scope chat. Legacy migration
+                            // now lives in loadStoredChatHistory (migration-
+                            // on-read): awaited, idempotent, retried every
+                            // launch until it lands. Numeric rows are kept as
+                            // a backup after the copy.
                             char.uuid = generateUUID();
                             migrated = true;
-                            // Try to migrate old index-based chat history to UUID-based
-                            getScopedStoredValue('chat', index).then(oldChat => {
-                                if (oldChat) {
-                                    setScopedStoredValue('chat', char.uuid, oldChat);
-                                    deleteScopedStoredValue('chat', index); // Clean up old key
-                                }
-                            }).catch(() => { });
                         }
                         if (!char.createdAt) {
                             // Use a slightly offset timestamp based on index to preserve some order for old cards

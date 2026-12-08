@@ -53,8 +53,10 @@ test('app.mjs owns the chat image attachment pipeline', () => {
     assert.match(app, /'<user_image_context>'/, 'descriptions are wrapped in the user_image_context block');
     assert.match(app, /compressImage\(await readFileAsDataUrl\(file\), 1600, 0\.86\)/,
         'images are compressed before upload (upstream parameters)');
-    // Lifecycle
-    assert.match(app, /clearPendingChatImages\(\);\s*resetChatRenderWindow\(\)/,
+    // Lifecycle (data-safety P0: clearChat runs the drop in its producer-stop
+    // step and resetChatRenderWindow later with the memory swap, so the old
+    // adjacency no longer holds — the contract is the drop itself)
+    assert.match(app, /stopDraftPersistence\(\);\s*clearPendingChatImages\(\)/,
         'clearing the chat also drops pending attachments');
     assert.match(app, /const imageAttachments = pendingChatImages\.value\.map\(\(\{ dataUrl, description \}\) => \(\{ dataUrl, description \}\)\);/,
         'sendMessage snapshots ready attachments into the user message');

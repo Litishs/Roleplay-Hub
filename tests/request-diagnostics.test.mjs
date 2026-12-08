@@ -554,3 +554,103 @@ test('records persisted mid-activity from a previous session load as interrupted
   assert.ok(record, 'mid-flight record hydrates');
   assert.equal(record.result, 'interrupted', 'zombie pending reclassified on load');
 });
+
+// ---- Data-safety P0 (plan §4.3): the storage failure category ------------------------
+
+const STORAGE_ACTIONS = [
+  'chat_save_failed',
+  'kv_save_failed',
+  'memory_save_failed',
+  'clear_chat_failed',
+  'clear_verify_failed',
+  'write_blocked'
+];
+
+const storageError = () => Object.assign(
+  new Error('[StorageRepository] Refusing to overwrite unread data for "rp_hub_characters"'),
+  { name: 'StorageWriteBlockedError', code: 'STORAGE_WRITE_BLOCKED' }
+);
+
+test('logStorageEvent records the storage category with the six pinned failure actions', async () => {
+  const values = new Map();
+  const { diagnostics, localStorage } = await loadDiagnostics(values);
+  for (const action of STORAGE_ACTIONS) {
+    diagnostics.logStorageEvent(action, { error: storageError(), chatScopeId: '8df1dfa5-2445-48d8-a945-c3234eb21451' });
+  }
+  await flushPersist(localStorage);
+  const records = JSON.parse(values.get('rph_activity_journal_v1')).filter(r => r.category === 'storage');
+  assert.equal(records.length, STORAGE_ACTIONS.length, 'one record per action');
+  assert.deepEqual(
+    [...new Set(records.map(r => r.action))].sort(),
+    [...STORAGE_ACTIONS].sort(),
+    'all six storage failure actions are journaled'
+  );
+  for (const record of records) {
+    assert.equal(record.result, 'failed');
+    assert.equal(record.severity, 'warn', 'storage failures are warnings, not runtime errors');
+    assert.equal(record.scope.chatScopeId, '8df1dfa5-2445-48d8-a945-c3234eb21451',
+      'the chat scope id rides the whitelisted scope bucket');
+    const behavior = record.behaviors.find(b => b.name === 'storage_error');
+    assert.ok(behavior, 'each record carries the storage_error behavior');
+    assert.equal(behavior.meta.errorName, 'StorageWriteBlockedError');
+    assert.equal(behavior.meta.errorCode, 'STORAGE_WRITE_BLOCKED');
+    assert.match(record.error.message, /STORAGE_WRITE_BLOCKED|rp_hub_characters/,
+      'the error summary stays key+code scoped');
+  }
+});
+
+test('logStorageEvent throttles per action so streaming retries cannot flood the ring', async () => {
+  const values = new Map();
+  const { diagnostics, localStorage } = await loadDiagnostics(values);
+  for (let i = 0; i < 10; i++) {
+    diagnostics.logStorageEvent('chat_save_failed', { error: storageError() });
+  }
+  diagnostics.logStorageEvent('kv_save_failed', { error: storageError() });
+  await flushPersist(localStorage);
+  const records = JSON.parse(values.get('rph_activity_journal_v1')).filter(r => r.category === 'storage');
+  assert.equal(records.length, 2, 'repeats within the throttle window collapse to one record per action');
+  assert.equal(records.filter(r => r.action === 'chat_save_failed').length, 1);
+});
+
+test('logStorageEvent records key length and completes without an error (observation events)', async () => {
+  const values = new Map();
+  const { diagnostics, localStorage } = await loadDiagnostics(values);
+  diagnostics.logStorageEvent('legacy_scope_fallback_hit', { chatScopeId: 'legacy-char' });
+  await flushPersist(localStorage);
+  const record = JSON.parse(values.get('rph_activity_journal_v1')).find(r => r.category === 'storage');
+  assert.equal(record.action, 'legacy_scope_fallback_hit');
+  assert.equal(record.result, 'ok', 'observation events complete successfully');
+});
+
+test('write_blocked is journaled at the repository assertWritable choke point', async () => {
+  const repo = await readFile(new URL('../src/modules/storage-repository.mjs', import.meta.url), 'utf8');
+  const from = repo.indexOf('const assertWritable =');
+  assert.ok(from >= 0);
+  const to = repo.indexOf('const cloneJson', from);
+  assert.ok(to > from);
+  const body = repo.slice(from, to);
+  assert.match(body, /logStorageEvent\?\.\('write_blocked'/,
+    'the write-block rejection is journaled where it is thrown');
+  assert.match(body, /keyChars: storageKey\.length/, 'only the key length is reported');
+});
+
+test('legacy numeric-scope migration: read-through writes the uuid scope and journals the event', async () => {
+  const app = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
+  const from = app.indexOf('const loadStoredChatHistory');
+  assert.ok(from >= 0);
+  const to = app.indexOf('const DEFAULT_USER_REGEX_NAME', from);
+  assert.ok(to > from);
+  const body = app.slice(from, to);
+  assert.match(body, /savedChat\.length === 0/,
+    'migration is gated on an empty uuid scope (idempotent, retried every launch)');
+  const legacyRead = body.indexOf('getStoredChatHistoryWithRetry(fallbackIndex)');
+  const writeThrough = body.indexOf("await setScopedStoredValue('chat', char.uuid, legacyChat)");
+  assert.ok(legacyRead >= 0 && writeThrough > legacyRead,
+    'the legacy read is followed by a write-through to the uuid scope');
+  assert.match(body, /legacy_scope_migrated/,
+    'the migration is journaled (success event, no observation period)');
+  assert.doesNotMatch(body, /if \(savedChat === undefined\)/,
+    'the old undefined gate is gone — dead code: db.loadChat returns [] for missing scopes');
+  assert.doesNotMatch(body, /legacy_scope_fallback_hit/,
+    'the D6 observation instrumentation is retired together with the dead fallback');
+});

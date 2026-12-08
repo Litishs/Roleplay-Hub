@@ -94,6 +94,49 @@ test('startup initializes plugins only after successful data loading', () => {
     assert.ok(warmup.indexOf('if (!_dataLoaded || _dataLoadFailed) return;') < warmup.indexOf('setTimeout('));
 });
 
+// Data-safety P0 (plan §4.2): saveData is three independent segments — a
+// global-kv failure used to skip the chat save entirely, which is exactly the
+// "kv write failure made the clear not land" root cause of the 12-07 incident.
+test('saveData keeps three independent failure segments and the startup guards', () => {
+    const segment = section('const saveData = async () => {', 'const saveConversationMutationNow =');
+    assert.equal((segment.match(/catch \(e\)/g) || []).length, 3, 'three independent catch segments');
+    assert.match(segment, /logStorageEvent\?\.\('kv_save_failed'/, 'segment A journals kv failures');
+    assert.match(segment, /logStorageEvent\?\.\('chat_save_failed'/, 'segment B journals chat failures');
+    assert.match(segment, /logStorageEvent\?\.\('memory_save_failed'/, 'segment C journals memory failures');
+    assert.match(segment, /if \(!_dataLoaded\) return;/, 'the not-loaded guard stays');
+    assert.match(segment, /if \(_dataLoadFailed\)/, 'the load-failed guard stays');
+    const kvWrite = segment.indexOf('await setStoredMany(kvEntries)');
+    const segmentB = segment.indexOf('if (currentCharacterIndex.value >= 0)');
+    assert.ok(kvWrite >= 0 && segmentB > kvWrite, 'the chat segment runs after the kv segment');
+    assert.match(segment, /saveChatHistoryNow\(\)/, 'the chat save still lives in the chat segment');
+});
+
+test('a global-kv failure no longer skips the chat save (segment decoupling)', async () => {
+    const state = fixture();
+    state.context._dataLoaded = true;
+    state.context._initComplete = true;
+    state.context.currentCharacterIndex.value = 0;
+    state.context.characters.value = [{ uuid: 'saved-card' }];
+    state.context.showToast = (message, type) => { state.context.lastToast = { message, type }; };
+    let chatSaveCalls = 0;
+    state.context.saveChatHistoryNow = async () => { chatSaveCalls += 1; };
+    let memorySettingsCalls = 0;
+    state.context.saveMemorySettingsNow = async () => { memorySettingsCalls += 1; };
+    let kvAttempts = 0;
+    state.context.setStoredMany = async () => {
+        kvAttempts += 1;
+        throw Object.assign(new Error('kv backend down'), { name: 'QuotaExceededError' });
+    };
+    await vm.runInContext('saveData()', state.context);
+    assert.equal(kvAttempts, 1, 'segment A attempted the kv write and caught the failure');
+    assert.equal(chatSaveCalls, 1, 'segment B still ran the chat save');
+    assert.equal(memorySettingsCalls, 1, 'segment C still ran');
+    assert.equal(state.writes.find(row => row.key === 'last_active_char')?.value, 0,
+        'the chat-segment kv write landed despite the global-kv failure');
+    assert.equal(state.initCalls(), 1);
+    assert.equal(state.context.lastToast?.type, 'error', 'the QuotaExceeded toast survives the split');
+});
+
 test('real storage parsing failures block loader hydration and pending autosaves', async () => {
     const repositorySource = await readFile(new URL('../src/modules/storage-repository.mjs', import.meta.url), 'utf8');
     for (const [key, raw] of [

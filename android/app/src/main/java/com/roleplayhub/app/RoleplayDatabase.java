@@ -118,9 +118,14 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
 
     private JSONArray getChatWithCursor(String characterId) throws JSONException {
         JSONArray result = new JSONArray();
+        // Data-safety P1 (plan §5.3): message_id is the tiebreaker for the
+        // collapsed-position legacy data (the 10-19 incident squeezed 94
+        // messages into 60 positions). message_id — not updated_at — keeps
+        // the order deterministic and prevents a per-row random Frankenstein
+        // list; the audit report and the UI then agree on one order.
         try (Cursor cursor = getReadableDatabase().query(
                 "chat_messages", new String[]{"message_json", "status"}, "character_id = ?",
-                new String[]{characterId}, null, null, "position ASC")) {
+                new String[]{characterId}, null, null, "position ASC, message_id ASC")) {
             while (cursor.moveToNext()) {
                 JSONObject message = new JSONObject(cursor.getString(0));
                 message.put("storageStatus", cursor.getString(1));
@@ -135,7 +140,7 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
         List<String> statuses = new ArrayList<>();
         try (Cursor cursor = getReadableDatabase().query(
                 "chat_messages", new String[]{"message_id", "status"}, "character_id = ?",
-                new String[]{characterId}, null, null, "position ASC")) {
+                new String[]{characterId}, null, null, "position ASC, message_id ASC")) {
             while (cursor.moveToNext()) {
                 messageIds.add(cursor.getString(0));
                 statuses.add(cursor.getString(1));
@@ -197,6 +202,29 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
 
     void deleteChat(String characterId) {
         getWritableDatabase().delete("chat_messages", "character_id = ?", new String[]{characterId});
+    }
+
+    /**
+     * Data-safety P1 (plan §5.4): read-only integrity audit for the
+     * diagnostics export. One aggregate row per chat scope — total rows vs
+     * distinct positions (rows &gt; positions means legacy collapsed data),
+     * with character_id as the storage scope id the JS side joins against
+     * the character/branch registry. Strictly a report: nothing mutates.
+     */
+    JSONArray chatAudit() throws JSONException {
+        JSONArray result = new JSONArray();
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT character_id, COUNT(*) AS messages, COUNT(DISTINCT position) AS positions, MAX(updated_at) AS latest_saved FROM chat_messages GROUP BY character_id", null)) {
+            while (cursor.moveToNext()) {
+                JSONObject row = new JSONObject();
+                row.put("characterId", cursor.getString(0));
+                row.put("messages", cursor.getInt(1));
+                row.put("positions", cursor.getInt(2));
+                row.put("latestSaved", cursor.getLong(3));
+                result.put(row);
+            }
+        }
+        return result;
     }
 
     JSONArray getMemoryFragments(String characterId) throws JSONException {

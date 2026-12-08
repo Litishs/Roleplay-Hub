@@ -55,6 +55,7 @@ export function useStoryBranching(deps) {
         getDb,
         // storage layer
         flushCurrentBranchState,
+        flushPendingChatHistorySave,
         getStoryBranchScopeId,
         getStoredChatHistoryWithRetry,
         getScopedStoredValue,
@@ -62,6 +63,7 @@ export function useStoryBranching(deps) {
         deleteScopedStoredValue,
         setStoredValue,
         cloneForStorage,
+        resetPersistedChatBaseline,
         saveMemorySettingsNow,
         saveStoryBranchesForCharacter,
         // memory ledger projection (v6 §7: branch inheritance is a filter)
@@ -219,6 +221,11 @@ export function useStoryBranching(deps) {
                 chatHistory.value = branchChat.length
                     ? prepareLoadedChatHistoryForDisplay(branchChat)
                     : createInitialChatHistory(char);
+                // Data-safety P1 (plan §5.1): branchChat just landed via
+                // replaceChat, so the diff baseline must mirror it from the
+                // first save — without this the new scope saved as upsert-only
+                // and deletes inside the fresh branch never reached the DB.
+                resetPersistedChatBaseline(branchScopeId, chatHistory.value);
                 classicMemories.value = prepareClassicMemoriesForRuntime(branchClassicMemories);
                 setMemorySummaries(branchSummaries ? cloneForStorage(branchSummaries) : null);
                 setMemoryProfile(branchProfile ? cloneForStorage(branchProfile) : null);
@@ -238,6 +245,15 @@ export function useStoryBranching(deps) {
                     setMemorySummaries(previousState.summaries);
                     setMemoryProfile(previousState.profile);
                     setMemoryLedger(previousState.ledger);
+                    // Data-safety P1 (plan §5.1): the rollback must leave the
+                    // diff baseline anchored to the restored scope, not
+                    // dangling on whatever the failed path touched. Drain the
+                    // queue first (the save lane serializes draft writes too),
+                    // then re-anchor to the restored in-memory content.
+                    try {
+                        await flushPendingChatHistorySave();
+                    } catch (_) { /* a failed queued write must not block the rollback */ }
+                    resetPersistedChatBaseline(getStoryBranchScopeId(char.uuid, previousState.activeId), chatHistory.value);
                     ensureGlobalUiTemplates().forEach(template => {
                         if (template.runtimeByCharacter) delete template.runtimeByCharacter[createdBranch.branchScopeId];
                     });

@@ -52,6 +52,7 @@ export function useCardOperations(deps) {
         // app.mjs orchestration (persistence / confirm / toast / chat view)
         saveChatHistoryNow,
         flushPendingChatHistorySave,
+        resetPersistedChatBaseline,
         discardPendingSwipeBase,
         confirmAction,
         showToast,
@@ -164,6 +165,11 @@ export function useCardOperations(deps) {
                     if (currentCharacterIndex.value === index) {
                         currentCharacterIndex.value = -1;
                         chatHistory.value = [];
+                        // Data-safety P1 (plan §5.1): with the scope gone, the
+                        // diff baseline must be emptied too — a dangling
+                        // anchor (deleted scope's ids) is exactly the stale
+                        // state that turns saves into upsert-only noise.
+                        resetPersistedChatBaseline(null, []);
                     } else if (currentCharacterIndex.value > index) {
                         currentCharacterIndex.value--;
                     }
@@ -237,7 +243,12 @@ export function useCardOperations(deps) {
                     if (currentUUID) {
                         const newIndex = characters.value.findIndex(c => c.uuid === currentUUID);
                         currentCharacterIndex.value = newIndex;
-                        if (newIndex === -1) chatHistory.value = [];
+                        if (newIndex === -1) {
+                            chatHistory.value = [];
+                            // Data-safety P1 (plan §5.1): same as the single
+                            // delete — no open character means no baseline.
+                            resetPersistedChatBaseline(null, []);
+                        }
                     } else {
                         currentCharacterIndex.value = -1;
                     }
