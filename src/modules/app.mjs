@@ -57,6 +57,8 @@ import {
     sanitizeFileBaseName
 } from './preset-export.mjs';
 import { RPHStorage } from './storage-repository.mjs';
+import { CLEAR_CHAT_MEMORY_FAMILIES, deleteBranchSubtreeData } from './scoped-keys.mjs';
+import { createCharacterStore, characterCardStorageKey } from './character-store.mjs';
 import { RPHRuntimePolicy } from './runtime-policy.mjs';
 import RPHTts from './tts-engine.mjs';
 import RPHCloudTts from './tts-cloud-engine.mjs';
@@ -2782,6 +2784,19 @@ const __app = createApp({
             return JSON.parse(JSON.stringify(plainValue));
         };
 
+        // Per-row characters persistence (data-safety P2-B): the ONE writer
+        // for the roster (per-card keys + index). The legacy
+        // rp_hub_characters blob is frozen after migration (D9) — no code
+        // path writes it anymore; deletion is reserved for P2-E.
+        const characterStore = createCharacterStore({
+            getCharacters: () => characters.value,
+            getRepository: getDb,
+            unwrapForStorage,
+            logStorageEvent: (event, payload) => {
+                globalThis.RPHRequestDiagnostics?.logStorageEvent?.(event, payload);
+            }
+        });
+
         const storageKey = (name) => `${storagePrefix}${name}`;
         const scopedStorageKey = (name, id) => `${storageKey(name)}_${id}`;
 
@@ -2807,6 +2822,15 @@ const __app = createApp({
         const setStoredValue = (name, value, options = {}) => dbSet(storageKey(name), value, options);
         const getStoredValue = (name) => dbGet(storageKey(name));
         const setStoredMany = (entries) => dbSetMany((entries || []).map(([name, value]) => [storageKey(name), value]));
+        // Batched kv read in one bridge round-trip (data-safety P2-B): the
+        // per-character load path reads every card key with a single call.
+        // Takes FULL storage keys (the loader builds them via
+        // characterCardStorageKey); per-key results
+        // ({ key, value } / { key, value: undefined, error }).
+        const getStoredMany = async (keys) => {
+            if (!db) await initDB();
+            return db.getMany(keys);
+        };
         const setScopedStoredValue = async (name, id, value, options = {}) => {
             if (!db) await initDB();
             if (name === 'chat') return db.replaceChat(id, unwrapForStorage(value));
@@ -3139,8 +3163,11 @@ const __app = createApp({
                 await persistNativeMediaAssets();
                 // All global kv keys land in one atomic transaction; a kill
                 // mid-save can no longer leave a partially updated generation.
+                // Characters are NOT in this batch (data-safety P2-B): they
+                // persist through persistCharactersNow below (per-card keys +
+                // index, diffed against the baseline), still inside segment A
+                // so a failure journals here without dragging segments B/C.
                 const kvEntries = [
-                    ['characters', characters.value],
                     ['settings', settings],
                     ['presets', presets.value],
                     ['preset_groups', presetGroups.value],
@@ -3165,6 +3192,9 @@ const __app = createApp({
                     if (activeProfileId.value) kvEntries.push(['active_profile_id', activeProfileId.value]);
                 }
                 await setStoredMany(kvEntries);
+                // Per-card keys + index (P2-B). Only dirty cards are written;
+                // a failure lands in the same segment-A journal below.
+                await characterStore.persistCharactersNow();
             } catch (e) {
                 // Segment A: media persistence + global kv.
                 console.error('Save failed (global kv):', e);
@@ -3204,7 +3234,9 @@ const __app = createApp({
                 await saveChatHistoryNow();
                 await saveClassicMemoriesNow();
                 if (saveTemplateRuntime) {
-                    await setStoredValue('characters', characters.value);
+                    // P2-B: template runtime changes persist through the
+                    // single character writer (dirty cards only).
+                    await characterStore.persistCharactersNow();
                     await setStoredValue('global_ui_templates', globalUiTemplates.value);
                 }
             } catch (e) {
@@ -3221,6 +3253,19 @@ const __app = createApp({
             if (!db) await initDB();
             if (name === 'chat') return db.deleteChat(id);
             return dbDelete(scopedStorageKey(name, id));
+        };
+
+        // Storage adapter for the scoped-keys registry helpers (data-safety
+        // P2-A): the pure orchestration helpers receive this handle instead of
+        // reaching into app state. deleteFragments resolves when the database
+        // is not open yet — parity with the branch-rollback site that ran it
+        // before initDB.
+        const scopedKeysStorage = {
+            deleteScopedStoredValue,
+            deleteFragments: (scopeId) => {
+                const repository = getDb();
+                return repository ? repository.deleteFragments(scopeId) : Promise.resolve();
+            }
         };
 
         /* extracted generateUUID */
@@ -5744,8 +5789,11 @@ const __app = createApp({
                 // 8. Memory keys are authoritative deletes too. Per D1 the chat
                 // stays cleared even when these fail — failures are collected
                 // for the step-11 partial-failure toast instead of swallowed.
+                // The key subset comes from the scoped-keys registry (P2-A):
+                // the chat itself is a replaceChat, not a key delete, and the
+                // v4-legacy memories shards are kept on clear.
                 const memoryKeyFailures = [];
-                await Promise.all(['memory_summaries', 'memory_profile', 'memory_ledger', 'classic_memories'].map(async (name) => {
+                await Promise.all(CLEAR_CHAT_MEMORY_FAMILIES.map(async (name) => {
                     try {
                         await deleteScopedStoredValue(name, scopeId);
                     } catch (error) {
@@ -9620,6 +9668,7 @@ const __app = createApp({
             getScopedStoredValue,
             setScopedStoredValue,
             deleteScopedStoredValue,
+            scopedKeysStorage,
             setStoredValue,
             cloneForStorage,
             resetPersistedChatBaseline,
@@ -9776,15 +9825,9 @@ const __app = createApp({
                         storyBranchSwitching.value = true;
                         if (!db) await initDB();
                         const scopeIds = deleteIds.map(branchId => getStoryBranchScopeId(char.uuid, branchId));
-                        await Promise.all(scopeIds.flatMap(scopeId => [
-                            deleteScopedStoredValue('chat', scopeId),
-                            deleteScopedStoredValue('memories', scopeId),
-                            deleteScopedStoredValue('classic_memories', scopeId),
-                            deleteScopedStoredValue('memory_summaries', scopeId),
-                            deleteScopedStoredValue('memory_profile', scopeId),
-                            deleteScopedStoredValue('memory_ledger', scopeId),
-                            db.deleteFragments(scopeId)
-                        ]));
+                        // Scoped-key registry (data-safety P2-A): one helper
+                        // owns the six families + fragments per pruned scope.
+                        await deleteBranchSubtreeData(scopedKeysStorage, scopeIds);
                         ensureGlobalUiTemplates().forEach(template => {
                             if (!template.runtimeByCharacter) return;
                             scopeIds.forEach(scopeId => delete template.runtimeByCharacter[scopeId]);
@@ -9957,6 +10000,9 @@ const __app = createApp({
             imageSizeOptions,
             getStoredValue,
             setStoredValue,
+            getStoredMany,
+            characterCardStorageKey,
+            characterStore,
             getScopedStoredValue,
             setScopedStoredValue,
             deleteScopedStoredValue,
@@ -10050,6 +10096,8 @@ const __app = createApp({
             saveData,
             setStoredValue,
             deleteScopedStoredValue,
+            scopedKeysStorage,
+            persistCharactersNow: characterStore.persistCharactersNow,
             collectCharacterScopeIds,
             getStoryBranchScopeId,
             // app.mjs orchestration (persistence / confirm / toast / chat view)
@@ -10841,7 +10889,9 @@ const __app = createApp({
                 try {
                     if (!char.uuid) {
                         char.uuid = generateUUID();
-                        await setStoredValue('characters', characters.value);
+                        // P2-B: the uuid backfill persists the one touched
+                        // card (the old path rewrote the whole 1MB roster).
+                        await characterStore.persistCharactersNow();
                     }
                     await loadStoryBranchesForCharacter(char);
                     restoreScopeId = getStoryBranchScopeId(char.uuid, activeStoryBranchId.value);

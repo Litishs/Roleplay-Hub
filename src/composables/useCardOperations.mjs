@@ -18,6 +18,7 @@
 //   when initDB runs, so a value-captured binding would go stale)
 
 import { generateUUID } from '../modules/utils.mjs';
+import { deleteCharacterData } from '../modules/scoped-keys.mjs';
 import { prefersReducedMotion } from '../modules/motion-preference.mjs';
 
 export function useCardOperations(deps) {
@@ -45,8 +46,8 @@ export function useCardOperations(deps) {
         getDb,
         initDB,
         saveData,
-        setStoredValue,
-        deleteScopedStoredValue,
+        scopedKeysStorage,
+        persistCharactersNow,
         collectCharacterScopeIds,
         getStoryBranchScopeId,
         // app.mjs orchestration (persistence / confirm / toast / chat view)
@@ -149,16 +150,10 @@ export function useCardOperations(deps) {
                     if (char && char.uuid) {
                         if (!getDb()) await initDB();
                         const scopeIds = await collectCharacterScopeIds(char);
-                        await Promise.all(scopeIds.flatMap(scopeId => [
-                            deleteScopedStoredValue('chat', scopeId),
-                            deleteScopedStoredValue('memories', scopeId),
-                            deleteScopedStoredValue('classic_memories', scopeId),
-                            deleteScopedStoredValue('memory_summaries', scopeId),
-                            deleteScopedStoredValue('memory_profile', scopeId),
-                            deleteScopedStoredValue('memory_ledger', scopeId),
-                            getDb().deleteFragments(scopeId)
-                        ]));
-                        await deleteScopedStoredValue('branches', char.uuid);
+                        // Scoped-key registry (data-safety P2-A): one helper owns
+                        // the six families + fragments per scope and the
+                        // character-level branches key.
+                        await deleteCharacterData(scopedKeysStorage, scopeIds, char.uuid);
                     }
 
                     characters.value.splice(index, 1);
@@ -173,6 +168,11 @@ export function useCardOperations(deps) {
                     } else if (currentCharacterIndex.value > index) {
                         currentCharacterIndex.value--;
                     }
+                    // P2-B (plan §5.4 removal step): reap the card key and the
+                    // index entry right away — the deep watcher would do it
+                    // debounced, but an eager reap means a kill right after
+                    // deletion cannot resurrect the card.
+                    await persistCharactersNow();
                     showToast('角色已删除', 'success');
                 } catch (err) {
                     console.error('Failed to delete character or associated data:', err);
@@ -226,16 +226,9 @@ export function useCardOperations(deps) {
                         if (char && char.uuid) {
                             if (!getDb()) await initDB();
                             const scopeIds = await collectCharacterScopeIds(char);
-                            await Promise.all(scopeIds.flatMap(scopeId => [
-                                deleteScopedStoredValue('chat', scopeId),
-                                deleteScopedStoredValue('memories', scopeId),
-                                deleteScopedStoredValue('classic_memories', scopeId),
-                                deleteScopedStoredValue('memory_summaries', scopeId),
-                                deleteScopedStoredValue('memory_profile', scopeId),
-                                deleteScopedStoredValue('memory_ledger', scopeId),
-                                getDb().deleteFragments(scopeId)
-                            ]));
-                            await deleteScopedStoredValue('branches', char.uuid);
+                            // Scoped-key registry (data-safety P2-A), same as
+                            // the single delete above.
+                            await deleteCharacterData(scopedKeysStorage, scopeIds, char.uuid);
                         }
                         characters.value.splice(index, 1);
                     }
@@ -253,6 +246,8 @@ export function useCardOperations(deps) {
                         currentCharacterIndex.value = -1;
                     }
 
+                    // P2-B: same eager reap as the single delete.
+                    await persistCharactersNow();
                     showToast('删除成功', 'success');
                     toggleBatchDeleteMode();
                 } catch (err) {
@@ -332,7 +327,9 @@ export function useCardOperations(deps) {
                 if (!char.uuid) {
                     char.uuid = generateUUID();
                     if (!getDb()) await initDB();
-                    await setStoredValue('characters', characters.value);
+                    // P2-B: the uuid backfill persists the one touched card
+                    // (the old path rewrote the whole roster blob).
+                    await persistCharactersNow();
                 }
                 loadedBranchState = await readStoryBranchesForCharacter(char);
                 initialBranchScopeId = getStoryBranchScopeId(char.uuid, loadedBranchState.activeBranchId);

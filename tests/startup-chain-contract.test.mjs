@@ -14,10 +14,16 @@ test('useDataLoader batches all storage reads into a single Promise.all', async 
     // strip comment lines so the deprecated recent_times note does not match
     const code = src.split('\n').filter((line) => !line.trim().startsWith('//')).join('\n');
     assert.ok(code.includes('await Promise.all(['), 'storage reads are issued as one parallel batch');
+    // P2-B: exactly one sequential read remains — the migration branch's
+    // legacy blob read, which only runs when the index is absent (a
+    // dependent read by definition).
     const awaitedReads = code.match(/await\s+getStoredValue\(/g) || [];
-    assert.equal(awaitedReads.length, 0, `no per-key awaited reads remain (found ${awaitedReads.length})`);
+    assert.equal(awaitedReads.length, 1, `only the migration legacy read is sequential (found ${awaitedReads.length})`);
+    assert.ok(code.includes("const legacyChars = await getStoredValue('characters');"),
+        'the sequential read is the frozen blob on the migration branch');
     const batchedReads = code.match(/\n\s+getStoredValue\('/g) || [];
-    assert.ok(batchedReads.length >= 19, `all reads live in the parallel batch (found ${batchedReads.length})`);
+    assert.ok(batchedReads.length >= 20, `all reads live in the parallel batch (found ${batchedReads.length})`);
+    assert.ok(code.includes("getStoredValue('character_index')"), 'the index keys the roster load');
 });
 
 test('author-notice check runs after session restore (non-blocking for chat paint)', async () => {

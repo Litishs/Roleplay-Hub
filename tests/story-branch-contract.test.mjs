@@ -101,11 +101,12 @@ test('useStoryBranching owns createStoryBranch with rollback and guards', () => 
     assert.ok(!branching.includes("getScopedStoredValue('memories'"), 'vector memories not copied to branches');
     // fact-layer guard resets removed with the fact layer (2026-09-06 audit)
     assert.ok(!branching.includes('setFactLoadedCharacterId') && !branching.includes('memoryFacts'), 'fact reset removed');
-    assert.ok(branching.includes('getDb() ? getDb().deleteFragments(createdBranch.branchScopeId) : Promise.resolve(),'), 'db reached through accessor');
+    // P2-A: the rollback's scope wipe goes through the scoped-keys registry
+    // helper (single-scope subtree delete, families + fragments covered there).
+    assert.ok(branching.includes('deleteBranchSubtreeData(scopedKeysStorage, [createdBranch.branchScopeId])'), 'rollback wipe via registry helper');
+    assert.ok(!branching.includes("deleteScopedStoredValue('chat'"), 'no hand-copied family list in the rollback');
     assert.ok(branching.includes('setMemorySummaries(previousState.summaries);'));
     assert.ok(branching.includes('setMemoryProfile(previousState.profile);'));
-    assert.ok(branching.includes("deleteScopedStoredValue('memory_summaries', createdBranch.branchScopeId)"));
-    assert.ok(branching.includes("deleteScopedStoredValue('memory_profile', createdBranch.branchScopeId)"));
     assert.ok(!/_(isApplyingCharacterScopedData|memoriesLoaded|classicMemoriesLoaded)\b/.test(branching.replace(/^\/\/.*$/gm, '')), 'no direct guard access in code');
     assert.ok(!branching.includes('\ndb ?') && !branching.includes(' db ? db.deleteFragments'), 'no direct db binding access');
     assert.ok(branching.includes('return { createStoryBranch };'));
@@ -192,7 +193,9 @@ test('v6 L2: branch memory is a covers ⊆ survivors filter (zero API)', () => {
     // In-memory state and rollback follow the same pattern as summaries.
     assert.ok(branching.includes('setMemoryLedger(branchLedger ? cloneForStorage(branchLedger) : null);'));
     assert.ok(branching.includes('setMemoryLedger(previousState.ledger);'));
-    assert.ok(branching.includes("deleteScopedStoredValue('memory_ledger', createdBranch.branchScopeId)"));
+    // P2-A: the rollback wipe (including the ledger key) rides the registry
+    // helper — coverage asserted in tests/scoped-keys-registry.test.mjs.
+    assert.ok(branching.includes('deleteBranchSubtreeData(scopedKeysStorage, [createdBranch.branchScopeId])'));
     assert.ok(app.includes('memoryLedger,') && app.includes('setMemoryLedger,'), 'ledger refs bridged into useStoryBranching');
     // Ledger loaders wired at both scope entry points.
     assert.ok(app.includes('await loadMemoryLedger(characterId);'));
@@ -220,8 +223,10 @@ test('v6 L2: forks of forks filter recursively (no post-fork leakage)', () => {
 });
 
 test('v6: branch deletion clears the memory ledger', () => {
-    const flatMapStart = app.indexOf("const scopeIds = deleteIds.map(branchId => getStoryBranchScopeId(char.uuid, branchId));");
-    assert.ok(flatMapStart > 0, 'branch deletion cleanup block found');
-    const flatMapBlock = app.slice(flatMapStart, flatMapStart + 800);
-    assert.ok(flatMapBlock.includes("deleteScopedStoredValue('memory_ledger', scopeId)"), 'branch deletion clears ledger');
+    const cleanupStart = app.indexOf("const scopeIds = deleteIds.map(branchId => getStoryBranchScopeId(char.uuid, branchId));");
+    assert.ok(cleanupStart > 0, 'branch deletion cleanup block found');
+    const cleanupBlock = app.slice(cleanupStart, cleanupStart + 400);
+    // P2-A: the whole wipe goes through deleteBranchSubtreeData; the ledger
+    // family is covered by the registry contract.
+    assert.ok(cleanupBlock.includes('deleteBranchSubtreeData(scopedKeysStorage, scopeIds)'), 'branch deletion wipes scopes via the registry helper');
 });

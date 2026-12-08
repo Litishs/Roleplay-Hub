@@ -44,7 +44,13 @@ const buildChatIntegrityReport = (auditRows, characters, branchesByCharacterId =
         };
         let reason = null;
         if (!owner || !knownUuids.has(owner)) {
-            reason = 'character_missing';
+            // Numeric owner ids are the pre-uuid chat rows that 3ff22ad keeps
+            // alive as the permanent backup layer (the migration-on-read
+            // copies them into uuid scopes and leaves them in place) — they
+            // would otherwise report character_missing forever. Classify them
+            // separately (plan §5.6) so the orphan list stays a clean
+            // signal for real wipe residue (D2's manual cleanup list).
+            reason = /^\d+$/.test(owner) ? 'legacy_numeric' : 'character_missing';
         } else if (isBranch) {
             const branchIds = (branchesByCharacterId?.[owner] || [])
                 .map(branch => String(branch?.id || ''));

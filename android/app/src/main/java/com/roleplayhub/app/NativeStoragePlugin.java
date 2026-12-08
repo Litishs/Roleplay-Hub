@@ -46,6 +46,8 @@ import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Date;
 import java.util.Iterator;
 import java.util.Locale;
@@ -125,6 +127,32 @@ public class NativeStoragePlugin extends Plugin {
             call.resolve(result);
         } catch (Exception error) {
             call.reject("Unable to read value", error);
+        }
+    }
+
+    /**
+     * Batched kv read in one bridge round-trip (data-safety P2-B): the
+     * per-character load path reads the index and every card key with a
+     * single call. keys = ["key", ...]; resolves { items: [{ key, json|null
+     * }, ...] } in the caller's key order. Each key is read through its own
+     * SQLiteStatement (simpleQueryForString) — the same CursorWindow bypass
+     * as kvGet — so a missing key resolves as json=null instead of failing
+     * the whole batch.
+     */
+    @PluginMethod
+    public void kvGetMany(PluginCall call) {
+        JSArray keys = call.getArray("keys");
+        if (keys == null || keys.length() == 0) { call.reject("keys are required"); return; }
+        try {
+            List<String> keyList = new ArrayList<>();
+            for (int index = 0; index < keys.length(); index++) {
+                keyList.add(keys.getString(index));
+            }
+            JSObject result = new JSObject();
+            result.put("items", database.getValues(keyList));
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Unable to read values", error);
         }
     }
 

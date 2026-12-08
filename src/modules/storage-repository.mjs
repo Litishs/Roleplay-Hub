@@ -63,7 +63,7 @@
 
     const failedReads = new Set();
     const arrayKeys = new Set([
-        'rp_hub_characters', 'rp_hub_presets', 'rp_hub_preset_groups',
+        'rp_hub_character_index', 'rp_hub_presets', 'rp_hub_preset_groups',
         'rp_hub_deleted_default_presets', 'rp_hub_deleted_default_v2_presets',
         'rp_hub_global_regex', 'rp_hub_regex',
         'rp_hub_global_worldinfo', 'rp_hub_worldinfo', 'rp_hub_global_ui_templates',
@@ -95,8 +95,16 @@
     };
 
     const validateStoredShape = (key, value) => {
-        if ((arrayKeys.has(String(key)) && !Array.isArray(value))
-            || (objectKeys.has(String(key)) && !isObjectRecord(value))) {
+        const storageKey = String(key);
+        if ((arrayKeys.has(storageKey) && !Array.isArray(value))
+            || (objectKeys.has(storageKey) && !isObjectRecord(value))) {
+            throw readError(key, 'STORAGE_INVALID_SHAPE');
+        }
+        // Data-safety P2-B: per-character card rows. The legacy
+        // rp_hub_characters blob leaves arrayKeys (it is frozen after
+        // migration and only read by the migration path, which Array.isArray
+        // checks on its own); every per-card key must hold an object.
+        if (storageKey.startsWith('rp_hub_character_card_') && !isObjectRecord(value)) {
             throw readError(key, 'STORAGE_INVALID_SHAPE');
         }
     };
@@ -282,6 +290,42 @@
                 }
                 return restoreSecrets(value, secrets);
             });
+        },
+
+        /**
+         * Batched get for N keys in one bridge round-trip (data-safety P2-B):
+         * the per-character load path reads every card key with a single
+         * native call. Order-preserving — results[i] corresponds to keys[i].
+         * Per-key semantics match get(): a missing key yields
+         * { key, value: undefined }; corrupt JSON or a bad shape records the
+         * per-key read failure (write-ban for that key only) and comes back
+         * as { key, value: undefined, error } instead of failing the batch,
+         * so one bad card cannot take down the roster (the 10-19 structural
+         * fix). Bridge-level failures still throw — that is a global
+         * condition. Secret-bearing keys must go through get(): batch reads
+         * do not touch the secret channel.
+         */
+        async getMany(keys) {
+            await this.init();
+            const list = (Array.isArray(keys) ? keys : []).map(key => String(key));
+            if (!list.length) return [];
+            list.forEach(key => {
+                if (isSecretBearingKey(key)) {
+                    throw new Error(`[StorageRepository] getMany rejected: secret-bearing key "${key}" must be read through get()`);
+                }
+            });
+            const plugin = nativePlugin();
+            const response = plugin
+                ? await plugin.kvGetMany({ keys: list })
+                : { items: list.map(key => ({ key, json: kvFallbackGet(key) })) };
+            const items = Array.isArray(response?.items) ? response.items : [];
+            const jsonByKey = new Map(items.map(item => [String(item?.key), item?.json ?? null]));
+            return Promise.all(list.map(key => protectedRead(key, async () => {
+                const value = parseJson(jsonByKey.has(key) ? jsonByKey.get(key) : null, undefined, key);
+                if (value === undefined) return undefined;
+                validateStoredShape(key, value);
+                return value;
+            }).then(value => ({ key, value })).catch(error => ({ key, value: undefined, error }))));
         },
 
         async remove(key) {

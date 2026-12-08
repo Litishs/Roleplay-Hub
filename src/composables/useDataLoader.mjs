@@ -25,10 +25,14 @@ export function useDataLoader(deps) {
         // storage layer
         initDB,
         getStoredValue,
-        setStoredValue,
+        getStoredMany,
+        characterCardStorageKey,
+        characterStore,
         // (getScopedStoredValue/setScopedStoredValue/deleteScopedStoredValue
         // left the deps list with the fire-and-forget chat copy — legacy
-        // migration now lives in loadStoredChatHistory)
+        // migration now lives in loadStoredChatHistory; setStoredValue left
+        // with the P2-B per-row persistence — characters write back through
+        // the characterStore single writer)
         // domain state
         characters,
         settings,
@@ -75,6 +79,46 @@ export function useDataLoader(deps) {
         showToast
     } = deps;
 
+    // Shared per-card startup normalizer (uuid / createdAt / scenario /
+    // worldinfo / regex / UI templates). Mutates the card in place, returns
+    // whether anything changed. Used by both load branches so normalization
+    // always precedes the first per-row write (plan §5.3: one landing).
+    const normalizeLoadedCharacter = (char, index, total) => {
+        let migrated = false;
+        if (!char.uuid) {
+            // Data-safety root-fix (2026-12-08): the old fire-and-forget
+            // index→uuid chat copy lived here. It could strand data forever —
+            // the uuid was persisted before the un-awaited copy finished, so
+            // a crash in between gated this branch out forever with an empty
+            // uuid-scope chat. Legacy migration now lives in
+            // loadStoredChatHistory (migration-on-read): awaited, idempotent,
+            // retried every launch until it lands. Numeric rows are kept as a
+            // backup after the copy. D10: a uuid assigned during migration
+            // also pairs with 3ff22ad — the fresh uuid scope is empty, so the
+            // first entry into the character deterministically adopts the
+            // legacy numeric chat rows.
+            char.uuid = generateUUID();
+            migrated = true;
+        }
+        if (!char.createdAt) {
+            // Use a slightly offset timestamp based on index to preserve some order for old cards
+            char.createdAt = Date.now() - (total - index) * 1000;
+            migrated = true;
+        }
+        if (Object.prototype.hasOwnProperty.call(char, 'scenario')) {
+            delete char.scenario;
+            migrated = true;
+        }
+        if (Array.isArray(char.worldInfo)) {
+            char.worldInfo = char.worldInfo.map(normalizeWorldInfoEntry).filter(entry => entry.scope !== 'global');
+        }
+        if (Array.isArray(char.regexScripts)) {
+            char.regexScripts = char.regexScripts.map(script => normalizeRegexScript(script, 'character')).filter(script => script.scope !== 'global');
+        }
+        normalizeCharacterUiTemplates(char);
+        return migrated;
+    };
+
     const loadData = async () => {
         try {
                 await initDB();
@@ -85,8 +129,11 @@ export function useDataLoader(deps) {
                 // ~19 sequential IndexedDB round-trips. The synchronous
                 // processing below keeps the original sequential order and is
                 // semantically identical to the previous per-key awaits.
+                // P2-B: the character roster is keyed by the index — the
+                // legacy rp_hub_characters blob is only read on the
+                // migration/fresh-install branch below, never on steady state.
                 const [
-                    savedChars,
+                    savedCharIndex,
                     savedSettings,
                     savedPresets,
                     savedPresetGroups,
@@ -108,7 +155,7 @@ export function useDataLoader(deps) {
                     savedMemorySettings,
                     savedTokenUsageHistory
                 ] = await Promise.all([
-                    getStoredValue('characters'),
+                    getStoredValue('character_index'),
                     getStoredValue('settings'),
                     getStoredValue('presets'),
                     getStoredValue('preset_groups'),
@@ -131,46 +178,72 @@ export function useDataLoader(deps) {
                     getStoredValue('token_usage_history')
                 ]);
 
-                // Load from DB
-                if (savedChars) {
-                    // Migration: Ensure all characters have a UUID and createdAt
-                    let migrated = false;
-                    characters.value = savedChars.filter(char => char).map((char, index) => {
-                        if (!char.uuid) {
-                            // Data-safety root-fix (2026-12-08): the old
-                            // fire-and-forget index→uuid chat copy lived here.
-                            // It could strand data forever — the uuid was
-                            // persisted before the un-awaited copy finished, so
-                            // a crash in between gated this branch out forever
-                            // with an empty uuid-scope chat. Legacy migration
-                            // now lives in loadStoredChatHistory (migration-
-                            // on-read): awaited, idempotent, retried every
-                            // launch until it lands. Numeric rows are kept as
-                            // a backup after the copy.
-                            char.uuid = generateUUID();
-                            migrated = true;
+                // Load from DB — per-row characters (data-safety P2-B, plan §5.3).
+                //   index present   → one batched bridge read for every card
+                //                     key; a missing or corrupt card journals
+                //                     card_missing (uuid length only — zero
+                //                     plaintext) and is skipped: the blast
+                //                     radius is one card, not the roster.
+                //   index missing,
+                //   legacy blob in  → one-shot migration: cards normalized
+                //                     FIRST, then every card key + the index
+                //                     land in one atomic transaction; the
+                //                     journal notes legacy_characters_migrated;
+                //                     the blob is frozen from then on (D9 —
+                //                     never written again, deletion is P2-E).
+                //                     Interrupted runs re-run idempotently
+                //                     (CONFLICT_REPLACE) while the index is
+                //                     still missing.
+                //   index missing,
+                //   no blob         → fresh install: empty index; the legacy
+                //                     blob is never touched.
+                let normalizationDirty = false;
+                if (Array.isArray(savedCharIndex)) {
+                    const cardKeys = savedCharIndex
+                        .filter(entry => entry && entry.uuid)
+                        .map(entry => characterCardStorageKey(String(entry.uuid)));
+                    const results = await getStoredMany(cardKeys);
+                    const loadedCards = [];
+                    for (const result of results) {
+                        if (result.error || result.value === undefined) {
+                            globalThis.RPHRequestDiagnostics?.logStorageEvent?.('card_missing', { keyChars: result.key.length });
+                            continue;
                         }
-                        if (!char.createdAt) {
-                            // Use a slightly offset timestamp based on index to preserve some order for old cards
-                            char.createdAt = Date.now() - (savedChars.length - index) * 1000;
-                            migrated = true;
-                        }
-                        if (Object.prototype.hasOwnProperty.call(char, 'scenario')) {
-                            delete char.scenario;
-                            migrated = true;
-                        }
-                        if (Array.isArray(char.worldInfo)) {
-                            char.worldInfo = char.worldInfo.map(normalizeWorldInfoEntry).filter(entry => entry.scope !== 'global');
-                        }
-                        if (Array.isArray(char.regexScripts)) {
-                            char.regexScripts = char.regexScripts.map(script => normalizeRegexScript(script, 'character')).filter(script => script.scope !== 'global');
-                        }
-                        normalizeCharacterUiTemplates(char);
+                        loadedCards.push(result.value);
+                    }
+                    characters.value = loadedCards.filter(char => char).map((char, index) => {
+                        if (normalizeLoadedCharacter(char, index, loadedCards.length)) normalizationDirty = true;
                         return char;
                     });
-                    if (migrated) {
-                        await setStoredValue('characters', characters.value);
+                    // The loaded cards ARE the persisted state — seed the
+                    // dirty-detection baseline from them.
+                    characterStore.rebuildBaseline();
+                } else if (savedCharIndex === undefined) {
+                    const legacyChars = await getStoredValue('characters');
+                    if (Array.isArray(legacyChars)) {
+                        characters.value = legacyChars.filter(char => char).map((char, index) => {
+                            if (normalizeLoadedCharacter(char, index, legacyChars.length)) normalizationDirty = true;
+                            return char;
+                        });
+                        // Normalization happened before the write — one
+                        // landing, no separate writeback needed.
+                        normalizationDirty = false;
+                        await characterStore.migrateLegacyCharacters(characters.value);
+                    } else if (legacyChars === undefined || legacyChars === null) {
+                        // Absent or degenerate (JSON null) blob — the old
+                        // `if (savedChars)` treated both as "no roster".
+                        await characterStore.writeEmptyIndex();
+                        characters.value = [];
+                    } else {
+                        throw new Error('[loadData] legacy characters blob is not an array');
                     }
+                }
+                // Load-time normalization writeback (old write site 5) now
+                // rides the single writer: only the touched cards land. On
+                // the migration path the normalized cards were already
+                // written above, so nothing is dirty here.
+                if (normalizationDirty) {
+                    await characterStore.persistCharactersNow();
                 }
 
                 if (savedSettings) {
