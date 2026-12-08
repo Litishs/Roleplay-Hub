@@ -13,6 +13,7 @@ const createRepository = async () => {
     async kvSet({ key, json }) { kv.set(key, json); },
     async kvSetMany({ items }) { items.forEach(({ key, json }) => kv.set(key, json)); },
     async kvGet({ key }) { return { json: kv.get(key) ?? null }; },
+    async kvGetMany({ keys }) { return { items: keys.map(key => ({ key, json: kv.get(key) ?? null })) }; },
     async kvRemove({ key }) { kv.delete(key); },
     async secretSet({ key, value }) { secrets.set(key, value); },
     async secretGet({ key }) { return { value: secrets.get(key) ?? null }; },
@@ -134,17 +135,98 @@ test('corrupt JSON is preserved and cannot be overwritten after a failed read', 
 test('missing records allow defaults while present empty or wrongly shaped records fail', async () => {
   const { repository, kv } = await createRepository();
   assert.equal(await repository.get('rp_hub_characters'), undefined);
-  for (const raw of ['', ' ', 'null', '{}', '"text"']) {
+  // Invalid JSON still rejects for the frozen blob; valid non-array JSON no
+  // longer does (P2-B: it left the array whitelist — D9 freeze, the only
+  // reader is the migration path which Array.isArray-checks itself).
+  for (const raw of ['', ' ']) {
     kv.set('rp_hub_characters', raw);
     await assert.rejects(repository.get('rp_hub_characters'));
     assert.equal(kv.get('rp_hub_characters'), raw);
   }
-  kv.set('rp_hub_characters', '[]');
-  assert.equal((await repository.get('rp_hub_characters')).length, 0);
+  kv.set('rp_hub_characters', '{}');
+  assert.deepEqual(JSON.parse(JSON.stringify(await repository.get('rp_hub_characters'))), {},
+    'the frozen blob is no longer shape-gated');
   for (const key of ['rp_hub_settings', 'rp_hub_user', 'rp_hub_memory_settings']) {
     kv.set(key, '[]');
     await assert.rejects(repository.get(key), error => error.code === 'STORAGE_INVALID_SHAPE');
   }
+  kv.set('rp_hub_character_index', '{}');
+  await assert.rejects(repository.get('rp_hub_character_index'), error => error.code === 'STORAGE_INVALID_SHAPE');
+  kv.set('rp_hub_character_index', '[]');
+  assert.deepEqual(JSON.parse(JSON.stringify(await repository.get('rp_hub_character_index'))), []);
+  kv.set('rp_hub_character_card_abc', '[]');
+  await assert.rejects(repository.get('rp_hub_character_card_abc'), error => error.code === 'STORAGE_INVALID_SHAPE');
+  kv.set('rp_hub_character_card_abc', '{"uuid":"abc"}');
+  assert.deepEqual(JSON.parse(JSON.stringify(await repository.get('rp_hub_character_card_abc'))), { uuid: 'abc' });
+});
+
+test('getMany returns order-preserving per-key results without failing the batch', async () => {
+  const { repository, kv } = await createRepository();
+  kv.set('rp_hub_character_card_a', '{"uuid":"a"}');
+  kv.set('rp_hub_character_card_bad', '{"uuid":');           // corrupt JSON
+  kv.set('rp_hub_character_card_shape', '[]');                // wrong shape
+  const results = Array.from(await repository.getMany([
+    'rp_hub_character_card_a',
+    'rp_hub_character_card_missing',
+    'rp_hub_character_card_bad',
+    'rp_hub_character_card_shape',
+    'rp_hub_character_card_z'
+  ]));
+  assert.equal(results.length, 5, 'one result per requested key');
+  assert.deepEqual(results.map(r => r.key), [
+    'rp_hub_character_card_a',
+    'rp_hub_character_card_missing',
+    'rp_hub_character_card_bad',
+    'rp_hub_character_card_shape',
+    'rp_hub_character_card_z'
+  ], 'results preserve the caller key order');
+  assert.deepEqual(JSON.parse(JSON.stringify(results[0].value)), { uuid: 'a' });
+  assert.equal(results[1].value, undefined, 'a missing key degrades to undefined');
+  assert.equal(results[1].error, undefined);
+  assert.equal(results[2].error.code, 'STORAGE_INVALID_JSON');
+  assert.equal(results[3].error.code, 'STORAGE_INVALID_SHAPE');
+  assert.equal(results[4].value, undefined, 'a missing key at the tail stays undefined');
+});
+
+test('a corrupt card key blocks writes for that key only — never the roster', async () => {
+  const { repository, kv } = await createRepository();
+  kv.set('rp_hub_character_card_bad', '{"uuid":');
+  await repository.getMany(['rp_hub_character_card_bad', 'rp_hub_character_card_ok']);
+  await assert.rejects(
+    () => repository.set('rp_hub_character_card_bad', { uuid: 'bad' }),
+    error => error.code === 'STORAGE_WRITE_BLOCKED'
+  );
+  await repository.set('rp_hub_character_card_ok', { uuid: 'ok' });
+  assert.deepEqual(JSON.parse(kv.get('rp_hub_character_card_ok')), { uuid: 'ok' },
+    'an unrelated card key stays writable (per-key write ban, plan §5.2)');
+});
+
+test('getMany rejects secret-bearing keys and propagates bridge failures', async () => {
+  const { repository, plugin } = await createRepository();
+  await assert.rejects(
+    () => repository.getMany(['rp_hub_settings']),
+    /secret-bearing key/,
+    'batch reads do not touch the secret channel — those keys go through get()'
+  );
+  plugin.kvGetMany = async () => { throw new Error('Synthetic bridge failure'); };
+  await assert.rejects(() => repository.getMany(['rp_hub_presets']), /Synthetic bridge failure/,
+    'a bridge-level failure is global and throws');
+});
+
+test('getMany rides one kvGetMany bridge call and falls back to localStorage reads', async () => {
+  const { repository, kv, plugin } = await createRepository();
+  let kvGetManyCalls = 0;
+  const original = plugin.kvGetMany;
+  plugin.kvGetMany = async (args) => {
+    kvGetManyCalls += 1;
+    assert.deepEqual(args.keys, ['k1', 'k2'], 'the requested keys ride the bridge verbatim');
+    return original(args);
+  };
+  kv.set('k1', '{"a":1}');
+  const results = Array.from(await repository.getMany(['k1', 'k2']));
+  assert.equal(kvGetManyCalls, 1, 'exactly one bridge round-trip');
+  assert.deepEqual(JSON.parse(JSON.stringify(results[0].value)), { a: 1 });
+  assert.equal(results[1].value, undefined, 'a missing key degrades to undefined');
 });
 
 test('secret parse failures block public and secret replacement without logging the payload', async () => {
@@ -265,12 +347,37 @@ test('saveData persists the global kv keys through one setStoredMany batch', asy
   const to = app.indexOf('await setStoredMany(kvEntries);', from);
   assert.ok(from >= 0 && to > from, 'saveData builds one kv batch');
   const batch = app.slice(from, to);
-  for (const name of ['characters', 'settings', 'presets', 'preset_groups', 'preset_definitions_version',
+  // P2-B: characters are NOT in the batch anymore — they ride the single
+  // per-row writer right after it (still inside segment A).
+  assert.ok(!batch.includes("'characters'"), 'the roster blob left the global kv batch');
+  const afterBatch = app.slice(to, app.indexOf('} catch (e)', to));
+  assert.match(afterBatch, /await characterStore\.persistCharactersNow\(\)/,
+    'the per-row writer runs inside segment A after the batch');
+  for (const name of ['settings', 'presets', 'preset_groups', 'preset_definitions_version',
     'deleted_default_presets', 'regex', 'global_regex', 'worldinfo', 'global_worldinfo',
     'worldinfo_settings', 'global_ui_templates', 'active_tools', 'user', 'user_profiles', 'active_profile_id']) {
     assert.ok(batch.includes(`'${name}'`), `key ${name} rides the batch`);
   }
   assert.match(batch, /if \(_initComplete\)/, 'persona keys stay gated on init completion');
+});
+
+test('native kvGetMany reads every key through SQLiteStatement, never a Cursor (P2-B)', async () => {
+  const [pluginSource, dbSource] = await Promise.all([
+    readFile(new URL('../android/app/src/main/java/com/roleplayhub/app/NativeStoragePlugin.java', import.meta.url), 'utf8'),
+    readFile(new URL('../android/app/src/main/java/com/roleplayhub/app/RoleplayDatabase.java', import.meta.url), 'utf8')
+  ]);
+  assert.match(pluginSource, /public void kvGetMany\(PluginCall call\)/, 'the plugin exposes the batched read');
+  assert.match(pluginSource, /database\.getValues\(keyList\)/);
+  assert.match(pluginSource, /keys are required/, 'empty key lists are rejected');
+  const from = dbSource.indexOf('JSONArray getValues(List<String> keys)');
+  const to = dbSource.indexOf('void removeValue(String key)', from);
+  assert.ok(from >= 0 && to > from, 'getValues exists');
+  const getValues = dbSource.slice(from, to);
+  assert.match(getValues, /simpleQueryForString/, 'values bypass the CursorWindow (the 10-19 red line)');
+  assert.match(getValues, /catch \(SQLiteDoneException noRow\)/, 'a missing key resolves as null, not a batch failure');
+  assert.ok(!getValues.includes('Cursor'), 'zero Cursor queries inside getValues');
+  assert.match(getValues, /for \(int index = 0/, 'every key is read through its own statement');
+  assert.match(getValues, /JSONObject\.NULL/, 'missing keys carry an explicit null json');
 });
 
 test('native durability details: atomic media write and synchronous secret commits', async () => {
