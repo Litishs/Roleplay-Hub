@@ -100,6 +100,40 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
         }
     }
 
+    /**
+     * Batched kv read: one bridge round-trip for N keys, preserving the
+     * caller's key order. Data-safety P2-B (plan §5.2): per-character card
+     * keys are read in a single call during startup, so the load path must
+     * keep the same guarantees as getValue — every key goes through its own
+     * SQLiteStatement (simpleQueryForString), never a Cursor query, because a
+     * single kv row can exceed the 2MB CursorWindow (the >1MB character JSON
+     * incident). A missing key yields json = null rather than failing the
+     * batch: the caller decides per key whether that is fatal.
+     */
+    JSONArray getValues(List<String> keys) throws JSONException {
+        JSONArray result = new JSONArray();
+        SQLiteStatement statement = getReadableDatabase().compileStatement("SELECT json FROM kv_store WHERE key = ?");
+        try {
+            for (int index = 0; index < keys.size(); index++) {
+                String key = keys.get(index);
+                String json = null;
+                try {
+                    statement.bindString(1, key);
+                    json = statement.simpleQueryForString();
+                } catch (SQLiteDoneException noRow) {
+                    json = null;
+                }
+                JSONObject item = new JSONObject();
+                item.put("key", key);
+                item.put("json", json == null ? JSONObject.NULL : json);
+                result.put(item);
+            }
+        } finally {
+            statement.close();
+        }
+        return result;
+    }
+
     void removeValue(String key) {
         getWritableDatabase().delete("kv_store", "key = ?", new String[]{key});
     }
