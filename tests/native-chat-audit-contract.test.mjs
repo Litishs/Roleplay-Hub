@@ -93,6 +93,27 @@ test('buildChatIntegrityReport tolerates empty and malformed audit rows', async 
     assert.equal(report.orphan[0].messages, 0, 'non-numeric counts degrade to 0');
 });
 
+test('numeric scope ids classify as legacy_numeric, not character_missing (P2-B §5.6)', async () => {
+    const integrity = await loadChatIntegrity();
+    // Numeric scopes are the pre-uuid chat rows that the migration-on-read
+    // keeps as the permanent backup layer — they are expected residents, not
+    // wipe residue, so they must not pollute the character_missing list.
+    const rows = [
+        { characterId: '0', messages: 5, positions: 5, latestSaved: 1000 },
+        { characterId: '12', messages: 3, positions: 3, latestSaved: 1001 },
+        { characterId: '0__branch__1', messages: 2, positions: 2, latestSaved: 1002 },
+        { characterId: 'a1b2', messages: 1, positions: 1, latestSaved: 1003 }
+    ];
+    const report = JSON.parse(JSON.stringify(integrity.buildChatIntegrityReport(rows, [], {})));
+    assert.equal(report.orphan.length, 4);
+    const reasons = Object.fromEntries(report.orphan.map(r => [r.scopeId, r.reason]));
+    assert.equal(reasons['0'], 'legacy_numeric');
+    assert.equal(reasons['12'], 'legacy_numeric');
+    assert.equal(reasons['a1b2'], 'character_missing', 'alphanumeric ids stay true orphans');
+    // A numeric branch scope under a numeric owner is still legacy-shaped.
+    assert.equal(reasons['0__branch__1'], 'legacy_numeric');
+});
+
 test('chatAudit is a read-only aggregate SQL exposed through the plugin bridge', () => {
     const from = databaseSource.indexOf('JSONArray chatAudit()');
     assert.ok(from >= 0, 'RoleplayDatabase exposes chatAudit');
