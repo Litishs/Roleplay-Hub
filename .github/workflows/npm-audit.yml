@@ -8,6 +8,9 @@ name: Dependency audit
 #   because the dev toolchain (Tailwind 3 -> braces/chokidar/micromatch) carried
 #   unpatchable advisories; since vite 8.4.0 / happy-dom 21.0.4 those remaining
 #   findings are all moderate, which stays below the high threshold.
+#   The 2026-12 node-tar batch broke it again; package.json overrides tar to
+#   ^8.1.5 (7.x is unpatched) and cross-spawn was updated in range, so the
+#   full scan is green again.
 on:
   schedule:
     - cron: '0 3 * * 1'
