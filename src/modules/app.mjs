@@ -9287,20 +9287,26 @@ const __app = createApp({
         const loadStoredChatHistory = async (char, fallbackIndex = null, storyScopeId = getCurrentStoryBranchScopeId() || char?.uuid) => {
             const scopeId = storyScopeId || char?.uuid;
             let savedChat = await getStoredChatHistoryWithRetry(scopeId);
-            if (savedChat === undefined && scopeId === char?.uuid && Number.isInteger(fallbackIndex)) {
-                savedChat = await getStoredChatHistoryWithRetry(fallbackIndex);
-                if (Array.isArray(savedChat) && savedChat.length) {
-                    // D6 (2026-12-07): the legacy numeric-scope fallback is under
-                    // observation — zero hits over a release cycle means it can
-                    // be deleted (plan §6.4, P2). Journal hits so the period is
-                    // measurable; deletion stays out of scope for now.
-                    globalThis.RPHRequestDiagnostics?.logStorageEvent?.('legacy_scope_fallback_hit', { chatScopeId: scopeId });
+            // Deterministic legacy migration (data-safety root-fix, 2026-12-08
+            // maintainer ruling — supersedes the D6 observe-then-delete plan):
+            // an EMPTY uuid scope with surviving index-based rows means
+            // pre-uuid data. Write it through to the uuid scope in one atomic
+            // replaceChat and keep the numeric rows as a backup. Idempotent
+            // (fires only while the uuid scope is empty) and retried on every
+            // launch until it lands, so a mid-migration kill can never strand
+            // old chats the way the old fire-and-forget copy in useDataLoader
+            // could. Note the previous `savedChat === undefined` fallback gate
+            // was dead code: db.loadChat returns [] (never undefined) for a
+            // missing scope, so the numeric rescue path has been unreachable
+            // since the storage-repository refactor.
+            if (Array.isArray(savedChat) && savedChat.length === 0
+                && scopeId === char?.uuid && Number.isInteger(fallbackIndex)) {
+                const legacyChat = await getStoredChatHistoryWithRetry(fallbackIndex);
+                if (Array.isArray(legacyChat) && legacyChat.length) {
+                    await setScopedStoredValue('chat', char.uuid, legacyChat);
+                    globalThis.RPHRequestDiagnostics?.logStorageEvent?.('legacy_scope_migrated', { chatScopeId: scopeId, count: legacyChat.length });
+                    savedChat = legacyChat;
                 }
-            }
-            if (savedChat === undefined) {
-                const initial = createInitialChatHistory(char);
-                resetPersistedChatBaseline(scopeId, []);
-                return initial;
             }
             if (!Array.isArray(savedChat)) {
                 throw new TypeError('保存的聊天记录格式不是数组');

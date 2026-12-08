@@ -634,15 +634,23 @@ test('write_blocked is journaled at the repository assertWritable choke point', 
   assert.match(body, /keyChars: storageKey\.length/, 'only the key length is reported');
 });
 
-test('D6: the legacy numeric-scope fallback journals its hits for observation', async () => {
+test('legacy numeric-scope migration: read-through writes the uuid scope and journals the event', async () => {
   const app = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
   const from = app.indexOf('const loadStoredChatHistory');
   assert.ok(from >= 0);
   const to = app.indexOf('const DEFAULT_USER_REGEX_NAME', from);
   assert.ok(to > from);
   const body = app.slice(from, to);
-  assert.match(body, /legacy_scope_fallback_hit/,
-    'fallback hits are journaled (D6 observation, deletion stays P2)');
-  assert.ok(body.indexOf('getStoredChatHistoryWithRetry(fallbackIndex)') < body.indexOf('legacy_scope_fallback_hit'),
-    'the hit is recorded after the legacy read actually returns data');
+  assert.match(body, /savedChat\.length === 0/,
+    'migration is gated on an empty uuid scope (idempotent, retried every launch)');
+  const legacyRead = body.indexOf('getStoredChatHistoryWithRetry(fallbackIndex)');
+  const writeThrough = body.indexOf("await setScopedStoredValue('chat', char.uuid, legacyChat)");
+  assert.ok(legacyRead >= 0 && writeThrough > legacyRead,
+    'the legacy read is followed by a write-through to the uuid scope');
+  assert.match(body, /legacy_scope_migrated/,
+    'the migration is journaled (success event, no observation period)');
+  assert.doesNotMatch(body, /if \(savedChat === undefined\)/,
+    'the old undefined gate is gone — dead code: db.loadChat returns [] for missing scopes');
+  assert.doesNotMatch(body, /legacy_scope_fallback_hit/,
+    'the D6 observation instrumentation is retired together with the dead fallback');
 });
