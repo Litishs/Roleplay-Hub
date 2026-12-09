@@ -4,7 +4,6 @@
     const nativePlugin = () => window.Capacitor?.Plugins?.NativeStorage || null;
     const memoryStore = new Map();
     const memoryChats = new Map();
-    const memoryFragments = new Map();
     const memorySecrets = new Map();
 
     // Degraded backend for non-native environments (browser dev / future web
@@ -59,7 +58,9 @@
     let initPromise = null;
     // loadFragments/applyFragments 已删除：全仓零调用方，且
     // tests/story-branch-contract.test.mjs 明确断言 fact fragment persistence
-    // "stays removed"。memoryFragments Map 保留（deleteFragments 仍在使用）。
+    // "stays removed"。fragments 删除通道也已随 P2-C 退役（表在 DATABASE
+    // VERSION 3 DROP、原生桥方法与仓库方法一并移除，见
+    // tests/native-chat-audit-contract.test.mjs 的反向断言）。
 
     const failedReads = new Set();
     const arrayKeys = new Set([
@@ -404,17 +405,6 @@
             const plugin = nativePlugin();
             if (plugin) await plugin.chatDelete({ characterId: String(characterId) });
             else chatFallbackRemove(String(characterId));
-        },
-
-        async deleteFragments(characterId) {
-            await this.init();
-            // Parity with deleteChat: a scope whose read previously failed must
-            // not be mutated. The fragment read path is currently dormant, so
-            // this mainly guards future callers.
-            assertWritable(`fragments:${characterId}`);
-            const plugin = nativePlugin();
-            if (plugin) await plugin.memoryDelete({ characterId: String(characterId) });
-            else memoryFragments.delete(String(characterId));
         },
 
         async writeMediaDataUrl(dataUrl, preferredName = '') {

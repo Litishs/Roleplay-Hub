@@ -18,7 +18,11 @@ import java.util.List;
 
 final class RoleplayDatabase extends SQLiteOpenHelper {
     static final String DATABASE_NAME = "roleplay_hub.db";
-    static final int DATABASE_VERSION = 2;
+    // v3 (data-safety P2-C): the memory_fragments table is retired — its only
+    // remaining call chain was the scope-deletion path; the read/apply side
+    // has been dead code since the fact layer was removed. Old databases are
+    // dropped in onUpgrade, fresh installs never create it.
+    static final int DATABASE_VERSION = 3;
 
     RoleplayDatabase(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -38,17 +42,20 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
         database.execSQL("CREATE TABLE chat_messages (character_id TEXT NOT NULL, message_id TEXT NOT NULL, position INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'final', message_json TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(character_id, message_id))");
         database.execSQL("CREATE INDEX idx_chat_character_position ON chat_messages(character_id, position)");
         database.execSQL("CREATE TABLE media (id TEXT PRIMARY KEY NOT NULL, relative_path TEXT NOT NULL UNIQUE, mime_type TEXT, byte_size INTEGER NOT NULL DEFAULT 0, sha256 TEXT, created_at INTEGER NOT NULL)");
+        // app_meta is kept (C2: future schema metadata may live here); the
+        // schema_version row it used to seed had zero readers and drifted from
+        // DATABASE_VERSION, so it is no longer written.
         database.execSQL("CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)");
-        database.execSQL("CREATE TABLE memory_fragments (character_id TEXT NOT NULL, kind TEXT NOT NULL, fragment_id TEXT NOT NULL, fragment_json TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(character_id, kind, fragment_id))");
-        database.execSQL("CREATE INDEX idx_memory_fragments_character ON memory_fragments(character_id, kind)");
-        database.execSQL("INSERT INTO app_meta(key, value) VALUES('schema_version', '1')");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
-        if (oldVersion < 2) {
-            database.execSQL("CREATE TABLE IF NOT EXISTS memory_fragments (character_id TEXT NOT NULL, kind TEXT NOT NULL, fragment_id TEXT NOT NULL, fragment_json TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(character_id, kind, fragment_id))");
-            database.execSQL("CREATE INDEX IF NOT EXISTS idx_memory_fragments_character ON memory_fragments(character_id, kind)");
+        // v2's only change was creating the memory_fragments table, which v3
+        // retires — so the whole v1 → v3 path just drops it (IF EXISTS covers
+        // the fresh-table-was-never-created edge).
+        if (oldVersion < 3) {
+            database.execSQL("DROP TABLE IF EXISTS memory_fragments");
+            database.execSQL("DROP INDEX IF EXISTS idx_memory_fragments_character");
         }
     }
 
@@ -314,10 +321,6 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
         } finally {
             database.endTransaction();
         }
-    }
-
-    void deleteMemoryFragments(String characterId) {
-        getWritableDatabase().delete("memory_fragments", "character_id = ?", new String[]{characterId});
     }
 
     void putMedia(String id, String relativePath, String mimeType, long byteSize, String sha256) {

@@ -102,13 +102,14 @@ test('useStoryBranching owns createStoryBranch with rollback and guards', () => 
     // fact-layer guard resets removed with the fact layer (2026-09-06 audit)
     assert.ok(!branching.includes('setFactLoadedCharacterId') && !branching.includes('memoryFacts'), 'fact reset removed');
     // P2-A: the rollback's scope wipe goes through the scoped-keys registry
-    // helper (single-scope subtree delete, families + fragments covered there).
+    // helper (single-scope subtree delete; the six families are covered
+    // there — the fragment channel retired with P2-C).
     assert.ok(branching.includes('deleteBranchSubtreeData(scopedKeysStorage, [createdBranch.branchScopeId])'), 'rollback wipe via registry helper');
     assert.ok(!branching.includes("deleteScopedStoredValue('chat'"), 'no hand-copied family list in the rollback');
     assert.ok(branching.includes('setMemorySummaries(previousState.summaries);'));
     assert.ok(branching.includes('setMemoryProfile(previousState.profile);'));
     assert.ok(!/_(isApplyingCharacterScopedData|memoriesLoaded|classicMemoriesLoaded)\b/.test(branching.replace(/^\/\/.*$/gm, '')), 'no direct guard access in code');
-    assert.ok(!branching.includes('\ndb ?') && !branching.includes(' db ? db.deleteFragments'), 'no direct db binding access');
+    assert.ok(!branching.includes('\ndb ?'), 'no direct db binding access');
     assert.ok(branching.includes('return { createStoryBranch };'));
 });
 

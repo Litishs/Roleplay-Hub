@@ -335,18 +335,6 @@ public class NativeStoragePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void memoryDelete(PluginCall call) {
-        String characterId = call.getString("characterId");
-        if (characterId == null) { call.reject("characterId is required"); return; }
-        try {
-            database.deleteMemoryFragments(characterId);
-            call.resolve();
-        } catch (Exception error) {
-            call.reject("Unable to delete memory fragments", error);
-        }
-    }
-
-    @PluginMethod
     public void secretSet(PluginCall call) {
         String key = call.getString("key");
         String value = call.getString("value");

@@ -3257,15 +3257,10 @@ const __app = createApp({
 
         // Storage adapter for the scoped-keys registry helpers (data-safety
         // P2-A): the pure orchestration helpers receive this handle instead of
-        // reaching into app state. deleteFragments resolves when the database
-        // is not open yet — parity with the branch-rollback site that ran it
-        // before initDB.
+        // reaching into app state. The fragments channel retired with P2-C —
+        // scopes own exactly the six kv families now.
         const scopedKeysStorage = {
-            deleteScopedStoredValue,
-            deleteFragments: (scopeId) => {
-                const repository = getDb();
-                return repository ? repository.deleteFragments(scopeId) : Promise.resolve();
-            }
+            deleteScopedStoredValue
         };
 
         /* extracted generateUUID */
