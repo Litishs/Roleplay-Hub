@@ -14,7 +14,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-import"></use></svg>
                         <input type="file" accept=".json" @change="importUiTemplates" class="hidden">
                     </label>
-                    <button @click="createUiTemplate" class="settings-create-button" title="新建模板">
+                    <button @click="createUiTemplate" class="settings-icon-button" title="新建模板">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
                         </svg>

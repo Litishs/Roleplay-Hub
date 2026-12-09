@@ -169,7 +169,7 @@ import { useRegexPipeline } from '../composables/useRegexPipeline.mjs';
 import { useStoryBranching } from '../composables/useStoryBranching.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
-import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isEditableElement, isMobileViewport, normalizePresetRole, normalizeTavilyExtractUrl, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripActiveToolCallsFromAssistant, stripCodeBlocksForToolDetection, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
+import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizePresetRole, normalizeTavilyExtractUrl, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripActiveToolCallsFromAssistant, stripCodeBlocksForToolDetection, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, trimMemoryText } from './memory-utils.mjs';
 import { buildBalanceRequests, evaluateBalanceGuard, formatBalance, isBalanceStale, parseBalanceResponses, resolveBalanceProfile } from './provider-balance.mjs';
@@ -2594,9 +2594,16 @@ const __app = createApp({
         };
 
         const initializeSortableList = (elementId, items) => {
+            // Desktop (>=640px) only, matching PresetsPanel (2026-12-06): touch
+            // drag fights scrolling on phones and is hard to discover, so
+            // mobile sorts with the in-card up/down buttons below instead.
+            if (!isDragSortViewport()) return;
             nextTick(() => {
                 const element = document.getElementById(elementId);
-                if (!element || typeof Sortable === 'undefined') return;
+                // Guard against re-binding on every view re-entry (duplicate
+                // Sortable instances would fire onEnd several times per drag).
+                if (!element || typeof Sortable === 'undefined' || element.dataset.rphSortable === '1') return;
+                element.dataset.rphSortable = '1';
                 new Sortable(element, {
                     handle: '.cursor-move',
                     // Reduced-motion users get an instant reorder (motion plan P0).
@@ -2614,6 +2621,19 @@ const __app = createApp({
                 });
             });
         };
+
+        // Mobile adjacent-swap sorting for the flat regex / world-info lists
+        // (same 2026-12-06 decision as presets): phones get explicit ▲▼
+        // buttons on each card, desktop keeps the Sortable wiring above.
+        const moveFlatListItem = (list, index, delta) => {
+            const target = index + delta;
+            if (!list?.value || target < 0 || target >= list.value.length) return;
+            const next = [...list.value];
+            [next[index], next[target]] = [next[target], next[index]];
+            list.value = next;
+        };
+        const moveRegexScript = (index, delta) => moveFlatListItem(regexScripts, index, delta);
+        const moveWorldInfoEntry = (index, delta) => moveFlatListItem(worldInfo, index, delta);
 
         // Keep the conversation entry fresh when the open chat changes shape
         // (new message appended, character switched, history replaced).
@@ -11736,6 +11756,7 @@ const __app = createApp({
             openExportModal, toggleExportSelection, selectAllExportItems, deselectAllExportItems, confirmExport,
             // Regex Methods
             importRegex,
+            moveRegexScript,
             createRegex: () => {
                 editingRegex.id = undefined;
                 editingRegex.data = {
@@ -11809,6 +11830,7 @@ const __app = createApp({
 
             // World Info Methods
             importWorldInfo,
+            moveWorldInfoEntry,
             createWorldInfo: () => {
                 editingWorldInfo.id = undefined;
                 editingWorldInfo.data = {

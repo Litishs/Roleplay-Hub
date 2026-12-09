@@ -205,7 +205,7 @@ test('in-group item sorting is rebuilt for the group view (2026-12-06)', () => {
     // mobile gets adjacent-swap up/down buttons; desktop (>=640px) binds a
     // per-group Sortable with correct granularity.
     assert.ok(!app.includes("presets: ['presets-list'"), 'app.mjs 不再为预设绑旧扁平列表 Sortable');
-    assert.ok(app.includes("regex: ['regex-list', regexScripts]"), '正则/世界书的旧接线保留（仍是扁平列表）');
+    assert.ok(app.includes("regex: ['regex-list', regexScripts]"), '正则/世界书保留扁平容器接线（行为对齐见 2026-12-09 测试）');
     assert.match(panel, /:id="'preset-items-' \+ group\.id"/, '每分组可排序容器');
     assert.match(panel, /movePresetWithinGroup\(item\.index, -1\)/, '上移按钮');
     assert.match(panel, /movePresetWithinGroup\(item\.index, 1\)/, '下移按钮');
@@ -213,4 +213,49 @@ test('in-group item sorting is rebuilt for the group view (2026-12-06)', () => {
     assert.match(panel, /new Sortable\(el, \{/, '分组容器 Sortable 初始化');
     assert.match(panel, /reorderPresetInGroup\(group\.id, oldIndex, newIndex\)/, '按组粒度重排');
     assert.match(panel, /dataset\.rphSortable/, '容器防重复绑定');
+});
+
+test('regex/worldinfo flat-list sorting aligns with the presets pattern (2026-12-09)', async () => {
+    // 2026-12-06 预设组内排序的重写推广到正则/世界书扁平列表：移动端 ▲▼ 相邻
+    // 交换（触屏拖拽与滚动冲突且难以发现），拖拽仅桌面 ≥640px 初始化并防重复
+    // 绑定；同时三个列表页顶栏新建按钮取消蓝色高亮，统一为预设页的中性
+    // settings-icon-button（蓝色 settings-create-button 仅保留预设组内新建）。
+    const regexPanel = await read('src/components/views/RegexPanel.vue');
+    const worldPanel = await read('src/components/views/WorldInfoPanel.vue');
+
+    for (const [tpl, move, listRef] of [
+        [regexPanel, 'moveRegexScript', 'regexScripts'],
+        [worldPanel, 'moveWorldInfoEntry', 'worldInfo']
+    ]) {
+        assert.ok(tpl.includes(`@click.stop="${move}(index, -1)"`), '上移按钮接线');
+        assert.ok(tpl.includes(`@click.stop="${move}(index, 1)"`), '下移按钮接线');
+        assert.match(tpl, /hit-expand \[--hit-out:-4px\][^\n]*md:hidden" title="上移"/, '上移按钮移动端可见+扩热区');
+        assert.match(tpl, /hit-expand \[--hit-out:-4px\][^\n]*md:hidden" title="下移"/, '下移按钮移动端可见+扩热区');
+        assert.ok(tpl.includes(':disabled="index === 0"'), '首条禁用上移');
+        assert.ok(tpl.includes(`:disabled="index === ${listRef}.length - 1"`), '末条禁用下移');
+        assert.ok(tpl.includes('cursor-move hidden md:block'), '拖拽把手仅桌面显示');
+    }
+
+    // app.mjs：桌面-only Sortable 守卫 + 防重复绑定 + 扁平相邻交换函数并暴露
+    // （640px 视口查询收进 utils.isDragSortViewport 单源，app.mjs 不出现 matchMedia）
+    const utils = await read('src/modules/utils.mjs');
+    assert.ok(app.includes('if (!isDragSortViewport()) return;'), '拖拽仅桌面初始化');
+    assert.match(utils, /export const isDragSortViewport = \(\) => typeof window !== 'undefined' && window\.matchMedia\('\(min-width: 640px\)'\)\.matches;/, '视口查询单源在 utils');
+    assert.doesNotMatch(app, /matchMedia\(/, 'app.mjs 零散 matchMedia 禁令（motion 单例契约）');
+    assert.match(app, /element\.dataset\.rphSortable === '1'/, '容器防重复绑定');
+    assert.match(app, /const moveFlatListItem = \(list, index, delta\) => \{/, '扁平列表相邻交换');
+    assert.ok(app.includes('const moveRegexScript = (index, delta) => moveFlatListItem(regexScripts, index, delta);'), '正则移动函数');
+    assert.ok(app.includes('const moveWorldInfoEntry = (index, delta) => moveFlatListItem(worldInfo, index, delta);'), '世界书移动函数');
+    assert.ok(app.includes('moveRegexScript,') && app.includes('moveWorldInfoEntry,'), '两个移动函数暴露给模板');
+
+    // 顶栏新建按钮对齐预设页（中性图标块）
+    for (const [tpl, title] of [
+        [regexPanel, '新建脚本'],
+        [worldPanel, '新建条目'],
+        [await read('src/components/views/UiTemplatePanel.vue'), '新建模板']
+    ]) {
+        assert.ok(tpl.includes(`class="settings-icon-button" title="${title}"`), '顶栏新建为中性按钮');
+        assert.ok(!tpl.includes('settings-create-button'), '无蓝色新建按钮残留');
+    }
+    assert.ok(panel.includes('settings-create-button'), '预设组内新建仍为蓝色（蓝色仅保留在那里）');
 });

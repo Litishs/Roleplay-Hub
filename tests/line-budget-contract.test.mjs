@@ -200,11 +200,18 @@ const countLines = async (path) => {
 // runLegacyBatchAdoption binding (storage closures + zero-plaintext streak
 // read/write) + one dep line; the pass rules live in
 // legacy-batch-adoption.mjs (unbudgeted new module).
+// 2026-12-09 (flat-list sorting alignment): app.mjs 12014 → 12036 (+22) — the
+// desktop-only matchMedia guard + re-bind guard in initializeSortableList and
+// the moveFlatListItem/moveRegexScript/moveWorldInfoEntry helpers (same
+// 2026-12-06 presets decision: mobile sorts via ▲▼ buttons, not drag).
+// 2026-12-09 (flat-list sorting alignment): WorldInfoPanel.vue 400 → 416
+// (+16) — the in-card ▲▼ mobile sorting buttons (mirroring RegexPanel, which
+// is unbudgeted) and the alignment comments.
 const BUDGETS = [
-    ['src/modules/app.mjs', 12014],
+    ['src/modules/app.mjs', 12036],
     ['assets/css/styles.css', 6325],
     ['src/composables/useMessageSender.mjs', 878],
-    ['src/components/views/WorldInfoPanel.vue', 400],
+    ['src/components/views/WorldInfoPanel.vue', 416],
 ];
 
 test('structural hotspots stay within their line budgets', async () => {
@@ -223,9 +230,9 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12014],
+        ['src/modules/app.mjs', 12036],
         ['assets/css/styles.css', 6325],
         ['src/composables/useMessageSender.mjs', 878],
-        ['src/components/views/WorldInfoPanel.vue', 400],
+        ['src/components/views/WorldInfoPanel.vue', 416],
     ]);
 });

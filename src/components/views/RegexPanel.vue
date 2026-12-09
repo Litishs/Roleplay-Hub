@@ -13,7 +13,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-import"></use></svg>
                         <input type="file" accept=".json" @change="importRegex" class="hidden">
                     </label>
-                    <button @click="createRegex" class="settings-create-button" title="新建脚本">
+                    <button @click="createRegex" class="settings-icon-button" title="新建脚本">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
                         </svg>
@@ -40,7 +40,15 @@
                     <div v-for="(script, index) in regexScripts" :key="script.name + index"
                         class="management-item-card bg-white p-4 rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-all flex justify-between items-center group">
                         <div class="management-item-name flex-1 min-w-0 mr-4 flex items-center">
-                            <div class="cursor-move text-gray-400 mr-3 hover:text-gray-600" title="拖动排序">
+                            <!-- 移动端排序：▲ 独占名称行首（拖拽在触屏上与滚动冲突，
+                                 2026-12-06 真机反馈；▼ 落在控件行首），桌面 ≥640px 保留拖拽把手 -->
+                            <button type="button" @click.stop="moveRegexScript(index, -1)" :disabled="index === 0"
+                                class="hit-expand [--hit-out:-4px] mr-1 flex-shrink-0 p-0.5 text-gray-400 hover:text-primary-600 active:text-primary-700 disabled:opacity-30 md:hidden" title="上移">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"></path>
+                                </svg>
+                            </button>
+                            <div class="cursor-move hidden md:block text-gray-400 mr-3 hover:text-gray-600" title="拖动排序">
                                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                         d="M4 8h16M4 16h16"></path>
@@ -57,6 +65,14 @@
                             </div>
                         </div>
                         <div class="management-item-controls flex items-center space-x-4 flex-shrink-0">
+                            <!-- ▼ 与 ▲ 上下对齐，同在卡片左缘（mr-auto 在右对齐的
+                                 控件行里把它钉回左缘，其余控件靠右） -->
+                            <button type="button" @click.stop="moveRegexScript(index, 1)" :disabled="index === regexScripts.length - 1"
+                                class="hit-expand [--hit-out:-4px] mr-auto flex-shrink-0 p-0.5 text-gray-400 hover:text-primary-600 active:text-primary-700 disabled:opacity-30 md:hidden" title="下移">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                </svg>
+                            </button>
                             <label class="relative inline-flex items-center cursor-pointer">
                                 <input type="checkbox" v-model="script.enabled" class="settings-toggle-input sr-only" :true-value="true"
                                     :false-value="false">
