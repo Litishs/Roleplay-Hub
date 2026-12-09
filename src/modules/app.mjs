@@ -59,6 +59,7 @@ import {
 import { RPHStorage } from './storage-repository.mjs';
 import { CLEAR_CHAT_MEMORY_FAMILIES, deleteBranchSubtreeData } from './scoped-keys.mjs';
 import { formatSweepPreview, formatSweepResult, normalizeSweepResult } from './media-sweep.mjs';
+import { adoptLegacyNumericScopes, LEGACY_ADOPT_STREAK_STORAGE_KEY } from './legacy-batch-adoption.mjs';
 import { createCharacterStore, characterCardStorageKey } from './character-store.mjs';
 import { RPHRuntimePolicy } from './runtime-policy.mjs';
 import RPHTts from './tts-engine.mjs';
@@ -2787,8 +2788,8 @@ const __app = createApp({
 
         // Per-row characters persistence (data-safety P2-B): the ONE writer
         // for the roster (per-card keys + index). The legacy
-        // rp_hub_characters blob is frozen after migration (D9) — no code
-        // path writes it anymore; deletion is reserved for P2-E.
+        // rp_hub_characters blob is deleted by the migration (P2-E, D9's
+        // endpoint) — no code path reads or writes it on steady state.
         const characterStore = createCharacterStore({
             getCharacters: () => characters.value,
             getRepository: getDb,
@@ -3263,6 +3264,51 @@ const __app = createApp({
         const scopedKeysStorage = {
             deleteScopedStoredValue
         };
+
+        // Data-safety P2-E: startup batch adoption of the pre-uuid numeric
+        // chat scopes (mapping = array index per E1, purge = chat rows +
+        // memory shards in one batch per E3, 3-strike terminal state per E2).
+        // The rules live in legacy-batch-adoption.mjs; this wrapper binds the
+        // app storage closures. Runs at the tail of loadData — a throw there
+        // is the loader's problem (it must never fail the load).
+        const runLegacyBatchAdoption = () => adoptLegacyNumericScopes({
+            getCharacters: () => characters.value,
+            chatAudit: async () => {
+                const plugin = window.Capacitor?.Plugins?.NativeStorage;
+                if (!plugin?.chatAudit) return null;
+                const result = await plugin.chatAudit();
+                return JSON.parse(result.json);
+            },
+            loadChat: (scopeId) => getScopedStoredValue('chat', scopeId),
+            replaceChat: (scopeId, messages) => setScopedStoredValue('chat', scopeId, messages),
+            // db.deleteChat directly (the scoped-storage wrapper would trip the
+            // registry contract's bare-'chat'-delete guard; this site is the
+            // batch adoption's own purge step, not a scope wipe).
+            deleteChatScope: async (scopeId) => {
+                if (!db) await initDB();
+                return db.deleteChat(scopeId);
+            },
+            deleteKvKey: (key) => dbDelete(key),
+            scopedKey: (family, scopeId) => scopedStorageKey(family, scopeId),
+            getStreak: async () => {
+                // A failed streak read must never block adoption (the pass is
+                // idempotent and gated); treat as zero and let the write
+                // below rebuild the counter.
+                try {
+                    const value = await getStoredValue(LEGACY_ADOPT_STREAK_STORAGE_KEY);
+                    return Number(value) || 0;
+                } catch (_) {
+                    return 0;
+                }
+            },
+            setStreak: async (n) => {
+                if (n > 0) await setStoredValue(LEGACY_ADOPT_STREAK_STORAGE_KEY, n);
+                else await dbDelete(storageKey(LEGACY_ADOPT_STREAK_STORAGE_KEY));
+            },
+            journal: (event, payload) => {
+                globalThis.RPHRequestDiagnostics?.logStorageEvent?.(event, payload);
+            }
+        });
 
         /* extracted generateUUID */
 
@@ -10115,7 +10161,9 @@ const __app = createApp({
             normalizeMemorySettings,
             // shared guard bridge + toast
             setDataLoadFailed,
-            showToast
+            showToast,
+            // Data-safety P2-E: startup numeric-scope batch adoption
+            runLegacyBatchAdoption
         });
 
         const getCombinedWorldInfo = (char) => {

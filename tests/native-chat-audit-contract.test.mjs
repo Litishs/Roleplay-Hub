@@ -138,11 +138,14 @@ test('buildChatIntegrityReport tolerates empty and malformed audit rows', async 
     assert.equal(report.orphan[0].messages, 0, 'non-numeric counts degrade to 0');
 });
 
-test('numeric scope ids classify as legacy_numeric, not character_missing (P2-B §5.6)', async () => {
+test('numeric scope ids classify as legacy_numeric, not character_missing (P2-B §5.6, P2-E semantics)', async () => {
     const integrity = await loadChatIntegrity();
-    // Numeric scopes are the pre-uuid chat rows that the migration-on-read
-    // keeps as the permanent backup layer — they are expected residents, not
-    // wipe residue, so they must not pollute the character_missing list.
+    // Numeric scopes are the pre-uuid chat rows. Since data-safety P2-E the
+    // startup batch adoption adopts and purges them, so a post-upgrade
+    // steady state trends to ZERO: every residual legacy_numeric row IS an
+    // adoption-failure item (unmappable index, gated uuid scope, or a scope
+    // whose pass hit the 3-strike terminal state) — the "无法过继" report
+    // carrier. They still must not pollute the character_missing list.
     const rows = [
         { characterId: '0', messages: 5, positions: 5, latestSaved: 1000 },
         { characterId: '12', messages: 3, positions: 3, latestSaved: 1001 },

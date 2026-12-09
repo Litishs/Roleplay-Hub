@@ -196,8 +196,12 @@ const countLines = async (path) => {
 // one dep line): the orphan decision itself lives native-side, so the JS
 // addition is wiring, zero-plaintext journaling and user-facing copy; the
 // pure helpers live in media-sweep.mjs (unbudgeted new module).
+// 2026-12-09 (data-safety P2-E): app.mjs 11966 → 12014 (+48) — the
+// runLegacyBatchAdoption binding (storage closures + zero-plaintext streak
+// read/write) + one dep line; the pass rules live in
+// legacy-batch-adoption.mjs (unbudgeted new module).
 const BUDGETS = [
-    ['src/modules/app.mjs', 11966],
+    ['src/modules/app.mjs', 12014],
     ['assets/css/styles.css', 6325],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 400],
@@ -219,7 +223,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11966],
+        ['src/modules/app.mjs', 12014],
         ['assets/css/styles.css', 6325],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 400],
