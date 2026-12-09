@@ -102,7 +102,7 @@
             throw readError(key, 'STORAGE_INVALID_SHAPE');
         }
         // Data-safety P2-B: per-character card rows. The legacy
-        // rp_hub_characters blob leaves arrayKeys (it is frozen after
+        // rp_hub_characters blob leaves arrayKeys (it is deleted after
         // migration and only read by the migration path, which Array.isArray
         // checks on its own); every per-card key must hold an object.
         if (storageKey.startsWith('rp_hub_character_card_') && !isObjectRecord(value)) {
