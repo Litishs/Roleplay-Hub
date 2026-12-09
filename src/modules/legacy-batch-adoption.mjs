@@ -124,12 +124,13 @@ export async function adoptLegacyNumericScopes(deps) {
     let kept = 0;
     let purgedKeys = 0;
     let purgedKeyChars = 0;
+    const unmappableScopes = [];
 
     for (const scopeId of scopes) {
         const index = Number(scopeId);
         const character = Number.isInteger(index) ? characters[index] : undefined;
         const uuid = character && typeof character === 'object' ? character.uuid : null;
-        if (!uuid) { kept++; continue; } // E1: unmappable — keep, never guess
+        if (!uuid) { kept++; unmappableScopes.push(scopeId); continue; } // E1: keep, never guess
         try {
             // Idempotent gate: the uuid scope already has chat — either the
             // on-read migration copied it earlier or the user chatted since.
@@ -164,6 +165,23 @@ export async function adoptLegacyNumericScopes(deps) {
 
     const nextStreak = kept > 0 ? streak + 1 : 0;
     await setStreak(nextStreak);
+
+    // §4.4 parenthetical: an unmappable scope that just hit the retry cap is
+    // terminal — its memory shards are pure residue with no future reader,
+    // so they are purged in the transition pass while its chat rows stay for
+    // the legacy_numeric report (E2). Past the transition the pass stays
+    // silent, so this runs exactly once per scope.
+    if (nextStreak >= MAX_LEGACY_ADOPT_STREAK) {
+        for (const scopeId of unmappableScopes) {
+            for (const key of legacyMemoryKeysForScope(scopeId, scopedKey)) {
+                try {
+                    await deleteKvKey(key);
+                    purgedKeys++;
+                    purgedKeyChars += key.length;
+                } catch (_) { /* terminal residue persists; the report shows it */ }
+            }
+        }
+    }
 
     // Aggregated, counters-only journaling (a multi-scope pass must not have
     // its second event eaten by the 5s throttle on the same action name).

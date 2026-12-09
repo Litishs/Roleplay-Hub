@@ -211,3 +211,21 @@ test('the migration deletes the legacy blob instead of freezing it (P2-E)', asyn
     // The write ban is unchanged: no steady-state path may WRITE the blob.
     assert.ok(!migrateBody.includes("set('rp_hub_characters'"), 'the blob is deleted, never rewritten');
 });
+
+test('the terminal transition purges unmappable scopes memory shards but keeps their chat rows (plan §4.4)', async () => {
+    const h = createHarness({ streak: 2 });
+    h.chats.set('9', [{ id: 'm9', role: 'user', content: 'unmappable legacy' }]);
+    await adoptLegacyNumericScopes(h.deps); // third failing launch → transition
+    assert.equal(h.streakRef(), 3);
+    assert.ok(h.chats.has('9'), 'the unmappable scope chat rows stay (E2 terminal visibility)');
+    assert.ok(!h.kv.has('memories_9') && !h.kv.has('classic_memories_9'),
+        'the terminal scope memory shards are purged in the transition pass');
+    const purged = h.journal.filter(([event]) => event === 'legacy_scope_purged')[0]?.[1];
+    assert.ok(purged && purged.count === 10, 'the purge count covers adoption + terminal shards');
+    assert.ok(h.journal.some(([event]) => event === 'legacy_adopt_terminal'));
+    // The transition runs exactly once: a launch past the cap skips entirely.
+    h.calls.length = 0;
+    const summary = await adoptLegacyNumericScopes(h.deps);
+    assert.equal(summary.terminal, true);
+    assert.equal(h.calls.length, 0, 'no enumeration after the terminal state');
+});
