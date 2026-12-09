@@ -10,7 +10,6 @@ import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import {
     SCOPED_KEY_FAMILIES,
-    FRAGMENT_FAMILY,
     CHARACTER_KEYS,
     CLEAR_CHAT_MEMORY_FAMILIES,
     deleteScopeData,
@@ -24,8 +23,7 @@ const createMockStorage = () => {
     const calls = [];
     return {
         calls,
-        deleteScopedStoredValue: async (name, scopeId) => { calls.push(['kv', name, scopeId]); },
-        deleteFragments: async (scopeId) => { calls.push(['fragments', scopeId]); }
+        deleteScopedStoredValue: async (name, scopeId) => { calls.push(['kv', name, scopeId]); }
     };
 };
 
@@ -36,9 +34,14 @@ test('registry declares the six scoped key families', () => {
     ]);
 });
 
-test('registry documents the fragment channel and character-level keys', () => {
-    assert.equal(FRAGMENT_FAMILY, 'fragments');
+test('registry documents the character-level keys; the fragment channel retired (P2-C)', async () => {
     assert.deepEqual(CHARACTER_KEYS, ['branches']);
+    // P2-C: the memory_fragments table is dropped (DATABASE_VERSION 3), so
+    // the registry no longer documents a fragment channel — the constant and
+    // the adapter member must stay gone. The repo-wide reverse assertion for
+    // the retired bridge literals lives in native-chat-audit-contract.
+    const registry = await import('../src/modules/scoped-keys.mjs');
+    assert.ok(!('FRAGMENT_FAMILY' in registry), 'FRAGMENT_FAMILY must stay retired');
 });
 
 test('clearChat subset is registry-derived: everything but chat and memories', () => {
@@ -51,7 +54,7 @@ test('clearChat subset is registry-derived: everything but chat and memories', (
     ]);
 });
 
-test('deleteScopeData removes every family plus fragments for the scope', async () => {
+test('deleteScopeData removes every family of the scope (fragments retired, P2-C)', async () => {
     const storage = createMockStorage();
     await deleteScopeData(storage, 'scope-1');
     const kvCalls = storage.calls.filter(([kind]) => kind === 'kv');
@@ -59,17 +62,15 @@ test('deleteScopeData removes every family plus fragments for the scope', async 
         kvCalls.map(([, name, scopeId]) => [name, scopeId]),
         SCOPED_KEY_FAMILIES.map(name => [name, 'scope-1'])
     );
-    assert.deepEqual(
-        storage.calls.filter(([kind]) => kind === 'fragments').map(([, scopeId]) => scopeId),
-        ['scope-1']
-    );
+    assert.equal(storage.calls.length, SCOPED_KEY_FAMILIES.length,
+        'no fragments call may remain — the channel retired with P2-C');
 });
 
 test('deleteScopeData traverses the SCOPED_KEY_FAMILIES constant, not a re-hardcoded list', async () => {
     const source = await read('../src/modules/scoped-keys.mjs');
     const body = source.slice(source.indexOf('export function deleteScopeData'));
     assert.match(body, /SCOPED_KEY_FAMILIES\.map\(/, 'deleteScopeData must iterate the registry constant');
-    assert.match(body, /deleteFragments/, 'deleteScopeData must clear the fragment channel');
+    assert.ok(!body.includes('deleteFragments'), 'deleteScopeData must not clear the retired fragment channel');
     // No family literal may reappear inside the helper implementations.
     const helpers = source.slice(source.indexOf('export function deleteScopeData'));
     for (const family of SCOPED_KEY_FAMILIES) {
@@ -91,11 +92,8 @@ test('deleteCharacterData cleans every scope plus character-level keys', async (
     }
     const branchCalls = kvNames.filter(([name]) => name === 'branches');
     assert.deepEqual(branchCalls, [['branches', 'main-uuid']]);
-    assert.equal(
-        storage.calls.filter(([kind]) => kind === 'fragments').length,
-        2,
-        'fragments must be cleared once per scope'
-    );
+    assert.equal(storage.calls.length, SCOPED_KEY_FAMILIES.length * 2 + 1,
+        'each scope clears exactly its six families (fragments retired, P2-C)');
 });
 
 test('deleteBranchSubtreeData cleans each scope and leaves character-level keys alone', async () => {

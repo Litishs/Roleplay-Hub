@@ -1,13 +1,15 @@
 // Data-safety P2-B contract: the character store is the single writer for
 // the per-row roster (index + per-card keys). Plan §六 B row: dirty detection
 // (edit one card → only that card is written), baseline updates, removal
-// reaping, uuid backfill, full index rewrite, migration (atomic + journal +
-// frozen legacy blob) and the empty-index fresh install.
+// reaping, uuid backfill, full index rewrite, migration (atomic + journal;
+// the legacy blob is DELETED once it lands — P2-E turned D9's freeze into
+// the deletion endpoint) and the empty-index fresh install.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     createCharacterStore,
     CHARACTER_INDEX_STORAGE_KEY,
+    LEGACY_CHARACTERS_STORAGE_KEY,
     characterCardStorageKey,
     fnv1a32
 } from '../src/modules/character-store.mjs';
@@ -33,7 +35,7 @@ const createHarness = () => {
         logStorageEvent: (event, payload) => journal.push([event, payload])
     });
     const setRoster = cards => { roster = cards; };
-    return { kv, batchCalls, journal, removed, store, setRoster, rosterRef: () => roster };
+    return { kv, batchCalls, journal, removed, store, repositoryRef: () => repository, setRoster, rosterRef: () => roster };
 };
 
 const cardA = { uuid: 'uuid-a', name: 'Alice', createdAt: 100, chatHistory: [{ id: 'm1', content: 'hey' }] };
@@ -175,8 +177,11 @@ test('save failures journal kv_save_failed, propagate and leave the baseline unt
     assert.equal(result.written, 1, 'no baseline means no clean skip');
 });
 
-test('migrateLegacyCharacters lands cards + index in one transaction, journals and seeds the baseline', async () => {
+test('migrateLegacyCharacters lands cards + index in one transaction, deletes the legacy blob, journals and seeds the baseline', async () => {
     const h = createHarness();
+    // The P2-E flip: the blob exists exactly as a v2-era store left it, and
+    // the migration must end with it GONE (D9 freeze was the interim state).
+    h.kv.set(LEGACY_CHARACTERS_STORAGE_KEY, JSON.stringify([cardA, cardB]));
     const legacy = [cardA, cardB];
     h.setRoster(legacy); // the loader assigns characters.value before migrating
     const count = await h.store.migrateLegacyCharacters(legacy);
@@ -188,14 +193,30 @@ test('migrateLegacyCharacters lands cards + index in one transaction, journals a
         CHARACTER_INDEX_STORAGE_KEY
     ]);
     assert.deepEqual(h.journal.filter(([event]) => event === 'legacy_characters_migrated')[0][1], { count: 2 });
-    // The legacy blob itself never appears in any write batch (freeze, D9).
+    // The blob was never part of the write batch, and it is deleted after
+    // the cards + index landed (P2-E, D9's endpoint).
     assert.ok(!h.batchCalls[0].includes('rp_hub_characters'));
+    assert.deepEqual(h.removed, [LEGACY_CHARACTERS_STORAGE_KEY], 'the legacy blob is deleted, not frozen');
+    assert.equal(h.kv.has(LEGACY_CHARACTERS_STORAGE_KEY), false, 'the big key does not exist after migration');
 
     // The baseline is seeded: an immediate re-persist must not rewrite cards.
     h.batchCalls.length = 0;
+    h.removed.length = 0;
     const result = await h.store.persistCharactersNow();
     assert.deepEqual(result, { total: 2, written: 0, removed: 0 }, 'migration seeds a clean baseline');
     assert.deepEqual(h.batchCalls, [[CHARACTER_INDEX_STORAGE_KEY]], 'only the index refreshes');
+});
+
+test('a failed legacy blob delete fails the migration (the guard must see it)', async () => {
+    const h = createHarness();
+    h.repositoryRef().remove = async () => { throw new Error('bridge down'); };
+    await assert.rejects(
+        () => h.store.migrateLegacyCharacters([cardA]),
+        /bridge down/
+    );
+    assert.deepEqual(h.journal.filter(([event]) => event === 'legacy_blob_delete_failed').length, 1,
+        'the failure is journaled before it propagates');
+    assert.ok(h.kv.has(characterCardStorageKey('uuid-a')), 'the cards are already safe when the delete fails');
 });
 
 test('migrateLegacyCharacters rejects cards without uuids (loader normalizes first)', async () => {
@@ -240,7 +261,8 @@ test('no code path outside the migration read touches the legacy characters blob
     const app = await read('../src/modules/app.mjs');
     const loader = await read('../src/composables/useDataLoader.mjs');
     const cardOps = await read('../src/composables/useCardOperations.mjs');
-    // Write paths: the big key must never be written again (D9 freeze).
+    const store = await read('../src/modules/character-store.mjs');
+    // Write paths: the big key must never be written again.
     assert.ok(!app.includes("setStoredValue('characters'"), 'app.mjs no longer writes the roster blob');
     assert.ok(!cardOps.includes("setStoredValue('characters'"), 'useCardOperations no longer writes the roster blob');
     assert.ok(!loader.includes("setStoredValue('characters'"), 'useDataLoader no longer writes the roster blob');
@@ -250,6 +272,15 @@ test('no code path outside the migration read touches the legacy characters blob
     const from = loader.indexOf("const legacyChars = await getStoredValue('characters')");
     const migrationBranch = loader.slice(from, loader.indexOf('normalizationDirty = false', from));
     assert.ok(migrationBranch.includes('Array.isArray(legacyChars)'), 'the legacy read only serves the migration branch');
+    // Delete path (P2-E): exactly one, inside the store's migration — the
+    // blob is removed there right after the cards + index land, and nowhere
+    // else in the app may remove it.
+    const storeRemoves = store.match(/remove\(LEGACY_CHARACTERS_STORAGE_KEY\)/g) || [];
+    assert.equal(storeRemoves.length, 1, 'exactly one deletion site, in the migration');
+    for (const [name, source] of [['app.mjs', app], ['useDataLoader.mjs', loader], ['useCardOperations.mjs', cardOps]]) {
+        assert.ok(!source.includes('LEGACY_CHARACTERS_STORAGE_KEY') && !source.includes("remove('rp_hub_characters')"),
+            `${name} must not delete the roster blob`);
+    }
 });
 
 test('the five scattered write sites route through persistCharactersNow', async () => {

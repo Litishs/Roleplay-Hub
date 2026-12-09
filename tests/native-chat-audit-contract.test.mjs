@@ -22,9 +22,54 @@ test('chatGet orders by position with a message_id tiebreaker in both read paths
         'the tiebreaker is message_id, never updated_at (no cross-generation Frankenstein list)');
 });
 
-test('DATABASE_VERSION stays untouched by the data-safety batch', () => {
-    assert.match(databaseSource, /DATABASE_VERSION = 2;/,
-        'P0/P1 must not change the schema version');
+test('DATABASE_VERSION = 3 retires the fragments table (data-safety P2-C)', () => {
+    assert.match(databaseSource, /DATABASE_VERSION = 3;/,
+        'v3 drops memory_fragments; any further schema change is a new batch');
+    // onCreate must not create the retired table/index, nor seed the
+    // reader-less schema_version row (C2: the app_meta table itself stays).
+    const createBody = databaseSource.slice(databaseSource.indexOf('public void onCreate'), databaseSource.indexOf('public void onUpgrade'));
+    assert.ok(!createBody.includes('memory_fragments'), 'onCreate must not create the retired table');
+    assert.ok(!createBody.includes('INSERT INTO app_meta'), 'onCreate must not write the dead schema_version row');
+    assert.match(createBody, /CREATE TABLE app_meta/, 'the app_meta table itself is kept (C2)');
+    // onUpgrade drops the table and its index for every pre-v3 database.
+    const upgradeBody = databaseSource.slice(databaseSource.indexOf('public void onUpgrade'));
+    assert.match(upgradeBody, /oldVersion < 3/, 'upgrade path handles pre-v3 databases');
+    assert.match(upgradeBody, /DROP TABLE IF EXISTS memory_fragments/, 'fragments table is dropped on upgrade');
+    assert.match(upgradeBody, /DROP INDEX IF EXISTS idx_memory_fragments_character/, 'fragments index is dropped on upgrade');
+});
+
+// P2-C reverse assertion: the retired fragment-deletion bridge must stay
+// gone, everywhere. (The read/apply channel — getMemoryFragments /
+// applyMemoryFragments / memoryList / memoryApply — is zero-caller dead code
+// that the plan deliberately leaves out of scope; it must not regain a
+// delete counterpart either.)
+test('the fragment deletion channel stays retired repo-wide (P2-C)', async () => {
+    const { readdir } = await import('node:fs/promises');
+    const walk = async (dir) => {
+        const entries = await readdir(dir, { withFileTypes: true });
+        const files = [];
+        for (const entry of entries) {
+            if (entry.isDirectory()) files.push(...await walk(new URL(entry.name + '/', dir)));
+            else files.push(new URL(entry.name, dir));
+        }
+        return files;
+    };
+    const roots = [
+        [new URL('../src/modules/', import.meta.url), ['.mjs']],
+        [new URL('../android/app/src/main/java/com/roleplayhub/app/', import.meta.url), ['.java']]
+    ];
+    const banned = ['deleteMemoryFragments', 'memoryDelete', 'deleteFragments', 'FRAGMENT_FAMILY'];
+    const offenders = [];
+    for (const [root, exts] of roots) {
+        const files = (await walk(root)).filter(url => exts.some(ext => url.href.endsWith(ext)));
+        const sources = await Promise.all(files.map(async url => readFile(url, 'utf8')));
+        files.forEach((url, index) => {
+            for (const literal of banned) {
+                if (sources[index].includes(literal)) offenders.push(`${url.pathname.split('/').pop()} contains ${literal}`);
+            }
+        });
+    }
+    assert.deepEqual(offenders, [], `retired fragment literals must stay gone:\n${offenders.join('\n')}`);
 });
 
 // ---- Pure JS aggregation: buildChatIntegrityReport -----------------------------------
@@ -93,11 +138,14 @@ test('buildChatIntegrityReport tolerates empty and malformed audit rows', async 
     assert.equal(report.orphan[0].messages, 0, 'non-numeric counts degrade to 0');
 });
 
-test('numeric scope ids classify as legacy_numeric, not character_missing (P2-B §5.6)', async () => {
+test('numeric scope ids classify as legacy_numeric, not character_missing (P2-B §5.6, P2-E semantics)', async () => {
     const integrity = await loadChatIntegrity();
-    // Numeric scopes are the pre-uuid chat rows that the migration-on-read
-    // keeps as the permanent backup layer — they are expected residents, not
-    // wipe residue, so they must not pollute the character_missing list.
+    // Numeric scopes are the pre-uuid chat rows. Since data-safety P2-E the
+    // startup batch adoption adopts and purges them, so a post-upgrade
+    // steady state trends to ZERO: every residual legacy_numeric row IS an
+    // adoption-failure item (unmappable index, gated uuid scope, or a scope
+    // whose pass hit the 3-strike terminal state) — the "无法过继" report
+    // carrier. They still must not pollute the character_missing list.
     const rows = [
         { characterId: '0', messages: 5, positions: 5, latestSaved: 1000 },
         { characterId: '12', messages: 3, positions: 3, latestSaved: 1001 },

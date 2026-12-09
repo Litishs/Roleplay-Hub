@@ -58,6 +58,8 @@ import {
 } from './preset-export.mjs';
 import { RPHStorage } from './storage-repository.mjs';
 import { CLEAR_CHAT_MEMORY_FAMILIES, deleteBranchSubtreeData } from './scoped-keys.mjs';
+import { formatSweepPreview, formatSweepResult, normalizeSweepResult } from './media-sweep.mjs';
+import { adoptLegacyNumericScopes, LEGACY_ADOPT_STREAK_STORAGE_KEY } from './legacy-batch-adoption.mjs';
 import { createCharacterStore, characterCardStorageKey } from './character-store.mjs';
 import { RPHRuntimePolicy } from './runtime-policy.mjs';
 import RPHTts from './tts-engine.mjs';
@@ -2786,8 +2788,8 @@ const __app = createApp({
 
         // Per-row characters persistence (data-safety P2-B): the ONE writer
         // for the roster (per-card keys + index). The legacy
-        // rp_hub_characters blob is frozen after migration (D9) — no code
-        // path writes it anymore; deletion is reserved for P2-E.
+        // rp_hub_characters blob is deleted by the migration (P2-E, D9's
+        // endpoint) — no code path reads or writes it on steady state.
         const characterStore = createCharacterStore({
             getCharacters: () => characters.value,
             getRepository: getDb,
@@ -3257,16 +3259,56 @@ const __app = createApp({
 
         // Storage adapter for the scoped-keys registry helpers (data-safety
         // P2-A): the pure orchestration helpers receive this handle instead of
-        // reaching into app state. deleteFragments resolves when the database
-        // is not open yet — parity with the branch-rollback site that ran it
-        // before initDB.
+        // reaching into app state. The fragments channel retired with P2-C —
+        // scopes own exactly the six kv families now.
         const scopedKeysStorage = {
-            deleteScopedStoredValue,
-            deleteFragments: (scopeId) => {
-                const repository = getDb();
-                return repository ? repository.deleteFragments(scopeId) : Promise.resolve();
-            }
+            deleteScopedStoredValue
         };
+
+        // Data-safety P2-E: startup batch adoption of the pre-uuid numeric
+        // chat scopes (mapping = array index per E1, purge = chat rows +
+        // memory shards in one batch per E3, 3-strike terminal state per E2).
+        // The rules live in legacy-batch-adoption.mjs; this wrapper binds the
+        // app storage closures. Runs at the tail of loadData — a throw there
+        // is the loader's problem (it must never fail the load).
+        const runLegacyBatchAdoption = () => adoptLegacyNumericScopes({
+            getCharacters: () => characters.value,
+            chatAudit: async () => {
+                const plugin = window.Capacitor?.Plugins?.NativeStorage;
+                if (!plugin?.chatAudit) return null;
+                const result = await plugin.chatAudit();
+                return JSON.parse(result.json);
+            },
+            loadChat: (scopeId) => getScopedStoredValue('chat', scopeId),
+            replaceChat: (scopeId, messages) => setScopedStoredValue('chat', scopeId, messages),
+            // db.deleteChat directly (the scoped-storage wrapper would trip the
+            // registry contract's bare-'chat'-delete guard; this site is the
+            // batch adoption's own purge step, not a scope wipe).
+            deleteChatScope: async (scopeId) => {
+                if (!db) await initDB();
+                return db.deleteChat(scopeId);
+            },
+            deleteKvKey: (key) => dbDelete(key),
+            scopedKey: (family, scopeId) => scopedStorageKey(family, scopeId),
+            getStreak: async () => {
+                // A failed streak read must never block adoption (the pass is
+                // idempotent and gated); treat as zero and let the write
+                // below rebuild the counter.
+                try {
+                    const value = await getStoredValue(LEGACY_ADOPT_STREAK_STORAGE_KEY);
+                    return Number(value) || 0;
+                } catch (_) {
+                    return 0;
+                }
+            },
+            setStreak: async (n) => {
+                if (n > 0) await setStoredValue(LEGACY_ADOPT_STREAK_STORAGE_KEY, n);
+                else await dbDelete(storageKey(LEGACY_ADOPT_STREAK_STORAGE_KEY));
+            },
+            journal: (event, payload) => {
+                globalThis.RPHRequestDiagnostics?.logStorageEvent?.(event, payload);
+            }
+        });
 
         /* extracted generateUUID */
 
@@ -4611,6 +4653,73 @@ const __app = createApp({
             confirmCallback.value = null;
         };
 
+        // ---- Unreferenced-media sweep (data-safety P2-D) --------------------
+        // The orphan decision is native (NativeStoragePlugin.mediaSweep reads
+        // the FULL storage text per row through simpleQueryForString and kills
+        // a file only when its name appears nowhere in it); this layer is the
+        // entry points (settings + the post-delete/clear auto pass) plus
+        // counters-only journaling. Sweep failures never interrupt the user
+        // flow that triggered them.
+        let _mediaSweepInFlight = false;
+        const runMediaSweep = async ({ dryRun = false } = {}) => {
+            if (!RPHStorage?.isNative || _mediaSweepInFlight) return null;
+            _mediaSweepInFlight = true;
+            try {
+                const result = normalizeSweepResult(await RPHStorage.mediaSweep({ dryRun }));
+                // Zero plaintext: counts only, never file names. The dry run
+                // rides a distinct action name — the journal record schema has
+                // no boolean field.
+                globalThis.RPHRequestDiagnostics?.logStorageEvent?.(
+                    dryRun ? 'media_sweep_dryrun' : 'media_sweep',
+                    { count: result.orphanCount, bytes: result.freedBytes }
+                );
+                return result;
+            } finally {
+                _mediaSweepInFlight = false;
+            }
+        };
+
+        // D3: converge orphaned media right after a deletion-type success
+        // (character deletion / chat clear). Fire-and-forget; a failure waits
+        // for the next launch or trigger and is journaled, never toasted.
+        const schedulePostCleanupMediaSweep = () => {
+            runMediaSweep().catch(error => {
+                console.warn('[mediaSweep] auto sweep failed:', error);
+                globalThis.RPHRequestDiagnostics?.logStorageEvent?.('media_sweep_failed', { error });
+            });
+        };
+
+        const mediaSweepInProgress = ref(false);
+        // Native-ness is fixed at runtime start; the settings entry hides
+        // itself in browser/dev environments where there is no media channel.
+        const RPHStorageIsNative = !!RPHStorage?.isNative;
+        const sweepUnusedMediaFromSettings = async () => {
+            if (!RPHStorageIsNative) return;
+            if (mediaSweepInProgress.value) return;
+            mediaSweepInProgress.value = true;
+            try {
+                const preview = normalizeSweepResult(await runMediaSweep({ dryRun: true }));
+                if (preview.orphanCount === 0) {
+                    showToast('未发现可清理的未使用媒体', 'info');
+                    return;
+                }
+                confirmAction(`${formatSweepPreview(preview)}。清理后如需找回可从历史备份恢复，确定执行吗？`, async () => {
+                    try {
+                        const result = normalizeSweepResult(await runMediaSweep());
+                        showToast(formatSweepResult(result), 'success');
+                    } catch (error) {
+                        console.error('[mediaSweep] sweep failed:', error);
+                        showToast('清理失败，请稍后重试', 'error');
+                    }
+                });
+            } catch (error) {
+                console.error('[mediaSweep] dry run failed:', error);
+                showToast('清理检查失败，请稍后重试', 'error');
+            } finally {
+                mediaSweepInProgress.value = false;
+            }
+        };
+
         // Regex Processing
         // 辅助函数：当自动生图关闭时，只从发送给模型的上下文里移除可生图替换的内容
         const stripDisabledImageGenContext = (text) => {
@@ -5825,6 +5934,11 @@ const __app = createApp({
                 } else {
                     showToast('聊天记录、记忆和变量记录已清空', 'success');
                 }
+
+                // 12. Data-safety P2-D (D3): the cleared scope's embedded
+                // images just became unreferenced — converge them without
+                // sending the user into settings. Fire-and-forget.
+                schedulePostCleanupMediaSweep();
             });
         };
 
@@ -10047,7 +10161,9 @@ const __app = createApp({
             normalizeMemorySettings,
             // shared guard bridge + toast
             setDataLoadFailed,
-            showToast
+            showToast,
+            // Data-safety P2-E: startup numeric-scope batch adoption
+            runLegacyBatchAdoption
         });
 
         const getCombinedWorldInfo = (char) => {
@@ -10113,6 +10229,7 @@ const __app = createApp({
             beginEarlyPagePush,
             abortEarlyPagePush,
             stopGeneration,
+            schedulePostCleanupMediaSweep,
             stopSpeaking,
             waitForConversationIdle,
             // memory pipeline
@@ -11236,6 +11353,7 @@ const __app = createApp({
         const __ctx = {
             switchProfile, createNewProfile, deleteProfile, userProfiles, activeProfileId, showProfileDropdown,
             backupInProgress, exportNativeBackup, restoreNativeBackup,
+            mediaSweepInProgress, sweepUnusedMediaFromSettings, RPHStorageIsNative,
             processMainContent,
             currentView, goBack, switchTab, isTabRootView, activeTab, isRootTextFocused, pageOriginHold, pageTransitioning, pageEnterFxClass, pageSheet, showDescriptionPanel, showModelSelector, modelSelectionTarget, openModelSelector, showChatModelSelector, showCharacterEditor, showAddCharacterMenu, showPresetEditor, showUiTemplateEditor,
             memoryProviderSelectOptions, memoryProviderLabel,

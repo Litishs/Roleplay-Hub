@@ -18,7 +18,11 @@ import java.util.List;
 
 final class RoleplayDatabase extends SQLiteOpenHelper {
     static final String DATABASE_NAME = "roleplay_hub.db";
-    static final int DATABASE_VERSION = 2;
+    // v3 (data-safety P2-C): the memory_fragments table is retired — its only
+    // remaining call chain was the scope-deletion path; the read/apply side
+    // has been dead code since the fact layer was removed. Old databases are
+    // dropped in onUpgrade, fresh installs never create it.
+    static final int DATABASE_VERSION = 3;
 
     RoleplayDatabase(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -38,17 +42,20 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
         database.execSQL("CREATE TABLE chat_messages (character_id TEXT NOT NULL, message_id TEXT NOT NULL, position INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'final', message_json TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(character_id, message_id))");
         database.execSQL("CREATE INDEX idx_chat_character_position ON chat_messages(character_id, position)");
         database.execSQL("CREATE TABLE media (id TEXT PRIMARY KEY NOT NULL, relative_path TEXT NOT NULL UNIQUE, mime_type TEXT, byte_size INTEGER NOT NULL DEFAULT 0, sha256 TEXT, created_at INTEGER NOT NULL)");
+        // app_meta is kept (C2: future schema metadata may live here); the
+        // schema_version row it used to seed had zero readers and drifted from
+        // DATABASE_VERSION, so it is no longer written.
         database.execSQL("CREATE TABLE app_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)");
-        database.execSQL("CREATE TABLE memory_fragments (character_id TEXT NOT NULL, kind TEXT NOT NULL, fragment_id TEXT NOT NULL, fragment_json TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(character_id, kind, fragment_id))");
-        database.execSQL("CREATE INDEX idx_memory_fragments_character ON memory_fragments(character_id, kind)");
-        database.execSQL("INSERT INTO app_meta(key, value) VALUES('schema_version', '1')");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase database, int oldVersion, int newVersion) {
-        if (oldVersion < 2) {
-            database.execSQL("CREATE TABLE IF NOT EXISTS memory_fragments (character_id TEXT NOT NULL, kind TEXT NOT NULL, fragment_id TEXT NOT NULL, fragment_json TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(character_id, kind, fragment_id))");
-            database.execSQL("CREATE INDEX IF NOT EXISTS idx_memory_fragments_character ON memory_fragments(character_id, kind)");
+        // v2's only change was creating the memory_fragments table, which v3
+        // retires — so the whole v1 → v3 path just drops it (IF EXISTS covers
+        // the fresh-table-was-never-created edge).
+        if (oldVersion < 3) {
+            database.execSQL("DROP TABLE IF EXISTS memory_fragments");
+            database.execSQL("DROP INDEX IF EXISTS idx_memory_fragments_character");
         }
     }
 
@@ -316,10 +323,6 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
         }
     }
 
-    void deleteMemoryFragments(String characterId) {
-        getWritableDatabase().delete("memory_fragments", "character_id = ?", new String[]{characterId});
-    }
-
     void putMedia(String id, String relativePath, String mimeType, long byteSize, String sha256) {
         ContentValues values = new ContentValues();
         values.put("id", id);
@@ -329,6 +332,100 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
         values.put("sha256", sha256);
         values.put("created_at", System.currentTimeMillis());
         getWritableDatabase().insertWithOnConflict("media", null, values, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    /**
+     * Data-safety P2-D: the full storage text for the media sweep's
+     * brute-force reference check — every kv_store json concatenated with
+     * every chat_messages message_json. Red line (P2-B): a single kv row or
+     * message row can exceed the 2MB CursorWindow (the >1MB character JSON
+     * incident; image-bearing messages), so the payload is assembled strictly
+     * through SQLiteStatement.simpleQueryForString — the Cursors here carry
+     * only the key/id columns, never a payload column, and group_concat is
+     * not used anywhere (a concatenation of small rows is still one big cell).
+     */
+    StringBuilder buildStorageText() {
+        StringBuilder text = new StringBuilder();
+        List<String> keys = new ArrayList<>();
+        try (Cursor cursor = getReadableDatabase().query("kv_store", new String[]{"key"}, null, null, null, null, null)) {
+            while (cursor.moveToNext()) keys.add(cursor.getString(0));
+        }
+        SQLiteStatement kvStatement = getReadableDatabase().compileStatement("SELECT json FROM kv_store WHERE key = ?");
+        try {
+            for (int index = 0; index < keys.size(); index++) {
+                try {
+                    kvStatement.bindString(1, keys.get(index));
+                    String json = kvStatement.simpleQueryForString();
+                    if (json != null) text.append(json);
+                } catch (SQLiteDoneException deletedMidScan) {
+                    // The store changed while we scanned; a vanished key has
+                    // no text to contribute.
+                }
+            }
+        } finally {
+            kvStatement.close();
+        }
+        List<String[]> messageIds = new ArrayList<>();
+        try (Cursor cursor = getReadableDatabase().query(
+                "chat_messages", new String[]{"character_id", "message_id"}, null, null, null, null, null)) {
+            while (cursor.moveToNext()) messageIds.add(new String[]{cursor.getString(0), cursor.getString(1)});
+        }
+        SQLiteStatement messageStatement = getReadableDatabase().compileStatement(
+                "SELECT message_json FROM chat_messages WHERE character_id = ? AND message_id = ?");
+        try {
+            for (int index = 0; index < messageIds.size(); index++) {
+                try {
+                    messageStatement.bindString(1, messageIds.get(index)[0]);
+                    messageStatement.bindString(2, messageIds.get(index)[1]);
+                    String json = messageStatement.simpleQueryForString();
+                    if (json != null) text.append(json);
+                } catch (SQLiteDoneException deletedMidScan) {
+                    // Same as above: nothing to contribute.
+                }
+            }
+        } finally {
+            messageStatement.close();
+        }
+        return text;
+    }
+
+    /**
+     * Data-safety P2-D: every media registration with the columns the sweep
+     * needs. Small scalar columns only — this Cursor never carries payload
+     * rows, so it cannot hit the CursorWindow limit.
+     */
+    JSONArray listMediaRows() throws JSONException {
+        JSONArray result = new JSONArray();
+        try (Cursor cursor = getReadableDatabase().query(
+                "media", new String[]{"relative_path", "byte_size", "created_at"}, null, null, null, null, null)) {
+            while (cursor.moveToNext()) {
+                JSONObject row = new JSONObject();
+                row.put("relativePath", cursor.getString(0));
+                row.put("byteSize", cursor.getLong(1));
+                row.put("createdAt", cursor.getLong(2));
+                result.put(row);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Data-safety P2-D: one transaction for the whole batch of sweep row
+     * deletions (red line: the DB lands first, files are deleted only after
+     * the commit — a crash in between leaves a rowless file that the next
+     * sweep's disk branch idempotently reclaims).
+     */
+    void deleteMediaRows(List<String> relativePaths) {
+        SQLiteDatabase database = getWritableDatabase();
+        database.beginTransaction();
+        try {
+            for (int index = 0; index < relativePaths.size(); index++) {
+                database.delete("media", "relative_path = ?", new String[]{relativePaths.get(index)});
+            }
+            database.setTransactionSuccessful();
+        } finally {
+            database.endTransaction();
+        }
     }
 
     private void putMessage(SQLiteDatabase database, String characterId, int position, JSONObject message) throws JSONException {

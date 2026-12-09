@@ -4,7 +4,6 @@
     const nativePlugin = () => window.Capacitor?.Plugins?.NativeStorage || null;
     const memoryStore = new Map();
     const memoryChats = new Map();
-    const memoryFragments = new Map();
     const memorySecrets = new Map();
 
     // Degraded backend for non-native environments (browser dev / future web
@@ -59,7 +58,9 @@
     let initPromise = null;
     // loadFragments/applyFragments 已删除：全仓零调用方，且
     // tests/story-branch-contract.test.mjs 明确断言 fact fragment persistence
-    // "stays removed"。memoryFragments Map 保留（deleteFragments 仍在使用）。
+    // "stays removed"。fragments 删除通道也已随 P2-C 退役（表在 DATABASE
+    // VERSION 3 DROP、原生桥方法与仓库方法一并移除，见
+    // tests/native-chat-audit-contract.test.mjs 的反向断言）。
 
     const failedReads = new Set();
     const arrayKeys = new Set([
@@ -101,7 +102,7 @@
             throw readError(key, 'STORAGE_INVALID_SHAPE');
         }
         // Data-safety P2-B: per-character card rows. The legacy
-        // rp_hub_characters blob leaves arrayKeys (it is frozen after
+        // rp_hub_characters blob leaves arrayKeys (it is deleted after
         // migration and only read by the migration path, which Array.isArray
         // checks on its own); every per-card key must hold an object.
         if (storageKey.startsWith('rp_hub_character_card_') && !isObjectRecord(value)) {
@@ -406,22 +407,21 @@
             else chatFallbackRemove(String(characterId));
         },
 
-        async deleteFragments(characterId) {
-            await this.init();
-            // Parity with deleteChat: a scope whose read previously failed must
-            // not be mutated. The fragment read path is currently dormant, so
-            // this mainly guards future callers.
-            assertWritable(`fragments:${characterId}`);
-            const plugin = nativePlugin();
-            if (plugin) await plugin.memoryDelete({ characterId: String(characterId) });
-            else memoryFragments.delete(String(characterId));
-        },
-
         async writeMediaDataUrl(dataUrl, preferredName = '') {
             const plugin = nativePlugin();
             if (!plugin) return dataUrl;
             const result = await plugin.mediaWriteDataUrl({ dataUrl, preferredName });
             return window.Capacitor.convertFileSrc(result.uri);
+        },
+
+        // Data-safety P2-D: unreferenced-media sweep. Native-only (the
+        // browser fallback has no media directory); the bridge returns
+        // counters only — file names never cross (zero-plaintext red line).
+        // Shape normalization lives in media-sweep.mjs.
+        async mediaSweep({ dryRun = false } = {}) {
+            const plugin = nativePlugin();
+            if (!plugin) throw new Error('媒体清理仅在 Android App 中可用');
+            return plugin.mediaSweep({ dryRun: !!dryRun });
         },
 
         async exportBackup() {

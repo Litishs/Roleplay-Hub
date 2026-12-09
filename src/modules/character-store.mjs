@@ -15,9 +15,12 @@
 // lands ~index + 1 card (~37KB) instead of the whole 1MB roster, and a bad
 // write can only hurt one card (the 10-19 structural fix).
 //
-// The legacy blob itself is FROZEN after migration (D9): never written
-// again, never deleted here — rollback-to-old-app restore compatibility
-// (plan §5.5); deletion is P2-E territory.
+// The legacy blob itself is DELETED once the migration lands (P2-E, D9's
+// endpoint): the per-row keys + index are the only roster storage, and the
+// backup-restore bridge is the new-format data itself (a v2 backup re-runs
+// the migration on launch, P2-B proven). Rolled-back old apps can no longer
+// restore a v3 backup anyway (the manifest databaseVersion check rejects
+// it), so keeping the blob served nobody.
 //
 // Pure module: receives its collaborators through deps (AGENTS.md §2.1);
 // no state beyond the baseline map owned by the factory instance.
@@ -26,6 +29,7 @@ import { generateUUID } from './utils.mjs';
 
 // Full storage keys (the app.mjs storageKey()/scopedStorageKey() shapes).
 export const CHARACTER_INDEX_STORAGE_KEY = 'rp_hub_character_index';
+export const LEGACY_CHARACTERS_STORAGE_KEY = 'rp_hub_characters';
 export const characterCardStorageKey = (uuid) => `rp_hub_character_card_${uuid}`;
 
 // 32-bit FNV-1a over the serialized card text. Hand-rolled on purpose
@@ -147,9 +151,11 @@ export function createCharacterStore(deps) {
     // One-shot migration of the legacy blob (plan §5.3 branch 3): the cards
     // arrive already normalized (uuid/createdAt/scenario/templates); this
     // writes every per-card key plus the index in ONE atomic transaction,
-    // journals the migration and seeds the baseline. The legacy blob is left
-    // untouched (frozen, D9) — an interrupted migration simply re-runs on
-    // the next launch (CONFLICT_REPLACE makes the card writes idempotent).
+    // then DELETES the legacy blob (P2-E — D9's freeze was the interim
+    // state). An interrupted migration simply re-runs on the next launch
+    // (CONFLICT_REPLACE makes the card writes idempotent); a failed blob
+    // delete throws into the load-failure guard — the roster is already
+    // safe, but the session must not write while storage misbehaves.
     // Returns the number of migrated cards.
     const migrateLegacyCharacters = async (normalizedCards) => {
         const repository = getRepository();
@@ -168,6 +174,12 @@ export function createCharacterStore(deps) {
             await repository.setMany(entries);
         } catch (error) {
             logStorageEvent?.('kv_save_failed', { error });
+            throw error;
+        }
+        try {
+            await repository.remove(LEGACY_CHARACTERS_STORAGE_KEY);
+        } catch (error) {
+            logStorageEvent?.('legacy_blob_delete_failed', { error });
             throw error;
         }
         logStorageEvent?.('legacy_characters_migrated', { count: cards.length });

@@ -76,7 +76,10 @@ export function useDataLoader(deps) {
         normalizeMemorySettings,
         // shared guard bridge + toast
         setDataLoadFailed,
-        showToast
+        showToast,
+        // Data-safety P2-E: the startup batch adoption pass (numeric scope
+        // retirement). Bound by app.mjs; must never fail the load.
+        runLegacyBatchAdoption
     } = deps;
 
     // Shared per-card startup normalizer (uuid / createdAt / scenario /
@@ -189,8 +192,11 @@ export function useDataLoader(deps) {
                 //                     FIRST, then every card key + the index
                 //                     land in one atomic transaction; the
                 //                     journal notes legacy_characters_migrated;
-                //                     the blob is frozen from then on (D9 —
-                //                     never written again, deletion is P2-E).
+                //                     the blob is then DELETED (P2-E turned
+                //                     D9's freeze into the deletion endpoint —
+                //                     the per-row keys + index are the only
+                //                     roster storage; a v2 backup re-runs the
+                //                     migration on launch).
                 //                     Interrupted runs re-run idempotently
                 //                     (CONFLICT_REPLACE) while the index is
                 //                     still missing.
@@ -400,6 +406,20 @@ export function useDataLoader(deps) {
                             cacheWriteTokens: Number.isFinite(record.cacheWriteTokens) ? record.cacheWriteTokens : 0
                         }))
                         .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                }
+
+                // Data-safety P2-E (D14): batch-adopt the pre-uuid numeric
+                // chat scopes and purge their memory shards — AFTER the P2-B
+                // migration above, BEFORE the session starts writing. The
+                // pass is idempotent (uuid-scope gate), deletion is separated
+                // from adoption (red line ④), and 3ff22ad's migration-on-read
+                // stays untouched as the per-character safety net. A throw
+                // here must not fail the load: journal-and-retry-next-launch.
+                if (runLegacyBatchAdoption) {
+                    await runLegacyBatchAdoption().catch(error => {
+                        console.error('[loadData] legacy batch adoption failed:', error);
+                        globalThis.RPHRequestDiagnostics?.logStorageEvent?.('legacy_adopt_failed', { error });
+                    });
                 }
 
             } catch (e) {

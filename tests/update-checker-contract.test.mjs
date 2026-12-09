@@ -204,9 +204,16 @@ test("installApk is the live install handoff with a permission gate", () => {
     assert.match(java, /FileProvider\.getUriForFile/);
     assert.match(java, /Intent\.ACTION_VIEW/);
     assert.match(java, /application\/vnd\.android\.package-archive/);
-    // The SQLite upgrade handler only adds tables; it never drops or clears data.
+    // The SQLite upgrade handler never touches user data. Since data-safety
+    // P2-C it may drop exactly one table — the retired memory_fragments
+    // fragments channel (zero readers, maintainer-approved retirement with
+    // the whole-db backup as the safety net) — and nothing else: no
+    // kv_store/chat_messages/media/app_meta drops, no DELETE FROM.
     assert.match(databaseJava, /void onUpgrade\(SQLiteDatabase/);
-    assert.ok(!/DROP TABLE/.test(databaseJava), 'onUpgrade must not drop tables');
+    const drops = databaseJava.match(/DROP TABLE IF EXISTS \w+/g) || [];
+    assert.deepEqual(drops, ['DROP TABLE IF EXISTS memory_fragments'],
+        'onUpgrade may only drop the retired fragments table');
+    assert.ok(!/DROP TABLE (?!IF EXISTS)/.test(databaseJava), 'every drop is guarded by IF EXISTS');
     assert.ok(!/DELETE FROM/.test(databaseJava), 'database must not delete rows on upgrade');
 });
 

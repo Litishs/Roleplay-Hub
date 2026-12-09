@@ -1050,7 +1050,8 @@ test('useDataLoader restores data end-to-end with mocked storage (runtime)', asy
     assert.equal(loadFailed, false, 'no failure guard flip on the happy path');
     assert.equal(loadErrorToast, null, 'no error toast on the happy path');
     // P2-B: the legacy blob migrated — the roster now lives in card keys
-    // plus the index; the frozen blob keeps its bytes (D9).
+    // plus the index. P2-E flipped D9's freeze into deletion: after the
+    // cards + index land, the big key is GONE.
     const index = store.get('character_index');
     assert.equal(index.length, 1, 'the index carries the migrated roster');
     const migratedUuid = index[0].uuid;
@@ -1062,7 +1063,8 @@ test('useDataLoader restores data end-to-end with mocked storage (runtime)', asy
     assert.ok(storedCard, 'the per-card key landed');
     assert.ok(!('scenario' in storedCard), 'legacy scenario field dropped');
     assert.ok(!storedCard.worldInfo.some(entry => entry.scope === 'global'), 'global worldinfo entries filtered');
-    assert.equal(store.get('characters')[0].name, '旧卡', 'the frozen blob keeps its bytes');
+    assert.equal(storedCard.name, '旧卡', 'the migrated card carries the legacy data');
+    assert.equal(store.get('characters'), undefined, 'the legacy blob does not exist after migration (P2-E)');
     // user restored
     assert.equal(store.get('user').name, '老用户');
     // settings merged (existing key only) + forced fields

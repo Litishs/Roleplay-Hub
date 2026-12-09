@@ -394,10 +394,6 @@ test('native durability details: atomic media write and synchronous secret commi
   assert.doesNotMatch(pluginSource.slice(pluginSource.indexOf('public void secretSet')), /\.apply\(\)/, 'no async secret writes remain');
 });
 
-test('deleteFragments keeps the write-block guard parity with deleteChat', async () => {
-  const source = await readFile(new URL('../src/modules/storage-repository.mjs', import.meta.url), 'utf8');
-  const from = source.indexOf('async deleteFragments(');
-  const to = source.indexOf('async writeMediaDataUrl', from);
-  assert.ok(from >= 0 && to > from, 'deleteFragments exists');
-  assert.match(source.slice(from, to), /assertWritable\(`fragments:/, 'scope writes are guarded');
-});
+// deleteFragments parity test removed with P2-C: the fragment channel is
+// retired (memory_fragments dropped at DATABASE_VERSION 3, the bridge
+// literals must stay gone — see native-chat-audit-contract).
