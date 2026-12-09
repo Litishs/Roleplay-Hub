@@ -348,7 +348,7 @@ const breadcrumbsSnapshot = () => clone(breadcrumbs);
 // hold nothing but identical rows. One row per 5s keeps the timeline useful.
 const STORAGE_EVENT_THROTTLE_MS = 5000;
 const storageEventLastAt = new Map();
-const logStorageEvent = (action, { error, chatScopeId, keyChars, count } = {}) => {
+const logStorageEvent = (action, { error, chatScopeId, keyChars, count, bytes } = {}) => {
     try {
         const name = String(action || '').replace(/[^a-z0-9_]/gi, '_').slice(0, 40);
         if (!name) return;
@@ -361,6 +361,9 @@ const logStorageEvent = (action, { error, chatScopeId, keyChars, count } = {}) =
         }
         if (count !== undefined && count !== null) {
             handle.input({ kind: 'storage_count', chars: Math.max(0, Number(count) || 0) });
+        }
+        if (bytes !== undefined && bytes !== null) {
+            handle.input({ kind: 'storage_bytes', chars: Math.max(0, Number(bytes) || 0) });
         }
         if (error) {
             handle.behavior({

@@ -414,6 +414,16 @@
             return window.Capacitor.convertFileSrc(result.uri);
         },
 
+        // Data-safety P2-D: unreferenced-media sweep. Native-only (the
+        // browser fallback has no media directory); the bridge returns
+        // counters only — file names never cross (zero-plaintext red line).
+        // Shape normalization lives in media-sweep.mjs.
+        async mediaSweep({ dryRun = false } = {}) {
+            const plugin = nativePlugin();
+            if (!plugin) throw new Error('媒体清理仅在 Android App 中可用');
+            return plugin.mediaSweep({ dryRun: !!dryRun });
+        },
+
         async exportBackup() {
             const plugin = nativePlugin();
             if (!plugin) throw new Error('导出备份仅在 Android App 中可用');

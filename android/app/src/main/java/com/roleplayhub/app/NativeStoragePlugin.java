@@ -66,6 +66,14 @@ public class NativeStoragePlugin extends Plugin {
     private static final String KEY_ALIAS = "roleplay_hub_secure_config";
     private static final String SECRET_PREFERENCES = "roleplay_hub_secrets";
     private static final String MEDIA_DIRECTORY = "media";
+    // Data-safety P2-D: files younger than this are never swept. The media row
+    // lands before the containing save embeds the reference into the JSON
+    // text, so a sweep racing a save must give that window time to close.
+    private static final long MEDIA_SWEEP_GRACE_MS = 5 * 60 * 1000;
+    // Files that live in media/ without a media row and whose reference
+    // marker (not the name) is what gets persisted — see page-background.mjs.
+    private static final java.util.Set<String> MEDIA_SWEEP_WHITELIST =
+            new java.util.HashSet<>(java.util.Collections.singletonList("page-background.jpg"));
     private RoleplayDatabase database;
 
     @Override
@@ -426,6 +434,140 @@ public class NativeStoragePlugin extends Plugin {
         } catch (Exception error) {
             call.reject("Unable to save media", error);
         }
+    }
+
+    /**
+     * Data-safety P2-D: mark-and-sweep for unreferenced media. A file dies
+     * only when its NAME appears NOWHERE in the full storage text (every
+     * kv_store json + every chat_messages message_json — built per row through
+     * simpleQueryForString, never a payload Cursor) and it is not the
+     * whitelisted page-background.jpg, which lives in media/ without a media
+     * row by design. Files written moments ago are skipped (grace window):
+     * mediaWriteDataUrl registers the row before the containing save embeds
+     * the reference into the JSON text, so a snapshot in between must not read
+     * as "unreferenced". dryRun returns counters only — file names never
+     * cross the bridge (zero-plaintext red line).
+     */
+    @PluginMethod
+    public void mediaSweep(PluginCall call) {
+        boolean dryRun = call.getBoolean("dryRun", false);
+        try {
+            StringBuilder storageText = database.buildStorageText();
+            JSONArray rows = database.listMediaRows();
+            long graceCutoff = System.currentTimeMillis() - MEDIA_SWEEP_GRACE_MS;
+            File mediaDirectory = getMediaDirectory();
+
+            List<String> orphanRowPaths = new ArrayList<>();
+            java.util.Set<String> registeredPaths = new java.util.HashSet<>();
+            for (int index = 0; index < rows.length(); index++) {
+                JSONObject row = rows.getJSONObject(index);
+                String relativePath = row.getString("relativePath");
+                registeredPaths.add(relativePath);
+                if (row.getLong("createdAt") > graceCutoff) continue;
+                if (MEDIA_SWEEP_WHITELIST.contains(mediaBaseName(relativePath))) continue;
+                if (storageText.indexOf(mediaBaseName(relativePath)) >= 0) continue;
+                orphanRowPaths.add(relativePath);
+            }
+
+            List<File> diskFiles = new ArrayList<>();
+            collectMediaFiles(mediaDirectory, diskFiles);
+            int unregisteredCount = 0;
+            List<File> orphanFiles = new ArrayList<>();
+            for (File file : diskFiles) {
+                String relativePath = MEDIA_DIRECTORY + "/" + relativeMediaPath(mediaDirectory, file);
+                if (registeredPaths.contains(relativePath)) continue;
+                unregisteredCount++;
+                if (MEDIA_SWEEP_WHITELIST.contains(file.getName())) continue;
+                if (file.lastModified() > graceCutoff) continue;
+                if (storageText.indexOf(file.getName()) >= 0) continue;
+                orphanFiles.add(file);
+            }
+
+            int orphanCount = orphanRowPaths.size() + orphanFiles.size();
+            long freedBytes = 0;
+            if (!dryRun) {
+                // Red line: the DB transaction commits FIRST, files go after —
+                // a crash in between leaves a rowless file that the next
+                // sweep idempotently reclaims through the disk branch.
+                if (!orphanRowPaths.isEmpty()) database.deleteMediaRows(orphanRowPaths);
+                for (String relativePath : orphanRowPaths) {
+                    freedBytes += deleteMediaFileByRelativePath(mediaDirectory, relativePath);
+                }
+                for (File file : orphanFiles) {
+                    long length = file.length();
+                    if (file.delete()) freedBytes += length;
+                }
+            } else {
+                for (String relativePath : orphanRowPaths) {
+                    freedBytes += mediaFileSizeByRelativePath(mediaDirectory, relativePath);
+                }
+                for (File file : orphanFiles) {
+                    freedBytes += file.length();
+                }
+            }
+
+            JSObject result = new JSObject();
+            result.put("scanned", rows.length() + unregisteredCount);
+            result.put("orphanCount", orphanCount);
+            result.put("freedBytes", freedBytes);
+            result.put("dryRun", dryRun);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Unable to sweep media", error);
+        }
+    }
+
+    private static String mediaBaseName(String relativePath) {
+        String path = relativePath == null ? "" : relativePath;
+        int slash = path.lastIndexOf('/');
+        return slash >= 0 ? path.substring(slash + 1) : path;
+    }
+
+    private static void collectMediaFiles(File directory, List<File> output) {
+        File[] children = directory.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            if (child.isDirectory()) collectMediaFiles(child, output);
+            else output.add(child);
+        }
+    }
+
+    private static String relativeMediaPath(File mediaDirectory, File file) {
+        String directoryPath = mediaDirectory.getPath().replace('\\', '/');
+        String filePath = file.getPath().replace('\\', '/');
+        if (!filePath.startsWith(directoryPath + "/")) return file.getName();
+        return filePath.substring(directoryPath.length() + 1);
+    }
+
+    private long mediaFileSizeByRelativePath(File mediaDirectory, String relativePath) {
+        File file = mediaFileForRelativePath(mediaDirectory, relativePath);
+        return file.isFile() ? file.length() : 0;
+    }
+
+    private long deleteMediaFileByRelativePath(File mediaDirectory, String relativePath) {
+        File file = mediaFileForRelativePath(mediaDirectory, relativePath);
+        long length = file.isFile() ? file.length() : 0;
+        return file.delete() ? length : 0;
+    }
+
+    private static File mediaFileForRelativePath(File mediaDirectory, String relativePath) {
+        // relative_path values are produced by mediaWriteDataUrl ("media/" +
+        // sanitized single-segment name); only the suffix after "media/" is
+        // user-controlled, and sanitizeFileName already strips separators —
+        // but resolve defensively: refuse to walk outside the media directory.
+        String suffix = relativePath.startsWith(MEDIA_DIRECTORY + "/")
+                ? relativePath.substring(MEDIA_DIRECTORY.length() + 1)
+                : mediaBaseName(relativePath);
+        File file = new File(mediaDirectory, suffix);
+        try {
+            if (!file.getCanonicalPath().startsWith(mediaDirectory.getCanonicalPath() + File.separator)
+                    && !file.getCanonicalPath().equals(mediaDirectory.getCanonicalPath())) {
+                return new File(mediaDirectory, mediaBaseName(relativePath));
+            }
+        } catch (IOException ignored) {
+            return new File(mediaDirectory, mediaBaseName(relativePath));
+        }
+        return file;
     }
 
     @PluginMethod
