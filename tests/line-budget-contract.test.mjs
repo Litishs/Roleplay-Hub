@@ -189,8 +189,15 @@ const countLines = async (path) => {
 // rationale comments are structural. The moved-out logic lives in
 // character-store.mjs (unbudgeted new module); the per-site collapse will
 // not repay the wiring, so the cap rises with the rationale on record.
+// 2026-12-09 (data-safety P2-C): app.mjs 11897 → 11891 (−6) — the
+// scopedKeysStorage adapter sheds its retired fragments member.
+// 2026-12-09 (data-safety P2-D): app.mjs 11891 → 11966 (+75) — the media-sweep
+// entry points (runMediaSweep + settings confirm flow + clearChat step 12 +
+// one dep line): the orphan decision itself lives native-side, so the JS
+// addition is wiring, zero-plaintext journaling and user-facing copy; the
+// pure helpers live in media-sweep.mjs (unbudgeted new module).
 const BUDGETS = [
-    ['src/modules/app.mjs', 11897],
+    ['src/modules/app.mjs', 11966],
     ['assets/css/styles.css', 6325],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 400],
@@ -212,7 +219,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11897],
+        ['src/modules/app.mjs', 11966],
         ['assets/css/styles.css', 6325],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 400],

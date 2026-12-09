@@ -146,3 +146,53 @@ test('the sweep enforces the grace window and the page-background whitelist', ()
     assert.match(sweepBody, /indexOf\(mediaBaseName\(relativePath\)\)/, 'row branch: bare-name containment check');
     assert.match(sweepBody, /indexOf\(file\.getName\(\)\)/, 'disk branch: bare-name containment check');
 });
+// ---- 3. app wiring (P2-D entry points + auto triggers) --------------------------------
+
+const [appSource, dataManagerSource, cardOpsSource, diagnosticsSource] = await Promise.all([
+    read('../src/modules/app.mjs'),
+    read('../src/components/settings/DataManager.vue'),
+    read('../src/composables/useCardOperations.mjs'),
+    read('../src/modules/request-diagnostics.mjs')
+]);
+
+test('the settings entry runs dryRun preview, confirm, then the real sweep', () => {
+    assert.match(dataManagerSource, /清理未使用媒体/, 'the entry exists in the 本机数据 panel');
+    assert.match(dataManagerSource, /v-if="RPHStorageIsNative"/, 'the entry hides in non-native environments');
+    assert.match(dataManagerSource, /@click="sweepUnusedMediaFromSettings"/);
+    assert.match(dataManagerSource, /:disabled="backupInProgress \|\| mediaSweepInProgress"/,
+        'the entry shares the backup reentrancy guard');
+    const sweepBlock = appSource.slice(appSource.indexOf('const sweepUnusedMediaFromSettings'), appSource.indexOf('const getNativeFullscreenElement'));
+    assert.match(sweepBlock, /runMediaSweep\(\{ dryRun: true \}\)/, 'step 1 is a dry-run preview');
+    assert.match(sweepBlock, /未发现可清理的未使用媒体/, 'an empty sweep toasts instead of confirming');
+    assert.match(sweepBlock, /confirmAction\(`\$\{formatSweepPreview\(preview\)\}。清理后如需找回可从历史备份恢复，确定执行吗？`/,
+        'step 2 confirms with the preview numbers');
+    assert.match(sweepBlock, /runMediaSweep\(\)/, 'step 3 runs the real sweep');
+    assert.match(sweepBlock, /formatSweepResult\(result\)/, 'step 4 toasts the outcome');
+    // The entry and its state ride the setup return (DataManager reads appContext).
+    assert.match(appSource, /mediaSweepInProgress, sweepUnusedMediaFromSettings, RPHStorageIsNative,/);
+});
+
+test('deletion flows auto-trigger the sweep (D3) and failures stay silent', () => {
+    // clearChat: step 12 rides after the outcome toasts.
+    const clearBlock = appSource.slice(appSource.indexOf('const clearChat = () =>'), appSource.indexOf('schedulePostCleanupMediaSweep();') + 200);
+    assert.match(clearBlock, /schedulePostCleanupMediaSweep\(\);/, 'clearChat auto-triggers the sweep');
+    // Both character-deletion sites trigger it, wired through the composable deps.
+    const triggerCount = (cardOpsSource.match(/schedulePostCleanupMediaSweep\(\);/g) || []).length;
+    assert.equal(triggerCount, 2, 'deleteCharacter and batchDeleteCharacters both auto-trigger');
+    assert.match(cardOpsSource, /schedulePostCleanupMediaSweep,/, 'the sweep dep is injected into useCardOperations');
+    // Fire-and-forget: failures journal, never toast, never propagate.
+    const scheduleBlock = appSource.slice(appSource.indexOf('const schedulePostCleanupMediaSweep'), appSource.indexOf('const mediaSweepInProgress'));
+    assert.match(scheduleBlock, /\.catch\(error => \{/, 'the auto pass catches its own failures');
+    assert.match(scheduleBlock, /logStorageEvent\?\.\('media_sweep_failed'/, 'failures are journaled');
+    assert.ok(!scheduleBlock.includes('showToast'), 'the auto pass never toasts');
+});
+
+test('the sweep journal is counters-only with distinct dry-run action names', () => {
+    const runBlock = appSource.slice(appSource.indexOf('const runMediaSweep'), appSource.indexOf('const schedulePostCleanupMediaSweep'));
+    assert.match(runBlock, /dryRun \? 'media_sweep_dryrun' : 'media_sweep'/,
+        'the dry-run flag rides the action name (the record schema has no boolean field)');
+    assert.match(runBlock, /count: result\.orphanCount, bytes: result\.freedBytes/,
+        'the journal carries freedFiles + freedBytes counters only');
+    assert.ok(!runBlock.includes('result.scanned'), 'scanned is not journaled (kept for the UI only)');
+    assert.match(diagnosticsSource, /kind: 'storage_bytes'/, 'the journal input model carries byte counts');
+});

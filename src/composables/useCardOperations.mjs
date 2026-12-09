@@ -68,6 +68,9 @@ export function useCardOperations(deps) {
         stopGeneration,
         stopSpeaking,
         waitForConversationIdle,
+        // Data-safety P2-D (D3): fire-and-forget media sweep after a
+        // deletion success. Optional for the same fixture tolerance.
+        schedulePostCleanupMediaSweep,
         // memory pipeline
         loadCharacterMemories,
         abortClassicBatchExtraction,
@@ -174,6 +177,9 @@ export function useCardOperations(deps) {
                     // deletion cannot resurrect the card.
                     await persistCharactersNow();
                     showToast('角色已删除', 'success');
+                    // Data-safety P2-D (D3): the deleted character's avatar
+                    // just became unreferenced — converge without user action.
+                    schedulePostCleanupMediaSweep();
                 } catch (err) {
                     console.error('Failed to delete character or associated data:', err);
                     showToast('删除角色失败', 'error');
@@ -249,6 +255,8 @@ export function useCardOperations(deps) {
                     // P2-B: same eager reap as the single delete.
                     await persistCharactersNow();
                     showToast('删除成功', 'success');
+                    // Data-safety P2-D (D3): same auto sweep as the single delete.
+                    schedulePostCleanupMediaSweep();
                     toggleBatchDeleteMode();
                 } catch (err) {
                     console.error('Batch delete failed:', err);
