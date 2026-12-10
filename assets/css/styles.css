@@ -735,24 +735,27 @@
             animation: conversation-row-flash 0.55s var(--motion-standard) both;
         }
 
-        /* QQ-style row swipe actions (2026-12-10). Buttons live behind the
-           sliding row: a right swipe reveals 开副本 on the left edge, a left
-           swipe reveals 编辑/删除 on the right. The row itself stays opaque
-           (bg-gray-50 remaps per theme) so the actions are only visible while
-           revealed; one row is revealed at a time and a vertical scroll or a
-           tap elsewhere closes it. The row transform comes from an inline
-           style in ConversationList.vue; the transition here covers the snap. */
-        .conversation-row {
+        /* QQ-style row swipe actions (2026-12-10). The actions RIDE the row's
+           edges inside .conversation-row-slide (the element the gesture
+           transforms): 开副本 hangs off the row's left edge, 编辑/删除 off
+           its right edge, so they slide in with the finger 1:1 instead of
+           waiting under a lifted lid. The slot's overflow-hidden clips them
+           while closed, and since they never sit behind the row, no row tint
+           (translucent active/hover included) can bleed them through. One row
+           is revealed at a time; a vertical scroll or a tap elsewhere closes
+           it. The inline transform comes from ConversationList.vue. */
+        .conversation-row-slide {
+            position: relative;
             transition: transform var(--motion-fast) var(--motion-standard);
         }
 
-        .conversation-row.is-swiping {
+        .conversation-row-slide.is-swiping {
             /* follow the finger directly, no easing during the drag */
             transition: none;
         }
 
         @media (prefers-reduced-motion: reduce) {
-            .conversation-row {
+            .conversation-row-slide {
                 transition-duration: 0.01ms;
             }
         }
@@ -762,20 +765,10 @@
             top: 0;
             bottom: 0;
             display: flex;
-            /* Off until the row is revealed or being dragged. Painting order
-               alone is not enough: the active/hover row tints are translucent
-               (rgba), so fully-painted buttons bleed through a row that never
-               moved (2026-12-10 user report). visibility (not display) keeps
-               layout stable and toggles without reflow. */
-            visibility: hidden;
         }
 
-        .conversation-row-slot.is-revealed .conversation-row-under {
-            visibility: visible;
-        }
-
-        .conversation-row-under--start { left: 0; }
-        .conversation-row-under--end { right: 0; }
+        .conversation-row-under--start { right: 100%; }
+        .conversation-row-under--end { left: 100%; }
 
         .row-action {
             width: 64px;

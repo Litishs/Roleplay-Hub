@@ -107,15 +107,18 @@
             @before-leave="onRowBeforeLeave">
             <div v-for="(item, i) in visibleConversations" :key="rowKey(item)"
                 class="conversation-row-slot relative overflow-hidden rounded-xl"
-                :class="isRowRevealed(item) ? 'is-revealed' : ''"
                 :data-char-uuid="item.char?.uuid || ''"
                 :style="{ '--stagger-i': i }">
-                <!-- QQ-style row actions (2026-12-10): right swipe reveals 开副本
-                     on the left edge, left swipe reveals 编辑/删除 on the right.
-                     The buttons sit behind the sliding row AND stay visibility:hidden
-                     until the row is revealed/dragging: the active/hover row tints
-                     are translucent, so fully-painted buttons would bleed through
-                     them on a row that never moved (2026-12-10 user report). -->
+                <!-- QQ-style row actions (2026-12-10): the actions RIDE the row's
+                     edges — 开副本 hangs off the row's left edge, 编辑/删除 off
+                     its right edge — so they slide in with the gesture, tracking
+                     the finger 1:1, instead of waiting under a lifted lid. The
+                     slot's overflow-hidden clips them while closed, and since
+                     they never sit behind the row, no row tint can bleed them
+                     through a row that never moved. -->
+                <div class="conversation-row-slide"
+                    :class="isRowSwiping(item) ? 'is-swiping' : ''"
+                    :style="{ transform: 'translateX(' + rowOffset(item) + 'px)' }">
                 <div class="conversation-row-under conversation-row-under--start">
                     <button type="button" @click.stop="rowDuplicate(item)"
                         class="row-action row-action--copy" title="开副本（全新会话与记忆）">
@@ -142,6 +145,9 @@
                         <span>删除</span>
                     </button>
                 </div>
+                <!-- 行不带圆角：滑开时行缘与按钮方对方无缝拼接（带圆角会在
+                     接缝处露出槽底缺角，2026-12-10 用户截图）；圆角全部由外层
+                     槽的 rounded-xl + overflow-hidden 裁剪提供，静止外观不变 -->
                 <button type="button"
                 @click="openConversation($event, item)"
                 @pointerdown="onRowPointerDown(item, $event)"
@@ -150,13 +156,11 @@
                 @pointercancel="onRowPointerCancel(item, $event)"
                 @pointermove="onRowPointerMove(item, $event)"
                 @contextmenu="onRowContextMenu"
-                :style="{ transform: 'translateX(' + rowOffset(item) + 'px)' }"
-                :class="['conversation-row w-full flex items-center text-left transition-colors rounded-xl bg-gray-50',
+                :class="['conversation-row w-full flex items-center text-left transition-colors bg-gray-50',
                     compact ? 'gap-2 px-1.5 py-1.5' : 'gap-3 px-2.5 py-2.5',
                     item.index === currentCharacterIndex ? 'is-active' : '',
                     isRedacted(item) ? 'is-redacted' : '',
-                    flashKey === rowKey(item) ? 'conversation-row--flash' : '',
-                    isRowSwiping(item) ? 'is-swiping' : '']">
+                    flashKey === rowKey(item) ? 'conversation-row--flash' : '']">
                 <span class="conversation-row__avatar relative flex-shrink-0 rounded-full overflow-hidden border border-gray-200 bg-gray-100"
                     :class="compact ? 'w-8 h-8' : 'w-11 h-11'">
                     <img v-if="item.char.avatar && !avatarFailed(item)" :src="item.char.avatar" alt=""
@@ -187,6 +191,7 @@
                     </span>
                 </span>
                 </button>
+                </div>
             </div>
 
             <div v-if="!visibleConversations.length" key="empty" class="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
@@ -387,13 +392,6 @@ export default {
       return 0;
     };
     const isRowSwiping = (item) => swipeDrag.active && swipeDrag.key === rowKey(item);
-    // The under-buttons only exist visually while their row is revealed or
-    // being dragged: hidden otherwise so translucent row tints (active/hover)
-    // can't bleed them through, and so they can never catch stray taps.
-    const isRowRevealed = (item) => {
-      const key = rowKey(item);
-      return openRowKey.value === key || (swipeDrag.active && swipeDrag.key === key);
-    };
 
     const onRowPointerDown = (item, event) => {
       startPeek(item, event);
@@ -573,7 +571,6 @@ export default {
       importInputRef,
       rowOffset,
       isRowSwiping,
-      isRowRevealed,
       onRowPointerDown,
       onRowPointerMove,
       onRowPointerUp,

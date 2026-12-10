@@ -48,8 +48,18 @@ test('conversation rows carry the swipe action buttons', () => {
     assert.match(list, /@click\.stop="rowDelete\(item\)"/, '删除按钮接线');
     assert.match(list, /if \(typeof ctx\?\.duplicateCharacter === 'function'\) await ctx\.duplicateCharacter\(item\.index\);/, '副本走 duplicateCharacter');
     assert.ok(list.includes('ctx?.deleteCharacter?.(item.index);'), '删除复用 deleteCharacter（确认弹窗在彼处）');
-    assert.match(list, /translateX\(' \+ rowOffset\(item\) \+ 'px\)/, '行位移内联驱动');
-    assert.ok(list.includes('rounded-xl bg-gray-50'), '行底色实底盖住背后按钮（深色走令牌）');
+    // 2026-12-10 用户裁决：按钮要随动作滑入（挂在行缘跟手 1:1），不是盖子揭开
+    //（按钮钉死在槽边等行滑走）。滑动位移挂在 .conversation-row-slide 上，
+    // 垫层挂在行的后缘（start=行左缘外 / end=行右缘外）。
+    assert.match(list, /class="conversation-row-slide"\s+:class="isRowSwiping\(item\) \? 'is-swiping' : ''"/, '滑动层承接位移与 is-swiping');
+    assert.match(list, /<div class="conversation-row-slide"/, '滑入结构');
+    assert.match(list, /translateX\(' \+ rowOffset\(item\) \+ 'px\)/, '行位移内联驱动（挂在滑动层）');
+    assert.ok(list.includes('transition-colors bg-gray-50'), '行底色实底（深色走令牌）');
+    // 行不带圆角：滑开时行缘与按钮方对方无缝拼接；圆角由槽的 rounded-xl+
+    // overflow-hidden 裁剪提供（带圆角会在接缝露槽底缺角，2026-12-10 用户截图）
+    const rowClassMatch = list.match(/'conversation-row w-full flex items-center text-left transition-colors bg-gray-50'/);
+    assert.ok(rowClassMatch, '行类串不携带圆角');
+    assert.equal((list.match(/conversation-row w-full flex items-center text-left transition-colors rounded-xl/g) || []).length, 0, '行类串无 rounded-xl 残留');
 });
 
 test('swipe gesture: intent lock, single-open row, click guard', () => {
@@ -66,24 +76,27 @@ test('swipe gesture: intent lock, single-open row, click guard', () => {
     assert.match(list, /const onRowPointerDown = \(item, event\) => \{\s*startPeek\(item, event\);/, 'pointerdown 兼作长按揭收入口');
 });
 
-test('under-buttons stay hidden until a row is revealed (no bleed through translucent tints)', async () => {
-    // 2026-12-10 user report: the active row's translucent tint let the
-    // painted 编辑/删除 buttons bleed through a row that was never swiped.
-    // The wrapper carries .is-revealed only while revealed or dragging, and
-    // the under layers are visibility:hidden outside that state.
-    assert.match(list, /:class="isRowRevealed\(item\) \? 'is-revealed' : ''"/, '行槽挂 is-revealed');
-    assert.match(list, /const isRowRevealed = \(item\) => \{[\s\S]{0,220}openRowKey\.value === key \|\| \(swipeDrag\.active && swipeDrag\.key === key\);/, '展开或拖拽中才算露出');
+test('actions ride the row edges so they slide in (and clip away when closed)', async () => {
+    // 2026-12-10 两轮裁决：①按钮不许被半透明行底透出（曾改 visibility 门控）；
+    // ②按钮要「随动作滑入」而非「盖子揭开」→ 挂到行缘跟手平移。结构性闭合：
+    // 关闭态按钮整体在行框之外、被槽的 overflow-hidden 裁掉，不需要任何
+    // visibility 开关，半透明 tint 也无从透出。
     const css = await read('assets/css/styles.css');
-    assert.match(css, /\.conversation-row-under \{[^}]*visibility: hidden;/, '底层默认隐藏');
-    assert.match(css, /\.conversation-row-slot\.is-revealed \.conversation-row-under \{\s*visibility: visible;/, '露出时才可见');
+    assert.match(css, /\.conversation-row-under--start \{ right: 100%; \}/, '开副本挂在行左缘外');
+    assert.match(css, /\.conversation-row-under--end \{ left: 100%; \}/, '编辑/删除挂在行右缘外');
+    // 每条锚定规则必须唯一：重复规则曾把开副本容器叠压成 0 宽（按钮溢出、文字竖排）
+    assert.equal((css.match(/\.conversation-row-under--start \{/g) || []).length, 1, 'start 锚定规则唯一');
+    assert.equal((css.match(/\.conversation-row-under--end \{/g) || []).length, 1, 'end 锚定规则唯一');
+    assert.match(css, /\.conversation-row-slide \{\s*position: relative;\s*transition: transform var\(--motion-fast\) var\(--motion-standard\);/, '回弹走 motion token（滑动层）');
+    assert.match(css, /\.conversation-row-slide\.is-swiping \{\s*\/\* follow the finger directly[\s\S]{0,80}transition: none;/, '拖动中无过渡');
+    assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.conversation-row-slide \{\s*transition-duration: 0\.01ms;/, 'reduced-motion 兜底');
+    assert.ok(!list.includes('isRowRevealed'), '旧 visibility 门控已退役（结构性闭合取代）');
+    assert.doesNotMatch(css, /\.conversation-row-under \{[^}]*visibility/, '垫层不再用 visibility 门控');
 });
 
 test('styles carry the row-action trio with theme-safe colors', async () => {
     const css = await read('assets/css/styles.css');
-    assert.match(css, /\.conversation-row \{\s*transition: transform var\(--motion-fast\) var\(--motion-standard\);/, '回弹走 motion token');
-    assert.match(css, /\.conversation-row\.is-swiping \{\s*\/\* follow the finger directly[\s\S]{0,80}transition: none;/, '拖动中无过渡');
     assert.match(css, /\.row-action--copy \{ background: #2563eb; \}/, '副本=主色蓝');
     assert.match(css, /\.row-action--delete \{ background: #dc2626; \}/, '删除=语义红');
     assert.match(css, /\[data-theme='dark'\] \.row-action--edit \{\s*background: var\(--d-surface-2\);/, '中性编辑钮走深色令牌');
-    assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.conversation-row \{\s*transition-duration: 0\.01ms;/, 'reduced-motion 兜底');
 });
