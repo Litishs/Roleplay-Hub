@@ -107,12 +107,15 @@
             @before-leave="onRowBeforeLeave">
             <div v-for="(item, i) in visibleConversations" :key="rowKey(item)"
                 class="conversation-row-slot relative overflow-hidden rounded-xl"
+                :class="isRowRevealed(item) ? 'is-revealed' : ''"
                 :data-char-uuid="item.char?.uuid || ''"
                 :style="{ '--stagger-i': i }">
                 <!-- QQ-style row actions (2026-12-10): right swipe reveals 开副本
                      on the left edge, left swipe reveals 编辑/删除 on the right.
-                     The buttons sit behind the sliding row, which stays opaque
-                     (bg-gray-50 remaps per theme), so they only show revealed. -->
+                     The buttons sit behind the sliding row AND stay visibility:hidden
+                     until the row is revealed/dragging: the active/hover row tints
+                     are translucent, so fully-painted buttons would bleed through
+                     them on a row that never moved (2026-12-10 user report). -->
                 <div class="conversation-row-under conversation-row-under--start">
                     <button type="button" @click.stop="rowDuplicate(item)"
                         class="row-action row-action--copy" title="开副本（全新会话与记忆）">
@@ -384,6 +387,13 @@ export default {
       return 0;
     };
     const isRowSwiping = (item) => swipeDrag.active && swipeDrag.key === rowKey(item);
+    // The under-buttons only exist visually while their row is revealed or
+    // being dragged: hidden otherwise so translucent row tints (active/hover)
+    // can't bleed them through, and so they can never catch stray taps.
+    const isRowRevealed = (item) => {
+      const key = rowKey(item);
+      return openRowKey.value === key || (swipeDrag.active && swipeDrag.key === key);
+    };
 
     const onRowPointerDown = (item, event) => {
       startPeek(item, event);
@@ -563,6 +573,7 @@ export default {
       importInputRef,
       rowOffset,
       isRowSwiping,
+      isRowRevealed,
       onRowPointerDown,
       onRowPointerMove,
       onRowPointerUp,

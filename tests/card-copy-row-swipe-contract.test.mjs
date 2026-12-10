@@ -66,6 +66,18 @@ test('swipe gesture: intent lock, single-open row, click guard', () => {
     assert.match(list, /const onRowPointerDown = \(item, event\) => \{\s*startPeek\(item, event\);/, 'pointerdown 兼作长按揭收入口');
 });
 
+test('under-buttons stay hidden until a row is revealed (no bleed through translucent tints)', async () => {
+    // 2026-12-10 user report: the active row's translucent tint let the
+    // painted 编辑/删除 buttons bleed through a row that was never swiped.
+    // The wrapper carries .is-revealed only while revealed or dragging, and
+    // the under layers are visibility:hidden outside that state.
+    assert.match(list, /:class="isRowRevealed\(item\) \? 'is-revealed' : ''"/, '行槽挂 is-revealed');
+    assert.match(list, /const isRowRevealed = \(item\) => \{[\s\S]{0,220}openRowKey\.value === key \|\| \(swipeDrag\.active && swipeDrag\.key === key\);/, '展开或拖拽中才算露出');
+    const css = await read('assets/css/styles.css');
+    assert.match(css, /\.conversation-row-under \{[^}]*visibility: hidden;/, '底层默认隐藏');
+    assert.match(css, /\.conversation-row-slot\.is-revealed \.conversation-row-under \{\s*visibility: visible;/, '露出时才可见');
+});
+
 test('styles carry the row-action trio with theme-safe colors', async () => {
     const css = await read('assets/css/styles.css');
     assert.match(css, /\.conversation-row \{\s*transition: transform var\(--motion-fast\) var\(--motion-standard\);/, '回弹走 motion token');

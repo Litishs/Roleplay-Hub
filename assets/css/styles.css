@@ -762,6 +762,16 @@
             top: 0;
             bottom: 0;
             display: flex;
+            /* Off until the row is revealed or being dragged. Painting order
+               alone is not enough: the active/hover row tints are translucent
+               (rgba), so fully-painted buttons bleed through a row that never
+               moved (2026-12-10 user report). visibility (not display) keeps
+               layout stable and toggles without reflow. */
+            visibility: hidden;
+        }
+
+        .conversation-row-slot.is-revealed .conversation-row-under {
+            visibility: visible;
         }
 
         .conversation-row-under--start { left: 0; }

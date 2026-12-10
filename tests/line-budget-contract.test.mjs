@@ -211,10 +211,13 @@ const countLines = async (path) => {
 // duplicateCharacter destructure/return wiring; the logic itself lives in
 // useCardOperations.mjs (unbudgeted). styles.css 6325 → 6381 (+56) — the
 // QQ-style row swipe action styles (.row-action trio, snap transition and
-// reduced-motion guard) on the conversation list.
+// reduced-motion guard) on the conversation list. Then 6381 → 6391 (+10) —
+// the under-buttons visibility guard: hidden until the row is revealed so
+// translucent active/hover tints cannot bleed painted buttons through a
+// row that never moved (user-reported screenshot).
 const BUDGETS = [
     ['src/modules/app.mjs', 12037],
-    ['assets/css/styles.css', 6381],
+    ['assets/css/styles.css', 6391],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 416],
 ];
@@ -236,7 +239,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 12037],
-        ['assets/css/styles.css', 6381],
+        ['assets/css/styles.css', 6391],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 416],
     ]);
