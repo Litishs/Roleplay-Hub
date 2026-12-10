@@ -4,7 +4,8 @@
          wide-screen side column next to the open chat. -->
     <div class="conversation-list flex flex-col h-full min-h-0 bg-gray-50"
         :class="[compact ? 'conversation-list--compact' : '', privacyOn ? 'is-private' : '']">
-        <div class="conversation-list__scroll min-h-0 flex-1 overflow-y-auto custom-scrollbar" :class="compact ? 'px-1.5' : 'px-2'">
+        <div class="conversation-list__scroll min-h-0 flex-1 overflow-y-auto custom-scrollbar" :class="compact ? 'px-1.5' : 'px-2'"
+            @scroll.passive="onListScroll">
         <!-- The title bar and the search field form one band that scrolls with
              the list and sticks to its top, so rows pass underneath and the
              acrylic actually has something to blur (2026-11-26). Before that the
@@ -104,21 +105,55 @@
             :class="[compact ? 'px-1.5 pb-1.5 pt-1.5' : 'px-2 pb-2 pt-2', { 'stagger-batch': staggerOpen }]"
             @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart"
             @before-leave="onRowBeforeLeave">
-            <button v-for="(item, i) in visibleConversations" :key="rowKey(item)" type="button"
+            <div v-for="(item, i) in visibleConversations" :key="rowKey(item)"
+                class="conversation-row-slot relative overflow-hidden rounded-xl"
                 :data-char-uuid="item.char?.uuid || ''"
-                :style="{ '--stagger-i': i }"
+                :style="{ '--stagger-i': i }">
+                <!-- QQ-style row actions (2026-12-10): right swipe reveals 开副本
+                     on the left edge, left swipe reveals 编辑/删除 on the right.
+                     The buttons sit behind the sliding row, which stays opaque
+                     (bg-gray-50 remaps per theme), so they only show revealed. -->
+                <div class="conversation-row-under conversation-row-under--start">
+                    <button type="button" @click.stop="rowDuplicate(item)"
+                        class="row-action row-action--copy" title="开副本（全新会话与记忆）">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                        </svg>
+                        <span>开副本</span>
+                    </button>
+                </div>
+                <div class="conversation-row-under conversation-row-under--end">
+                    <button type="button" @click.stop="rowEdit(item)" class="row-action row-action--edit" title="编辑角色卡">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+                        </svg>
+                        <span>编辑</span>
+                    </button>
+                    <button type="button" @click.stop="rowDelete(item)" class="row-action row-action--delete" title="删除角色卡">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                        </svg>
+                        <span>删除</span>
+                    </button>
+                </div>
+                <button type="button"
                 @click="openConversation($event, item)"
-                @pointerdown="startPeek(item, $event)"
-                @pointerup="releasePeek"
-                @pointerleave="endPeek"
-                @pointercancel="endPeek"
-                @pointermove="movePeek"
+                @pointerdown="onRowPointerDown(item, $event)"
+                @pointerup="onRowPointerUp(item, $event)"
+                @pointerleave="onRowPointerLeave(item, $event)"
+                @pointercancel="onRowPointerCancel(item, $event)"
+                @pointermove="onRowPointerMove(item, $event)"
                 @contextmenu="onRowContextMenu"
-                :class="['conversation-row w-full flex items-center text-left transition-colors rounded-xl',
+                :style="{ transform: 'translateX(' + rowOffset(item) + 'px)' }"
+                :class="['conversation-row w-full flex items-center text-left transition-colors rounded-xl bg-gray-50',
                     compact ? 'gap-2 px-1.5 py-1.5' : 'gap-3 px-2.5 py-2.5',
                     item.index === currentCharacterIndex ? 'is-active' : '',
                     isRedacted(item) ? 'is-redacted' : '',
-                    flashKey === rowKey(item) ? 'conversation-row--flash' : '']">
+                    flashKey === rowKey(item) ? 'conversation-row--flash' : '',
+                    isRowSwiping(item) ? 'is-swiping' : '']">
                 <span class="conversation-row__avatar relative flex-shrink-0 rounded-full overflow-hidden border border-gray-200 bg-gray-100"
                     :class="compact ? 'w-8 h-8' : 'w-11 h-11'">
                     <img v-if="item.char.avatar && !avatarFailed(item)" :src="item.char.avatar" alt=""
@@ -148,7 +183,8 @@
                         <span class="conversation-row__preview truncate">{{ previewFor(item) }}</span>
                     </span>
                 </span>
-            </button>
+                </button>
+            </div>
 
             <div v-if="!visibleConversations.length" key="empty" class="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
                 <div class="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 text-gray-400">
@@ -169,7 +205,7 @@
 </template>
 
 <script>
-import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { armFlightFromElement } from "../../modules/motion-flight.mjs";
 import { endStaggerWindow, staggerWindowOpen } from "../../modules/stagger-entrance.mjs";
 
@@ -194,7 +230,7 @@ export default {
     // Side column next to the chat on wide screens: tighter rows, no search.
     compact: { type: Boolean, default: false }
   },
-  setup() {
+  setup(props) {
     const ctx = inject("appContext");
     const query = ref('');
     // Hidden card-import input opened by the header button; importCharacter
@@ -317,6 +353,111 @@ export default {
       if (privacyOn.value) event.preventDefault();
     };
 
+    // --- QQ-style row swipe actions (2026-12-10) ---
+    // Right swipe (finger →) reveals 开副本 on the left edge; left swipe
+    // reveals 编辑/删除 on the right. One row is revealed at a time; the
+    // gesture coexists with the privacy long-press peek (peek needs a
+    // stationary hold, swipe needs movement — the intent lock below decides
+    // which one a gesture belongs to within the first ~10px). The compact
+    // wide-screen side column is mouse-first and stays gesture-free.
+    const SWIPE_SLOP = 10;          // px before the horizontal intent locks in
+    const SWIPE_ROW_ACTION = 64;    // one action button
+    const SWIPE_OPEN_END = -(SWIPE_ROW_ACTION * 2);   // 编辑/删除 behind the right edge
+    const SWIPE_OPEN_START = SWIPE_ROW_ACTION;        // 开副本 behind the left edge
+    const SWIPE_OPEN_RATIO = 0.45;  // release threshold to stay revealed
+    const swipeDrag = reactive({
+      key: null, active: false, intent: null, moved: false,
+      startX: 0, startY: 0, base: 0, offset: 0, pointerId: null
+    });
+    const openRowKey = ref(null);
+    const openRowSide = ref(null); // 'start' = 开副本 | 'end' = 编辑/删除
+    // The click that ends a swipe gesture must not open the chat.
+    const swipeClickGuardKey = ref(null);
+
+    const closeSwipeRow = () => { openRowKey.value = null; openRowSide.value = null; };
+    const onListScroll = () => { if (openRowKey.value) closeSwipeRow(); };
+
+    const rowOffset = (item) => {
+      const key = rowKey(item);
+      if (swipeDrag.active && swipeDrag.key === key) return swipeDrag.offset;
+      if (openRowKey.value === key) return openRowSide.value === 'start' ? SWIPE_OPEN_START : SWIPE_OPEN_END;
+      return 0;
+    };
+    const isRowSwiping = (item) => swipeDrag.active && swipeDrag.key === rowKey(item);
+
+    const onRowPointerDown = (item, event) => {
+      startPeek(item, event);
+      if (props.compact) return;
+      swipeDrag.key = rowKey(item);
+      swipeDrag.intent = null;
+      swipeDrag.moved = false;
+      swipeDrag.active = false;
+      swipeDrag.startX = event.clientX;
+      swipeDrag.startY = event.clientY;
+      swipeDrag.base = rowOffset(item);
+      swipeDrag.offset = swipeDrag.base;
+      swipeDrag.pointerId = event.pointerId;
+    };
+
+    const onRowPointerMove = (item, event) => {
+      movePeek(event);
+      if (props.compact || swipeDrag.key !== rowKey(item)) return;
+      const dx = event.clientX - swipeDrag.startX;
+      const dy = event.clientY - swipeDrag.startY;
+      if (!swipeDrag.intent) {
+        if (Math.abs(dx) < SWIPE_SLOP && Math.abs(dy) < SWIPE_SLOP) return;
+        // Horizontal intent: dx dominates the slop window. Otherwise the
+        // gesture belongs to the vertical scroll — abandon the swipe.
+        swipeDrag.intent = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v';
+        if (swipeDrag.intent !== 'h') { swipeDrag.key = null; return; }
+        swipeDrag.active = true;
+        if (openRowKey.value && openRowKey.value !== rowKey(item)) closeSwipeRow();
+        endPeek(); // the swipe owns this gesture now
+        try { event.currentTarget.setPointerCapture?.(swipeDrag.pointerId); } catch (_) { /* capture is optional */ }
+      }
+      if (swipeDrag.intent !== 'h') return;
+      swipeDrag.moved = true;
+      let next = swipeDrag.base + dx;
+      // Rubber-band past the revealed width instead of hard-clipping.
+      if (next < SWIPE_OPEN_END) next = SWIPE_OPEN_END + (next - SWIPE_OPEN_END) * 0.2;
+      if (next > SWIPE_OPEN_START) next = SWIPE_OPEN_START + (next - SWIPE_OPEN_START) * 0.2;
+      swipeDrag.offset = next;
+    };
+
+    const settleSwipe = (item) => {
+      const key = rowKey(item);
+      if (swipeDrag.moved && swipeDrag.key === key) swipeClickGuardKey.value = key;
+      if (swipeDrag.active && swipeDrag.key === key) {
+        if (swipeDrag.offset <= SWIPE_OPEN_END * SWIPE_OPEN_RATIO) {
+          openRowKey.value = key; openRowSide.value = 'end';
+        } else if (swipeDrag.offset >= SWIPE_OPEN_START * SWIPE_OPEN_RATIO) {
+          openRowKey.value = key; openRowSide.value = 'start';
+        } else if (openRowKey.value === key) {
+          closeSwipeRow();
+        }
+      }
+      swipeDrag.key = null; swipeDrag.active = false; swipeDrag.intent = null;
+      swipeDrag.offset = 0; swipeDrag.base = 0;
+    };
+
+    const onRowPointerUp = (item) => { releasePeek(); settleSwipe(item); };
+    const onRowPointerLeave = (item) => { endPeek(); settleSwipe(item); };
+    const onRowPointerCancel = (item) => { endPeek(); settleSwipe(item); };
+
+    const rowDuplicate = async (item) => {
+      closeSwipeRow();
+      if (typeof ctx?.duplicateCharacter === 'function') await ctx.duplicateCharacter(item.index);
+    };
+    const rowEdit = (item) => {
+      closeSwipeRow();
+      ctx?.editCharacter?.(item.index);
+    };
+    const rowDelete = (item) => {
+      closeSwipeRow();
+      // deleteCharacter owns the confirm dialog + scoped-data cleanup.
+      ctx?.deleteCharacter?.(item.index);
+    };
+
     // ctx entries are refs/computeds; unwrap before deciding the shape.
     const unwrap = (value) => (value && typeof value === 'object' && 'value' in value ? value.value : value);
 
@@ -363,6 +504,18 @@ export default {
     };
 
     const openConversation = (event, item) => {
+      // A swipe release fires a click on the row: swallow that one.
+      if (swipeClickGuardKey.value === rowKey(item)) {
+        swipeClickGuardKey.value = null;
+        return;
+      }
+      // Tapping a revealed row closes it instead of opening the chat; tapping
+      // any other row closes the revealed one and proceeds as usual.
+      if (openRowKey.value === rowKey(item)) {
+        closeSwipeRow();
+        return;
+      }
+      if (openRowKey.value) closeSwipeRow();
       if (suppressClickKey && suppressClickKey === rowKey(item)) {
         suppressClickKey = null;
         return;
@@ -408,6 +561,17 @@ export default {
       endStaggerOnLast,
       query,
       importInputRef,
+      rowOffset,
+      isRowSwiping,
+      onRowPointerDown,
+      onRowPointerMove,
+      onRowPointerUp,
+      onRowPointerLeave,
+      onRowPointerCancel,
+      onListScroll,
+      rowDuplicate,
+      rowEdit,
+      rowDelete,
       avatarFailed,
       markAvatarFailed,
       visibleConversations,

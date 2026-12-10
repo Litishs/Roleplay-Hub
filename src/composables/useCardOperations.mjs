@@ -206,6 +206,23 @@ export function useCardOperations(deps) {
             saveData({ saveMemories: false });
         };
 
+        // Fresh-start copy of an existing card ("开副本"): deep-clones the card
+        // definition and enters the copy exactly like a fresh import would.
+        // Chats, memory ledger and story branches are all scoped by uuid, so
+        // the new uuid is all it takes to start clean — no re-import needed.
+        const duplicateCharacter = async (index) => {
+            const char = characters.value[index];
+            if (!char) return;
+            const copy = JSON.parse(JSON.stringify(char));
+            copy.uuid = generateUUID();
+            copy.createdAt = Date.now();
+            delete copy.favoriteAt;
+            copy.name = `${char.name || '未命名角色'}·副本`;
+            characters.value.push(copy);
+            // Same flow as importCharacter: land in the copy's chat right away.
+            await selectCharacter(characters.value.length - 1, true);
+        };
+
         const toggleBatchDeleteMode = () => {
             isBatchDeleteMode.value = !isBatchDeleteMode.value;
             selectedCharacterIndices.value.clear();
@@ -414,6 +431,7 @@ export function useCardOperations(deps) {
         createNewCharacter, editCharacter, saveCharacter,
         deleteCharacter, toggleCharacterFavorite, toggleBatchDeleteMode,
         toggleCharacterSelection, batchDeleteCharacters,
+        duplicateCharacter,
         beginCharacterCardPress, endCharacterCardPress, selectCharacter
     };
 }

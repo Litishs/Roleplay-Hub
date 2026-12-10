@@ -10205,6 +10205,7 @@ const __app = createApp({
             createNewCharacter, editCharacter, saveCharacter,
             deleteCharacter, toggleCharacterFavorite, toggleBatchDeleteMode,
             toggleCharacterSelection, batchDeleteCharacters,
+            duplicateCharacter,
             beginCharacterCardPress, endCharacterCardPress, selectCharacter
         } = useCardOperations({
             // character state
@@ -11735,7 +11736,7 @@ const __app = createApp({
             showImportPreview, importPreview, confirmImportPreview, cancelImportPreview,
             copyMessage, deleteMessage, regenerateMessage, swipePrev, swipeNext,
             editMessage, saveEditMessage, cancelEditMessage,
-            createNewCharacter, editCharacter, saveCharacter, deleteCharacter, selectCharacter, beginCharacterCardPress, endCharacterCardPress, toggleCharacterFavorite, isCharacterFavorite,
+            createNewCharacter, editCharacter, saveCharacter, deleteCharacter, duplicateCharacter, selectCharacter, beginCharacterCardPress, endCharacterCardPress, toggleCharacterFavorite, isCharacterFavorite,
             currentUiTemplates, activeUiTemplates, uiTemplateUpdateStatus, createUiTemplate, editUiTemplate, saveUiTemplate, deleteUiTemplate, importUiTemplates, updateUiTemplatesFromChat, renderEditingUiTemplatePreview, handleUiTemplateClick, formatUiTemplateChangeValue, hasUiTemplateScripts,
             isBatchDeleteMode, isSidebarCollapsed, isAdvancedNavOpen, toggleAdvancedNav, isOnlineNavOpen, toggleOnlineNav, selectedCharacterIndices, toggleBatchDeleteMode, toggleCharacterSelection, batchDeleteCharacters,
             getCharacterWICount, getCharacterRegexCount,

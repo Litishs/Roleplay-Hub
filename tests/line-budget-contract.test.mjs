@@ -207,9 +207,14 @@ const countLines = async (path) => {
 // 2026-12-09 (flat-list sorting alignment): WorldInfoPanel.vue 400 → 416
 // (+16) — the in-card ▲▼ mobile sorting buttons (mirroring RegexPanel, which
 // is unbudgeted) and the alignment comments.
+// 2026-12-10 (card copy + row swipe): app.mjs 12036 → 12037 (+1) — the
+// duplicateCharacter destructure/return wiring; the logic itself lives in
+// useCardOperations.mjs (unbudgeted). styles.css 6325 → 6381 (+56) — the
+// QQ-style row swipe action styles (.row-action trio, snap transition and
+// reduced-motion guard) on the conversation list.
 const BUDGETS = [
-    ['src/modules/app.mjs', 12036],
-    ['assets/css/styles.css', 6325],
+    ['src/modules/app.mjs', 12037],
+    ['assets/css/styles.css', 6381],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 416],
 ];
@@ -230,8 +235,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12036],
-        ['assets/css/styles.css', 6325],
+        ['src/modules/app.mjs', 12037],
+        ['assets/css/styles.css', 6381],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 416],
     ]);
