@@ -290,14 +290,14 @@
                                                                                     </div>
                                                                                     <div class="flex flex-col gap-1.5">
                                                                                         <span class="text-xs font-semibold text-gray-500">参数输入:</span>
-                                                                                        <pre class="bg-gray-50 p-3 rounded-lg border border-gray-200 font-mono text-[13px] leading-relaxed text-gray-800 whitespace-pre-wrap max-h-40 overflow-y-auto custom-scrollbar break-all">{{ step.toolCall.query }}</pre>
+                                                                                        <pre class="bg-gray-50 p-3 rounded-lg border border-gray-200 font-mono text-[13px] leading-relaxed text-gray-800 whitespace-pre-wrap max-h-40 overflow-y-auto custom-scrollbar break-all selectable-text">{{ step.toolCall.query }}</pre>
                                                                                     </div>
                                                                                     <div v-if="step.toolCall.error" class="text-red-600 bg-red-50 border border-red-100 rounded-lg p-3 mt-1 font-mono text-[13px] leading-relaxed">
                                                                                         {{ step.toolCall.error }}
                                                                                     </div>
                                                                                     <div v-else-if="step.toolCall.resultText" class="flex flex-col gap-1.5 mt-1">
                                                                                         <span class="text-xs font-semibold text-gray-500">执行输出:</span>
-                                                                                        <pre class="bg-gray-50 p-3 rounded-lg border border-gray-200 font-mono text-[13px] leading-relaxed text-gray-800 whitespace-pre-wrap max-h-56 overflow-y-auto custom-scrollbar break-all">{{ step.toolCall.resultText }}</pre>
+                                                                                        <pre class="bg-gray-50 p-3 rounded-lg border border-gray-200 font-mono text-[13px] leading-relaxed text-gray-800 whitespace-pre-wrap max-h-56 overflow-y-auto custom-scrollbar break-all selectable-text">{{ step.toolCall.resultText }}</pre>
                                                                                     </div>
                                                                                 </div>
                                                                             </div>

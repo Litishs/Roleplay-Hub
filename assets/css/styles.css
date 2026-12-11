@@ -43,6 +43,27 @@
             }
         }
 
+        /* —— Touch-surface governance (2026-12-11): UI chrome text is globally
+           unselectable so long-press drags and slips never spawn selection
+           handles; copyable content is restored by the whitelist block below.
+           Standalone documents (character/ workshop cards, novel/ reader) are
+           outside this rule's reach and decide for themselves.
+           -webkit-touch-callout is a no-op on Android WebView (parsed, not
+           implemented) but takes effect on iOS WebKit for the web build.
+           New user-copyable content must add the .selectable-text marker or
+           join the whitelist block (see AGENTS.md §2.7). */
+        body {
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        textarea, input, [contenteditable], .markdown-body, .selectable-text {
+            user-select: text;
+            -webkit-user-select: text;
+            -webkit-touch-callout: default;
+        }
+
         html {
             height: 100%;
             -webkit-text-size-adjust: 100% !important;

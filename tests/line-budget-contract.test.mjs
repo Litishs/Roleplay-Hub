@@ -213,9 +213,15 @@ const countLines = async (path) => {
 // so a touch tap cannot stick a hover state on (desktop unchanged by
 // construction). Two comma-groups (message-action --active, dark gradient
 // stops) split base/hover instead of gating the base half.
+// 2026-12-11 (touch-surface batch 1, same day): styles.css 6352 → 6373 (+21)
+// — the global selection lock (body user-select / -webkit-user-select /
+// -webkit-touch-callout: none) plus the whitelist restore block (textarea,
+// input, [contenteditable], .markdown-body, .selectable-text); copyable
+// content opts back in via the .selectable-text marker in SFC templates
+// (unbudgeted).
 const BUDGETS = [
     ['src/modules/app.mjs', 12036],
-    ['assets/css/styles.css', 6352],
+    ['assets/css/styles.css', 6373],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 416],
 ];
@@ -237,7 +243,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 12036],
-        ['assets/css/styles.css', 6352],
+        ['assets/css/styles.css', 6373],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 416],
     ]);

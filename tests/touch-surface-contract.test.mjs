@@ -8,7 +8,9 @@
 // T1 walks the CSS with a real brace-depth parser (media-block chains
 // included — line regexes miss nested rules, the standing audit lesson) and
 // asserts every :hover rule is gated or explicitly whitelisted.
-// T2 (added by batch 1 commit 2) pins the global selection lock + whitelist.
+// T2 pins the global selection lock: a body-level user-select none + the
+// whitelist restore block (plus the .selectable-text marker placements on
+// the adjudicated read-only copy surfaces).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -25,8 +27,9 @@ const styleBlocks = (html) =>
     [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n');
 
 // Walk CSS text into a flat rule list, tracking the enclosing @media chain
-// per rule. Comments are stripped first; quotes never contain braces in this
-// codebase (the balance check below fails loudly if that ever changes).
+// per rule (and capturing each rule's declaration body). Comments are
+// stripped first; quotes never contain braces in this codebase (the balance
+// check below fails loudly if that ever changes).
 const collectRules = (css) => {
     const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, ' ');
     const rules = [];
@@ -41,16 +44,19 @@ const collectRules = (css) => {
             } else if (prelude.startsWith('@')) {
                 stack.push({ kind: 'at', prelude });
             } else if (prelude) {
-                rules.push({
+                const rule = {
                     selector: prelude,
                     media: stack.filter((e) => e.kind === 'media').map((e) => e.prelude),
-                });
-                stack.push({ kind: 'rule', prelude });
+                    body: '',
+                };
+                rules.push(rule);
+                stack.push({ kind: 'rule', rule });
             } else {
                 stack.push({ kind: 'anonymous' });
             }
         } else if (ch === '}') {
-            stack.pop();
+            const closed = stack.pop();
+            if (closed && closed.kind === 'rule') closed.rule.body = buffer.trim();
             buffer = '';
         } else {
             buffer += ch;
@@ -141,4 +147,58 @@ test('T1: every :hover rule sits inside the hover-capable media query or an expl
     }
     // Healthy-scan floor: the walker must keep seeing the whole governance face.
     assert.ok(checked >= 60, `walker saw only ${checked} hover rules — parser or scan face regressed`);
+});
+
+test('T2: a body-level rule locks text selection and the whitelist block restores it', async () => {
+    const css = await read('assets/css/styles.css');
+    const rules = collectRules(css);
+
+    const bodyLock = rules.find((rule) => rule.selector === 'body'
+        && rule.body.includes('user-select: none'));
+    assert.ok(bodyLock, 'a plain body rule must carry user-select: none (the global chrome lock)');
+    assert.ok(bodyLock.body.includes('-webkit-user-select: none'), 'the body lock needs its -webkit twin');
+    assert.ok(bodyLock.body.includes('-webkit-touch-callout: none'),
+        'the body lock needs -webkit-touch-callout: none (no-op on Android, effective on iOS WebKit)');
+
+    const WHITELIST_MEMBERS = ['textarea', 'input', '[contenteditable]', '.markdown-body', '.selectable-text'];
+    const restore = rules.find((rule) =>
+        WHITELIST_MEMBERS.every((member) => rule.selector.includes(member))
+        && rule.body.includes('user-select: text'));
+    assert.ok(restore,
+        'a whitelist restore block must cover textarea/input/[contenteditable]/.markdown-body/.selectable-text with user-select: text');
+    assert.ok(restore.body.includes('-webkit-user-select: text'), 'the restore block needs its -webkit twin');
+    assert.ok(restore.body.includes('-webkit-touch-callout: default'), 'the restore block needs -webkit-touch-callout: default');
+
+    // The pre-existing local guards stay put (redundant under the body rule,
+    // but they keep working if the global lock ever regresses).
+    const legacyGuards = [
+        ['.embedded-back-ball', 'user-select: none'],
+        ['.chat-input-box', 'user-select: text'],
+        ['.conversation-row.is-redacted', 'user-select: none'],
+        ['.conversation-list.is-private .conversation-row', 'user-select: none'],
+        ['.message-action-swipe-counter', 'user-select: none'],
+        ['.cot-header', 'user-select: none'],
+        ['.story-route-map-scroll', 'user-select: none'],
+        ['.apiw-chips', 'user-select: none'],
+    ];
+    for (const [selector, expected] of legacyGuards) {
+        const hit = rules.find((rule) => rule.selector.includes(selector)
+            && rule.body.includes(expected));
+        assert.ok(hit, `guard regression: a "${selector}" rule carrying "${expected}" must stay`);
+    }
+});
+
+test('T2: the .selectable-text marker sits on the adjudicated read-only copy surfaces', async () => {
+    const markerFloors = [
+        ['src/components/views/MemoryPanel.vue', 9],
+        ['src/components/views/AboutPanel.vue', 3],
+        ['src/components/common/ModalDialog.vue', 1],
+        ['src/components/chat/MessageList.vue', 2],
+    ];
+    for (const [file, floor] of markerFloors) {
+        const source = await read(file);
+        const count = (source.match(/selectable-text/g) || []).length;
+        assert.ok(count >= floor,
+            `${file} should carry the .selectable-text marker on at least ${floor} node(s), found ${count}`);
+    }
 });
