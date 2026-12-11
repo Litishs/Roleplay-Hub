@@ -678,23 +678,32 @@
 
         /* Conversation list rows. The active row needs its own themed tint:
            bg-primary-50 is not remapped for dark mode, and pairing it with the
-           dark text override produced near-white text on a pale blue row. */
-        .conversation-row:hover {
-            background: rgba(148, 163, 184, 0.12);
+           dark text override produced near-white text on a pale blue row.
+           The tints ride background-image (a flat gradient layer) instead of
+           `background` shorthand: the shorthand REPLACED the row's opaque
+           bg-gray-50 base, so on custom-page-background setups the hovered /
+           active row turned translucent and the photo bled through (2026-12-10
+           device report). Hover is wrapped in (hover: hover) — touch taps
+           latch :hover on phones, leaving a stuck gray patch (same report:
+           "desktop mouse logic applied to mobile"). */
+        @media (hover: hover) {
+            .conversation-row:hover {
+                background-image: linear-gradient(rgba(148, 163, 184, 0.12), rgba(148, 163, 184, 0.12));
+            }
+
+            [data-theme='dark'] .conversation-row:hover {
+                background-image: linear-gradient(rgb(var(--text-gray-500) / 0.14), rgb(var(--text-gray-500) / 0.14));
+            }
         }
 
         .conversation-row.is-active,
         .conversation-row.is-active:hover {
-            background: rgba(59, 130, 246, 0.14);
-        }
-
-        [data-theme='dark'] .conversation-row:hover {
-            background: rgb(var(--text-gray-500) / 0.14);
+            background-image: linear-gradient(rgba(59, 130, 246, 0.14), rgba(59, 130, 246, 0.14));
         }
 
         [data-theme='dark'] .conversation-row.is-active,
         [data-theme='dark'] .conversation-row.is-active:hover {
-            background: rgba(59, 130, 246, 0.22);
+            background-image: linear-gradient(rgba(59, 130, 246, 0.22), rgba(59, 130, 246, 0.22));
         }
 
         /* Conversation-list privacy mode (2026-11-25). Row content is blurred
@@ -725,10 +734,14 @@
            feedback while selectCharacter loaded the character and history, so
            the press read as dead for ~0.5s. The row pulses a primary tint
            once, immediately on tap. A pure color fade carries no motion, so
-           it deliberately stays on under reduced motion. */
+           it deliberately stays on under reduced motion. The pulse rides an
+           inset box-shadow overlay rather than background-color — a
+           background-color keyframe would replace the row's opaque
+           bg-gray-50 base for the pulse duration (photo bleeds through on
+           custom-page-background setups). */
         @keyframes conversation-row-flash {
-            0% { background-color: rgba(37, 99, 235, 0.16); }
-            100% { background-color: transparent; }
+            0% { box-shadow: inset 0 0 0 999px rgba(37, 99, 235, 0.16); }
+            100% { box-shadow: inset 0 0 0 999px rgba(37, 99, 235, 0); }
         }
 
         .conversation-row--flash {
@@ -744,6 +757,14 @@
            (translucent active/hover included) can bleed them through. One row
            is revealed at a time; a vertical scroll or a tap elsewhere closes
            it. The inline transform comes from ConversationList.vue. */
+        .conversation-row {
+            /* pan-y: the browser may only take VERTICAL pans — horizontal
+               moves are guaranteed to reach the swipe handlers instead of
+               being scroll-locked and cancelled mid-drag (2026-12-10 device
+               report: rows snapped back instantly without this). */
+            touch-action: pan-y;
+        }
+
         .conversation-row-slide {
             position: relative;
             transition: transform var(--motion-fast) var(--motion-standard);

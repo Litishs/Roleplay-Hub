@@ -4,7 +4,7 @@
          wide-screen side column next to the open chat. -->
     <div class="conversation-list flex flex-col h-full min-h-0 bg-gray-50"
         :class="[compact ? 'conversation-list--compact' : '', privacyOn ? 'is-private' : '']">
-        <div class="conversation-list__scroll min-h-0 flex-1 overflow-y-auto custom-scrollbar" :class="compact ? 'px-1.5' : 'px-2'"
+        <div class="conversation-list__scroll min-h-0 flex-1 overflow-y-auto custom-scrollbar"
             @scroll.passive="onListScroll">
         <!-- The title bar and the search field form one band that scrolls with
              the list and sticks to its top, so rows pass underneath and the
@@ -102,11 +102,11 @@
              ones out in place; clearing the query fades rows back in. The
              first-mount stagger binding rides the same wrapper untouched. -->
         <transition-group tag="div" name="conv-filter"
-            :class="[compact ? 'px-1.5 pb-1.5 pt-1.5' : 'px-2 pb-2 pt-2', { 'stagger-batch': staggerOpen }]"
+            :class="[compact ? 'pb-1.5 pt-1.5' : 'pb-2 pt-2', { 'stagger-batch': staggerOpen }]"
             @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart"
             @before-leave="onRowBeforeLeave">
             <div v-for="(item, i) in visibleConversations" :key="rowKey(item)"
-                class="conversation-row-slot relative overflow-hidden rounded-xl"
+                class="conversation-row-slot relative overflow-hidden"
                 :data-char-uuid="item.char?.uuid || ''"
                 :style="{ '--stagger-i': i }">
                 <!-- QQ-style row actions (2026-12-10): the actions RIDE the row's
@@ -145,9 +145,9 @@
                         <span>删除</span>
                     </button>
                 </div>
-                <!-- 行不带圆角：滑开时行缘与按钮方对方无缝拼接（带圆角会在
-                     接缝处露出槽底缺角，2026-12-10 用户截图）；圆角全部由外层
-                     槽的 rounded-xl + overflow-hidden 裁剪提供，静止外观不变 -->
+                <!-- 行与外层槽一律矩形（2026-12-10 用户裁决：条目改矩形更整齐）：
+                     滑开时行缘与按钮方对方无缝拼接，无缺角无圆弧；overflow-hidden
+                     继续负责裁掉关闭态的滑入按钮 -->
                 <button type="button"
                 @click="openConversation($event, item)"
                 @pointerdown="onRowPointerDown(item, $event)"
@@ -156,6 +156,7 @@
                 @pointercancel="onRowPointerCancel(item, $event)"
                 @pointermove="onRowPointerMove(item, $event)"
                 @contextmenu="onRowContextMenu"
+                @touchmove="onRowTouchMove"
                 :class="['conversation-row w-full flex items-center text-left transition-colors bg-gray-50',
                     compact ? 'gap-2 px-1.5 py-1.5' : 'gap-3 px-2.5 py-2.5',
                     item.index === currentCharacterIndex ? 'is-active' : '',
@@ -414,9 +415,11 @@ export default {
       const dy = event.clientY - swipeDrag.startY;
       if (!swipeDrag.intent) {
         if (Math.abs(dx) < SWIPE_SLOP && Math.abs(dy) < SWIPE_SLOP) return;
-        // Horizontal intent: dx dominates the slop window. Otherwise the
-        // gesture belongs to the vertical scroll — abandon the swipe.
-        swipeDrag.intent = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v';
+        // Horizontal intent with a diagonal allowance (natural swipes carry a
+        // vertical component; demanding dx > dy strictly mis-reads them as
+        // scrolls on the first slop window). Otherwise it belongs to the
+        // vertical scroll — abandon the swipe.
+        swipeDrag.intent = Math.abs(dx) > Math.abs(dy) * 0.9 ? 'h' : 'v';
         if (swipeDrag.intent !== 'h') { swipeDrag.key = null; return; }
         swipeDrag.active = true;
         if (openRowKey.value && openRowKey.value !== rowKey(item)) closeSwipeRow();
@@ -430,6 +433,15 @@ export default {
       if (next < SWIPE_OPEN_END) next = SWIPE_OPEN_END + (next - SWIPE_OPEN_END) * 0.2;
       if (next > SWIPE_OPEN_START) next = SWIPE_OPEN_START + (next - SWIPE_OPEN_START) * 0.2;
       swipeDrag.offset = next;
+    };
+
+    // Non-passive touchmove: once horizontal intent locks, suppress the list
+    // scroll so the native scroller cannot steal the gesture and end it with
+    // a pointercancel mid-drag (touch-action pan-y alone still lets a
+    // vertical drift start the scroll). Vue binds element listeners
+    // non-passive by default, so preventDefault is honored here.
+    const onRowTouchMove = (event) => {
+      if (swipeDrag.active && swipeDrag.intent === 'h') event.preventDefault();
     };
 
     const settleSwipe = (item) => {
@@ -573,6 +585,7 @@ export default {
       isRowSwiping,
       onRowPointerDown,
       onRowPointerMove,
+      onRowTouchMove,
       onRowPointerUp,
       onRowPointerLeave,
       onRowPointerCancel,

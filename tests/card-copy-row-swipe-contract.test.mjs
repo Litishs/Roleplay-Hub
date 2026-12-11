@@ -37,7 +37,7 @@ test('duplicateCharacter is exposed to templates through app.mjs __ctx', () => {
 });
 
 test('conversation rows carry the swipe action buttons', () => {
-    assert.match(list, /class="conversation-row-slot relative overflow-hidden rounded-xl"/, '行槽裁剪露出按钮');
+    assert.match(list, /class="conversation-row-slot relative overflow-hidden"/, '行槽裁剪露出按钮（矩形，2026-12-10 用户裁决去圆角）');
     assert.ok(list.includes('conversation-row-under--start'), '右滑层（左缘）');
     assert.ok(list.includes('conversation-row-under--end'), '左滑层（右缘）');
     assert.ok(list.includes('row-action--copy'), '开副本按钮');
@@ -64,7 +64,7 @@ test('conversation rows carry the swipe action buttons', () => {
 
 test('swipe gesture: intent lock, single-open row, click guard', () => {
     assert.match(list, /const SWIPE_SLOP = 10;/, '意图判定阈值');
-    assert.match(list, /swipeDrag\.intent = Math\.abs\(dx\) > Math\.abs\(dy\) \? 'h' : 'v';/, '横竖意图互斥（竖向让位给滚动）');
+    assert.match(list, /swipeDrag\.intent = Math\.abs\(dx\) > Math\.abs\(dy\) \* 0\.9 \? 'h' : 'v';/, '横竖意图互斥+斜度容忍（竖向让位给滚动）');
     assert.match(list, /if \(openRowKey\.value && openRowKey\.value !== rowKey\(item\)\) closeSwipeRow\(\);/, '单开：新滑动关闭旧行');
     assert.match(list, /const onListScroll = \(\) => \{ if \(openRowKey\.value\) closeSwipeRow\(\); \}/, '滚动关闭已开行');
     assert.match(list, /if \(swipeClickGuardKey\.value === rowKey\(item\)\) \{\s*swipeClickGuardKey\.value = null;\s*return;\s*\}/, '滑动后的 click 不进会话');
@@ -72,6 +72,11 @@ test('swipe gesture: intent lock, single-open row, click guard', () => {
     assert.match(list, /if \(props\.compact\) return;/, '宽屏紧凑侧列不启手势');
     assert.match(list, /SWIPE_OPEN_END \+ \(next - SWIPE_OPEN_END\) \* 0\.2/, '越界橡皮筋');
     assert.match(list, /openRowSide\.value = 'end';[\s\S]{0,140}openRowSide\.value = 'start';/, '按最终位移落位');
+    // 2026-12-10 真机报告「拖一下就复原」：横向拖动被原生滚动抢走并
+    // pointercancel。修复 = 行 touch-action: pan-y（横向必然送达 JS）+
+    // 意图锁定后非被动 touchmove preventDefault（拖动中禁列表滚动打断）。
+    assert.ok(list.includes('@touchmove="onRowTouchMove"'), '行挂 touchmove 守卫');
+    assert.match(list, /const onRowTouchMove = \(event\) => \{\s*if \(swipeDrag\.active && swipeDrag\.intent === 'h'\) event\.preventDefault\(\);/, '拖动中抑制原生滚动');
     // pointer handlers keep feeding the privacy peek pipeline.
     assert.match(list, /const onRowPointerDown = \(item, event\) => \{\s*startPeek\(item, event\);/, 'pointerdown 兼作长按揭收入口');
 });
@@ -97,6 +102,7 @@ test('actions ride the row edges so they slide in (and clip away when closed)', 
 test('styles carry the row-action trio with theme-safe colors', async () => {
     const css = await read('assets/css/styles.css');
     assert.match(css, /\.row-action--copy \{ background: #2563eb; \}/, '副本=主色蓝');
+    assert.match(css, /\.conversation-row \{\s*\/\* pan-y: the browser may only take VERTICAL pans[\s\S]{0,300}touch-action: pan-y;/, '横向手势送达保障（防滚动抢夺）');
     assert.match(css, /\.row-action--delete \{ background: #dc2626; \}/, '删除=语义红');
     assert.match(css, /\[data-theme='dark'\] \.row-action--edit \{\s*background: var\(--d-surface-2\);/, '中性编辑钮走深色令牌');
 });
