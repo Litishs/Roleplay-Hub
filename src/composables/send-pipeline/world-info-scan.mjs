@@ -129,8 +129,15 @@ export function buildWorldInfoScan({
         return (b.order || 0) - (a.order || 0);
     });
 
-    // P4 世界书预算治理：先与角色卡去重，再按 token 预算裁剪
-    // （常驻优先；保底保留最高优先常驻 + 最高优先触发各 1 条，避免预算把关键设定全砍）
+    // P4 世界书预算治理：先与角色卡去重，再按 token 预算裁剪。
+    // 2026-12-11 (context audit P0-2, maintainer ruling): triggered entries
+    // now outrank constants — a keyword entry the user just invoked is the
+    // scene the model must see, while constants are background that can fill
+    // the leftover budget. Guarantee stays: the top constant and the top
+    // triggered entry always survive, so a tight budget can never drop every
+    // entry of either kind. Entries cut by the budget are returned as
+    // droppedEntries so the context viewer can show the cut instead of
+    // letting lorebook content vanish silently.
     const worldInfoBudgetTokens = getWorldInfoTokenBudget();
     const dedupedEntries = [];
     finalEntries.forEach(entry => {
@@ -140,9 +147,14 @@ export function buildWorldInfoScan({
     });
 
     let budgetedEntries = dedupedEntries;
+    let droppedEntries = [];
     if (worldInfoBudgetTokens > 0 && dedupedEntries.length > 0) {
+        // finalEntries is sorted constants-first then order-desc, so each
+        // filter below keeps its own order-desc priority.
+        const constantPool = dedupedEntries.filter(e => e.constant);
+        const triggeredPool = dedupedEntries.filter(e => !e.constant);
         const forced = [];
-        [dedupedEntries.find(e => e.constant), dedupedEntries.find(e => !e.constant)].forEach(entry => {
+        [triggeredPool[0], constantPool[0]].forEach(entry => {
             if (entry && !forced.includes(entry)) forced.push(entry);
         });
         const selected = [];
@@ -151,8 +163,8 @@ export function buildWorldInfoScan({
             selected.push(entry);
             used += estimateTokens(entry.content || '');
         });
-        dedupedEntries.forEach(entry => {
-            if (forced.includes(entry)) return;
+        [...triggeredPool, ...constantPool].forEach(entry => {
+            if (selected.includes(entry)) return;
             const tokens = estimateTokens(entry.content || '');
             if (used + tokens <= worldInfoBudgetTokens) {
                 selected.push(entry);
@@ -160,6 +172,7 @@ export function buildWorldInfoScan({
             }
         });
         budgetedEntries = selected;
+        droppedEntries = dedupedEntries.filter(entry => !selected.includes(entry));
     }
 
     // --- Output trigger summary (activity journal, zero plaintext) ---
@@ -172,7 +185,8 @@ export function buildWorldInfoScan({
         result: 'ok',
         meta: {
             triggered: String(dedupedEntries.length),
-            kept: String(budgetedEntries.length)
+            kept: String(budgetedEntries.length),
+            dropped: String(droppedEntries.length)
         }
     });
 
@@ -243,6 +257,7 @@ export function buildWorldInfoScan({
         worldInfoScanCache,
         triggeredEntries,
         budgetedEntries,
+        droppedEntries,
         wiGroups,
         buildFloorInfo,
         getWorldInfoTriggerText

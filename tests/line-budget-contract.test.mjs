@@ -249,10 +249,22 @@ const countLines = async (path) => {
 // conversation-row hover block aligned to the repo-wide compound query
 // (one comment line in styles.css) and the T1 transitional whitelist
 // emptied for good (the is-active mirror moved to the permanent list).
+// 2026-12-11 (context audit P0): app.mjs 12036 → 12054 (+18) — the
+// callMemoryModel chat-model fallback, the useRollingSummary
+// reportReconcileResult wiring, the nested world-info key flatten and one
+// import; the failure-report logic lives in memory-failure-report.mjs
+// (unbudgeted new module).
+// 2026-12-11 (context audit P0): useMessageSender.mjs 878 → 880 (+2) — the
+// droppedEntries destructure + one snapshot-stage param so budget-cut world
+// info entries reach the context viewer.
+// 2026-12-14 (P0 replayed onto main for the context steward branch): the
+// card-copy / touch-surface trail above and the P0 trail grew in parallel
+// from the 12036 base. Merged actuals: app.mjs 12037 → 12055 (P0's +18
+// landing on top) and useMessageSender.mjs 878 → 879.
 const BUDGETS = [
-    ['src/modules/app.mjs', 12037],
+    ['src/modules/app.mjs', 12055],
     ['assets/css/styles.css', 6532],
-    ['src/composables/useMessageSender.mjs', 878],
+    ['src/composables/useMessageSender.mjs', 879],
     ['src/components/views/WorldInfoPanel.vue', 416],
 ];
 
@@ -272,9 +284,9 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12037],
+        ['src/modules/app.mjs', 12055],
         ['assets/css/styles.css', 6532],
-        ['src/composables/useMessageSender.mjs', 878],
+        ['src/composables/useMessageSender.mjs', 879],
         ['src/components/views/WorldInfoPanel.vue', 416],
     ]);
 });
