@@ -160,7 +160,8 @@
                             <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <use href="#icon-book"></use>
                             </svg>
-                            <span>本次插入的世界书 (共 {{ lastTriggeredWorldInfos.length }} 项)</span>
+                            <span>本次插入的世界书 (共 {{ lastTriggeredWorldInfos.filter(w => !w.dropped).length }} 项<span
+                                v-if="lastTriggeredWorldInfos.some(w => w.dropped)">，另有 {{ lastTriggeredWorldInfos.filter(w => w.dropped).length }} 条被预算裁剪</span>)</span>
                             <div class="ml-auto flex items-center">
                                 <svg class="w-4 h-4 text-blue-500 transition-transform duration-300"
                                     :class="{ 'rotate-180': wiSummaryOpen }"
@@ -174,12 +175,15 @@
                         <div class="settings-collapse__inner">
                         <div class="settings-collapse__content px-4 pb-4 pt-0">
                             <div class="flex flex-wrap gap-2 max-h-32 overflow-y-auto custom-scrollbar">
+                                <!-- 预算裁剪的条目显示为灰色条（上下文审计 P0-2）：裁剪必须可见 -->
                                 <div v-for="(wi, idx) in lastTriggeredWorldInfos" :key="'wi-'+idx"
-                                    class="bg-blue-100 text-blue-700 border-blue-200 px-2.5 py-1.5 rounded-md text-xs shadow-sm border flex flex-col justify-center">
+                                    :class="wi.dropped
+                                        ? 'bg-gray-100 text-gray-500 border-gray-300 px-2.5 py-1.5 rounded-md text-xs border flex flex-col justify-center opacity-70'
+                                        : 'bg-blue-100 text-blue-700 border-blue-200 px-2.5 py-1.5 rounded-md text-xs shadow-sm border flex flex-col justify-center'">
                                     <span class="font-bold pb-0.5">{{ wi.name }}</span>
                                     <span v-if="wi.triggers"
-                                        class="text-blue-600/90 border-blue-200/50 font-normal text-[10px] mt-0.5 pt-0.5 border-t leading-none">{{
-                                        wi.triggers === '常驻' ? '常驻' : wi.name && wi.name.startsWith('角色记忆') ? wi.triggers : '触发: ' +
+                                        :class="wi.dropped ? 'text-gray-400 border-gray-300/50 font-normal text-[10px] mt-0.5 pt-0.5 border-t leading-none' : 'text-blue-600/90 border-blue-200/50 font-normal text-[10px] mt-0.5 pt-0.5 border-t leading-none'">{{
+                                        wi.dropped ? wi.triggers : wi.triggers === '常驻' ? '常驻' : wi.name && wi.name.startsWith('角色记忆') ? wi.triggers : '触发: ' +
                                         wi.triggers }}</span>
                                 </div>
                                 <span v-if="lastTriggeredWorldInfos.length === 0"

@@ -81,6 +81,7 @@ import {
     resolveBackgroundUrl
 } from './page-background.mjs';
 import { createMemoryReconciler } from './memory-reconcile.mjs';
+import { createMemoryReconcileReporter } from './memory-failure-report.mjs';
 import {
     COMPACT_FANOUT,
     COMPACT_FANOUT_MAX,
@@ -7615,10 +7616,15 @@ const __app = createApp({
         // One memory-provider chat call shared by batch digests and compaction
         // folds: same provider, model, timeout and error mapping.
         const callMemoryModel = async (messages, signal, temperature) => {
-            const model = String(memorySettings.classicModel || '').trim();
+            // 2026-12-11 (context audit P0-1, maintainer ruling): an empty
+            // memory model now follows the chat model, matching the MemoryPanel
+            // copy ("未选择（跟随聊天模型）") instead of throwing every turn.
+            // syncChatModelFromPresets resolves exactly what a chat request
+            // would use, so the memory call rides the same model.
+            const model = String(memorySettings.classicModel || '').trim() || String(syncChatModelFromPresets() || '').trim();
             const memoryProvider = getMemoryProvider();
             if (!memoryProvider.apiUrl || !memoryProvider.apiKey) throw new Error('请先配置记忆供应商的 API 地址和 Key');
-            if (!model) throw new Error('请先选择记忆模型');
+            if (!model) throw new Error('请先选择记忆模型或在设置中选择聊天模型');
             if (!(await confirmBalanceAllowsRequest(memoryProvider.providerId, '记忆供应商'))) {
                 throw new Error('已取消：记忆供应商余额低于阈值');
             }
@@ -7732,7 +7738,9 @@ const __app = createApp({
             memorySettings,
             showToast,
             buildConversationTurnSnapshot,
-            reconcileMemory: memoryReconciler.reconcile
+            reconcileMemory: memoryReconciler.reconcile,
+            // P0-3: throttled toast + journal for silent reconcile failures.
+            reportReconcileResult: createMemoryReconcileReporter({ showToast })
         });
         const abortRollingSummary = () => {
             if (_summaryAbortController) {
@@ -10034,7 +10042,17 @@ const __app = createApp({
             let keys = mergedEntry.keys || mergedEntry.key || [];
             if (typeof keys === 'string') {
                 keys = keys.split(/[,，]/).map(k => k.trim()).filter(Boolean);
-            } else if (!Array.isArray(keys)) {
+            } else if (Array.isArray(keys)) {
+                // Context audit P0-4 (2026-12-11): ST "selective" exports carry
+                // key groups as arrays of arrays. We have no AND semantics, so
+                // flatten one level into OR triggers — the previous behavior
+                // kept the nested array, String(['a','b']) became "a,b" and
+                // the entry could never match anything.
+                keys = keys
+                    .flatMap(k => (Array.isArray(k) ? k : [k]))
+                    .map(k => String(k || '').trim())
+                    .filter(Boolean);
+            } else {
                 keys = [];
             }
 

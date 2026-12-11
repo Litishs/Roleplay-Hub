@@ -207,10 +207,18 @@ const countLines = async (path) => {
 // 2026-12-09 (flat-list sorting alignment): WorldInfoPanel.vue 400 → 416
 // (+16) — the in-card ▲▼ mobile sorting buttons (mirroring RegexPanel, which
 // is unbudgeted) and the alignment comments.
+// 2026-12-11 (context audit P0): app.mjs 12036 → 12054 (+18) — the
+// callMemoryModel chat-model fallback, the useRollingSummary
+// reportReconcileResult wiring, the nested world-info key flatten and one
+// import; the failure-report logic lives in memory-failure-report.mjs
+// (unbudgeted new module).
+// 2026-12-11 (context audit P0): useMessageSender.mjs 878 → 880 (+2) — the
+// droppedEntries destructure + one snapshot-stage param so budget-cut world
+// info entries reach the context viewer.
 const BUDGETS = [
-    ['src/modules/app.mjs', 12036],
+    ['src/modules/app.mjs', 12054],
     ['assets/css/styles.css', 6325],
-    ['src/composables/useMessageSender.mjs', 878],
+    ['src/composables/useMessageSender.mjs', 880],
     ['src/components/views/WorldInfoPanel.vue', 416],
 ];
 
@@ -230,9 +238,9 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12036],
+        ['src/modules/app.mjs', 12054],
         ['assets/css/styles.css', 6325],
-        ['src/composables/useMessageSender.mjs', 878],
+        ['src/composables/useMessageSender.mjs', 880],
         ['src/components/views/WorldInfoPanel.vue', 416],
     ]);
 });

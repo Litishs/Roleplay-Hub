@@ -310,7 +310,7 @@ export function useMessageSender(deps) {
                 estimateTokens,
                 requestDiagnostic
             });
-            const { budgetedEntries, wiGroups } = worldInfoStage;
+            const { budgetedEntries, droppedEntries, wiGroups } = worldInfoStage;
 
             // Construct Prompt Parts
             // Message assembly stage: prompt parts + base message list.
@@ -383,6 +383,7 @@ export function useMessageSender(deps) {
             const buildContextViewerSnapshot = () => buildContextViewerSnapshotStage({
                 messages,
                 budgetedEntries,
+                droppedEntries,
                 floorInfo,
                 getWorldInfoTriggerText,
                 isRoleMemoryContextContent,

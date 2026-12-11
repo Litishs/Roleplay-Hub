@@ -189,7 +189,9 @@ test('reconcile: stale ranges are re-filled and pruned afterwards', async () => 
 test('reconcile: API failure leaves the ledger untouched and reports failure', async () => {
     const harness = createHarness({ live: createLive(makeTurns(8)), failOnCall: 1 });
     const result = await harness.reconciler.reconcile({});
-    assert.deepEqual(result, { processed: 0, folded: 0, reason: 'failed' });
+    // 2026-12-11 (context audit P0-3): the failed result carries the API
+    // error message so the trigger adapter can surface it.
+    assert.deepEqual(result, { processed: 0, folded: 0, reason: 'failed', error: 'api down' });
     assert.equal(harness.getLedger().entries.length, 0);
     assert.ok(harness.progress.some(item => item && item.status === 'failed'));
 });
