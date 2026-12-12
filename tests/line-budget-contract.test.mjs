@@ -219,9 +219,15 @@ const countLines = async (path) => {
 // input, [contenteditable], .markdown-body, .selectable-text); copyable
 // content opts back in via the .selectable-text marker in SFC templates
 // (unbudgeted).
+// 2026-12-12 (touch-surface batch 2): styles.css 6373 → 6451 (+78) — the
+// audit B1-B4 face plus the markdown-body link errata and secret-input
+// button (39 rule blocks) each wrapped in @media (hover: hover) and
+// (pointer: fine); novel/index.html's .hover-card rule is gated in place
+// (HTML files are not budgeted). Pure re-indent + wrap, desktop unchanged
+// by construction; the T1 transitional B-face whitelist is gone for good.
 const BUDGETS = [
     ['src/modules/app.mjs', 12036],
-    ['assets/css/styles.css', 6373],
+    ['assets/css/styles.css', 6451],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 416],
 ];
@@ -243,7 +249,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 12036],
-        ['assets/css/styles.css', 6373],
+        ['assets/css/styles.css', 6451],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 416],
     ]);

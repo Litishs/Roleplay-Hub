@@ -824,8 +824,10 @@
             transition: transform 0.2s ease, color 0.2s ease;
         }
 
-        .sidebar-nav-button:hover svg {
-            transform: translateY(-1px);
+        @media (hover: hover) and (pointer: fine) {
+            .sidebar-nav-button:hover svg {
+                transform: translateY(-1px);
+            }
         }
 
         /* One active signal: a soft tint plus the left bar. The old gradient +
@@ -1081,8 +1083,10 @@
             transition: background-color var(--motion-fast) ease, transform 0.1s ease;
         }
 
-        .tab-hub-card:hover {
-            background: var(--hub-card-hover);
+        @media (hover: hover) and (pointer: fine) {
+            .tab-hub-card:hover {
+                background: var(--hub-card-hover);
+            }
         }
 
         .tab-hub-card:active {
@@ -1265,8 +1269,10 @@
             transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
         }
 
-        .settings-accordion-trigger:hover {
-            background: #f8fafc;
+        @media (hover: hover) and (pointer: fine) {
+            .settings-accordion-trigger:hover {
+                background: #f8fafc;
+            }
         }
 
         .settings-accordion-trigger:focus-visible {
@@ -1466,9 +1472,11 @@
             transition: border-color 0.18s ease, background-color 0.18s ease;
         }
 
-        .user-settings-profile-trigger:hover {
-            border-color: #cbd5e1;
-            background: #fff;
+        @media (hover: hover) and (pointer: fine) {
+            .user-settings-profile-trigger:hover {
+                border-color: #cbd5e1;
+                background: #fff;
+            }
         }
 
         .user-settings-profile-menu {
@@ -1499,8 +1507,10 @@
             font-size: 0.75rem;
         }
 
-        .user-settings-profile-option:hover {
-            background: #f8fafc;
+        @media (hover: hover) and (pointer: fine) {
+            .user-settings-profile-option:hover {
+                background: #f8fafc;
+            }
         }
 
         .user-settings-profile-option.is-active {
@@ -1682,8 +1692,10 @@
             transition: color 0.2s ease;
         }
 
-        .segmented-switch__option:not(.is-active):hover {
-            color: #374151;
+        @media (hover: hover) and (pointer: fine) {
+            .segmented-switch__option:not(.is-active):hover {
+                color: #374151;
+            }
         }
 
         .segmented-switch__option.is-active {
@@ -1733,9 +1745,11 @@
             transition: all 0.15s ease;
         }
 
-        .settings-create-button:hover {
-            background: #1d4ed8;
-            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        @media (hover: hover) and (pointer: fine) {
+            .settings-create-button:hover {
+                background: #1d4ed8;
+                box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+            }
         }
 
         .settings-create-button:active {
@@ -1764,10 +1778,12 @@
             box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
         }
 
-        .generation-setting-card:hover {
-            border-color: #e5e7eb;
-            background: #fff;
-            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        @media (hover: hover) and (pointer: fine) {
+            .generation-setting-card:hover {
+                border-color: #e5e7eb;
+                background: #fff;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+            }
         }
 
         .model-setting-row {
@@ -1781,9 +1797,11 @@
             transition: all 0.2s ease;
         }
 
-        .model-setting-row:hover {
-            border-color: #e5e7eb;
-            box-shadow: 0 4px 6px -1px rgba(243, 244, 246, 0.7), 0 2px 4px -2px rgba(243, 244, 246, 0.7);
+        @media (hover: hover) and (pointer: fine) {
+            .model-setting-row:hover {
+                border-color: #e5e7eb;
+                box-shadow: 0 4px 6px -1px rgba(243, 244, 246, 0.7), 0 2px 4px -2px rgba(243, 244, 246, 0.7);
+            }
         }
 
         .message-action-bar {
@@ -2046,9 +2064,11 @@
             transition: color 0.18s ease, background-color 0.18s ease;
         }
 
-        .message-switcher-button:hover {
-            color: #2563eb;
-            background: rgba(255, 255, 255, 0.72);
+        @media (hover: hover) and (pointer: fine) {
+            .message-switcher-button:hover {
+                color: #2563eb;
+                background: rgba(255, 255, 255, 0.72);
+            }
         }
 
         .message-switcher-button:disabled {
@@ -2071,9 +2091,11 @@
             color: rgb(var(--text-gray-500) / 0.85);
         }
 
-        [data-theme='dark'] .message-switcher-button:hover {
-            color: #60a5fa;
-            background: rgb(var(--border-gray-200) / 0.72);
+        @media (hover: hover) and (pointer: fine) {
+            [data-theme='dark'] .message-switcher-button:hover {
+                color: #60a5fa;
+                background: rgb(var(--border-gray-200) / 0.72);
+            }
         }
 
         /* Candidate counter inside the name-row switcher: mono digits so the
@@ -2233,9 +2255,11 @@
             transition: color 0.15s ease, border-color 0.15s ease;
         }
 
-        .pagination-button:hover:not(:disabled) {
-            border-color: #bfdbfe;
-            color: #2563eb;
+        @media (hover: hover) and (pointer: fine) {
+            .pagination-button:hover:not(:disabled) {
+                border-color: #bfdbfe;
+                color: #2563eb;
+            }
         }
 
         .pagination-button:disabled {
@@ -2367,9 +2391,11 @@
             transition: all 0.15s ease;
         }
 
-        .modal-close-button:hover {
-            background: #f3f4f6;
-            color: #4b5563;
+        @media (hover: hover) and (pointer: fine) {
+            .modal-close-button:hover {
+                background: #f3f4f6;
+                color: #4b5563;
+            }
         }
 
         .modal-primary-button {
@@ -2386,9 +2412,11 @@
             transition: all 0.15s ease;
         }
 
-        .modal-primary-button:hover {
-            background: #1d4ed8;
-            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+        @media (hover: hover) and (pointer: fine) {
+            .modal-primary-button:hover {
+                background: #1d4ed8;
+                box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+            }
         }
 
         .modal-primary-button:active {
@@ -2408,8 +2436,10 @@
             transition: all 0.15s ease;
         }
 
-        .modal-secondary-button:hover {
-            background: #f3f4f6;
+        @media (hover: hover) and (pointer: fine) {
+            .modal-secondary-button:hover {
+                background: #f3f4f6;
+            }
         }
 
         .modal-secondary-button:active {
@@ -2429,10 +2459,12 @@
             transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
         }
 
-        .choice-card:hover {
-            border-color: #bfdbfe;
-            background: #eff6ff;
-            color: #1d4ed8;
+        @media (hover: hover) and (pointer: fine) {
+            .choice-card:hover {
+                border-color: #bfdbfe;
+                background: #eff6ff;
+                color: #1d4ed8;
+            }
         }
 
         .choice-card__icon {
@@ -2449,8 +2481,10 @@
             transition: transform 0.15s ease;
         }
 
-        .choice-card:hover .choice-card__icon {
-            transform: scale(1.1);
+        @media (hover: hover) and (pointer: fine) {
+            .choice-card:hover .choice-card__icon {
+                transform: scale(1.1);
+            }
         }
 
         .settings-help-trigger {
@@ -2473,10 +2507,12 @@
             height: 0.9375rem;
         }
 
-        .settings-help-trigger:hover {
-            color: #2563eb;
-            border-color: #bfdbfe;
-            background: #eff6ff;
+        @media (hover: hover) and (pointer: fine) {
+            .settings-help-trigger:hover {
+                color: #2563eb;
+                border-color: #bfdbfe;
+                background: #eff6ff;
+            }
         }
 
         .settings-help-trigger.is-open {
@@ -2558,10 +2594,12 @@
             color: var(--d-text-4);
         }
 
-        [data-theme='dark'] .settings-help-trigger:hover {
-            border-color: #3b5b8c;
-            background: #1e2a3d;
-            color: var(--d-accent);
+        @media (hover: hover) and (pointer: fine) {
+            [data-theme='dark'] .settings-help-trigger:hover {
+                border-color: #3b5b8c;
+                background: #1e2a3d;
+                color: var(--d-accent);
+            }
         }
 
         [data-theme='dark'] .settings-help-trigger.is-open {
@@ -2907,7 +2945,9 @@
         .markdown-body h3 { font-size: 1.1em; font-weight: 600; margin-top: 1em; margin-bottom: 0.5em; line-height: 1.3; color: inherit; }
         .markdown-body h4 { font-weight: 600; margin-top: 1em; margin-bottom: 0.5em; color: inherit; }
         .markdown-body a { color: rgb(var(--text-primary-600)); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; word-break: break-word; }
-        .markdown-body a:hover { color: rgb(var(--text-primary-700)); }
+        @media (hover: hover) and (pointer: fine) {
+            .markdown-body a:hover { color: rgb(var(--text-primary-700)); }
+        }
         .markdown-body hr { border: 0; border-top: 1px solid rgb(var(--border-gray-200)); margin: 1.5em 0.5rem; height: 1px; }
         .markdown-body table { width: auto; border-collapse: collapse; margin: 0 0.5rem 1em 0.5rem; display: block; overflow-x: auto; }
         .markdown-body th, .markdown-body td { border: 1px solid rgb(var(--border-gray-200)); padding: 0.5em 0.75em; text-align: left; }
@@ -3474,8 +3514,10 @@
             }
 
             /* Close button in description panel */
-            .desc-close-btn:not(.rph-glass):hover {
-                background-color: rgba(255, 255, 255, 0.75) !important;
+            @media (hover: hover) and (pointer: fine) {
+                .desc-close-btn:not(.rph-glass):hover {
+                    background-color: rgba(255, 255, 255, 0.75) !important;
+                }
             }
 
             /* Message name tags */
@@ -3535,8 +3577,10 @@
                 background-color: rgb(var(--bg-surface) / 0.97) !important;
             }
 
-            [data-theme='dark'] .desc-close-btn:not(.rph-glass):hover {
-                background-color: rgb(var(--overlay-white) / 0.08) !important;
+            @media (hover: hover) and (pointer: fine) {
+                [data-theme='dark'] .desc-close-btn:not(.rph-glass):hover {
+                    background-color: rgb(var(--overlay-white) / 0.08) !important;
+                }
             }
 
             [data-theme='dark'] .msg-name-tag:not(.rph-glass) {
@@ -4270,9 +4314,11 @@ opacity: 0;
             border-radius: 0.75rem;
         }
 
-        .cot-header:hover {
-            background-color: rgba(241, 245, 249, 0.8);
-            color: #3b82f6;
+        @media (hover: hover) and (pointer: fine) {
+            .cot-header:hover {
+                background-color: rgba(241, 245, 249, 0.8);
+                color: #3b82f6;
+            }
         }
 
         .cot-ui.is-open .cot-header {
@@ -4579,8 +4625,10 @@ opacity: 0;
             color: var(--d-text-3);
         }
 
-        [data-theme='dark'] .settings-accordion-trigger:hover {
-            background: var(--d-hover);
+        @media (hover: hover) and (pointer: fine) {
+            [data-theme='dark'] .settings-accordion-trigger:hover {
+                background: var(--d-hover);
+            }
         }
 
         [data-theme='dark'] .settings-accordion-title {
@@ -4697,9 +4745,11 @@ opacity: 0;
             color: var(--d-text-3);
         }
 
-        [data-theme='dark'] .user-settings-profile-trigger:hover {
-            border-color: var(--d-border-strong);
-            background: var(--d-hover);
+        @media (hover: hover) and (pointer: fine) {
+            [data-theme='dark'] .user-settings-profile-trigger:hover {
+                border-color: var(--d-border-strong);
+                background: var(--d-hover);
+            }
         }
 
         [data-theme='dark'] .user-settings-profile-menu {
@@ -4712,8 +4762,10 @@ opacity: 0;
             color: var(--d-text-3);
         }
 
-        [data-theme='dark'] .user-settings-profile-option:hover {
-            background: var(--d-hover);
+        @media (hover: hover) and (pointer: fine) {
+            [data-theme='dark'] .user-settings-profile-option:hover {
+                background: var(--d-hover);
+            }
         }
 
         [data-theme='dark'] .user-settings-profile-option.is-active {
@@ -4774,12 +4826,14 @@ opacity: 0;
             box-shadow: none;
         }
 
-        [data-theme='dark'] .settings-accordion .model-setting-row:hover,
-        [data-theme='dark'] .settings-accordion .generation-setting-card:hover,
-        [data-theme='dark'] .apiw-page .generation-setting-card:hover {
-            border-color: var(--d-border-strong);
-            background: var(--d-hover);
-            box-shadow: none;
+        @media (hover: hover) and (pointer: fine) {
+            [data-theme='dark'] .settings-accordion .model-setting-row:hover,
+            [data-theme='dark'] .settings-accordion .generation-setting-card:hover,
+            [data-theme='dark'] .apiw-page .generation-setting-card:hover {
+                border-color: var(--d-border-strong);
+                background: var(--d-hover);
+                box-shadow: none;
+            }
         }
 
         [data-theme='dark'] .settings-accordion .api-binding-summary {
@@ -5465,11 +5519,13 @@ opacity: 0;
     transition: transform 180ms ease, border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
 }
 
-.story-route-node:hover {
-    z-index: 2;
-    transform: translateY(-2px);
-    border-color: #93c5fd;
-    box-shadow: 0 12px 25px rgba(37, 99, 235, 0.12);
+@media (hover: hover) and (pointer: fine) {
+    .story-route-node:hover {
+        z-index: 2;
+        transform: translateY(-2px);
+        border-color: #93c5fd;
+        box-shadow: 0 12px 25px rgba(37, 99, 235, 0.12);
+    }
 }
 
 .story-route-node:focus-visible {
@@ -5594,9 +5650,11 @@ opacity: 0;
     transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
 }
 
-.story-route-enter-button:hover {
-    border-color: #bfdbfe;
-    background: #eff6ff;
+@media (hover: hover) and (pointer: fine) {
+    .story-route-enter-button:hover {
+        border-color: #bfdbfe;
+        background: #eff6ff;
+    }
 }
 
 .story-route-enter-button:active {
@@ -5640,9 +5698,11 @@ opacity: 0;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
-.story-route-edit-button:hover:not(:disabled) {
-    border-color: #bfdbfe;
-    background: #eff6ff;
+@media (hover: hover) and (pointer: fine) {
+    .story-route-edit-button:hover:not(:disabled) {
+        border-color: #bfdbfe;
+        background: #eff6ff;
+    }
 }
 
 .story-route-delete-button {
@@ -5652,9 +5712,11 @@ opacity: 0;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
-.story-route-delete-button:hover:not(:disabled) {
-    border-color: #fca5a5;
-    background: #fef2f2;
+@media (hover: hover) and (pointer: fine) {
+    .story-route-delete-button:hover:not(:disabled) {
+        border-color: #fca5a5;
+        background: #fef2f2;
+    }
 }
 
 .story-route-edit-button:active:not(:disabled),
@@ -5763,9 +5825,11 @@ opacity: 0;
         color var(--motion-fast) var(--motion-standard);
 }
 
-.secret-input__button:hover {
-    background-color: rgb(var(--bg-gray-100));
-    color: rgb(var(--text-gray-700));
+@media (hover: hover) and (pointer: fine) {
+    .secret-input__button:hover {
+        background-color: rgb(var(--bg-gray-100));
+        color: rgb(var(--text-gray-700));
+    }
 }
 
 /* ==========================================================================
@@ -5955,8 +6019,10 @@ opacity: 0;
     transition: all 0.15s;
 }
 
-.apiw-chip:hover {
-    border-color: var(--apiw-accent);
+@media (hover: hover) and (pointer: fine) {
+    .apiw-chip:hover {
+        border-color: var(--apiw-accent);
+    }
 }
 
 .apiw-chip:focus-visible {
@@ -5992,8 +6058,10 @@ opacity: 0;
     color: rgb(var(--text-gray-400));
 }
 
-.apiw-chip--add:hover {
-    color: var(--apiw-accent-deep);
+@media (hover: hover) and (pointer: fine) {
+    .apiw-chip--add:hover {
+        color: var(--apiw-accent-deep);
+    }
 }
 
 /* —— 动态自定义供应商的重命名/删除（选中条目才显示） —— */
@@ -6020,9 +6088,11 @@ opacity: 0;
     transition: all 0.15s;
 }
 
-.apiw-custom-action:hover {
-    border-color: var(--apiw-accent);
-    color: var(--apiw-accent-deep);
+@media (hover: hover) and (pointer: fine) {
+    .apiw-custom-action:hover {
+        border-color: var(--apiw-accent);
+        color: var(--apiw-accent-deep);
+    }
 }
 
 .apiw-custom-action.is-danger.is-armed {
@@ -6162,8 +6232,10 @@ opacity: 0;
     }
 }
 
-.apiw-menu-item:hover {
-    background: rgb(var(--bg-gray-100));
+@media (hover: hover) and (pointer: fine) {
+    .apiw-menu-item:hover {
+        background: rgb(var(--bg-gray-100));
+    }
 }
 
 .apiw-menu-item.is-danger {
@@ -6189,8 +6261,10 @@ opacity: 0;
     transition: color 0.15s;
 }
 
-.apiw-restore-hidden:hover {
-    color: var(--apiw-accent-deep);
+@media (hover: hover) and (pointer: fine) {
+    .apiw-restore-hidden:hover {
+        color: var(--apiw-accent-deep);
+    }
 }
 
 .apiw-chip-key {
@@ -6247,8 +6321,10 @@ opacity: 0;
     transition: all 0.15s;
 }
 
-.apiw-model-line:hover {
-    border-color: var(--apiw-accent);
+@media (hover: hover) and (pointer: fine) {
+    .apiw-model-line:hover {
+        border-color: var(--apiw-accent);
+    }
 }
 
 .apiw-model-line:focus-visible {
@@ -6298,10 +6374,12 @@ opacity: 0;
     transition: all 0.15s;
 }
 
-.apiw-refresh-models:hover {
-    border-color: var(--apiw-accent);
-    background: var(--apiw-accent-soft);
-    color: var(--apiw-accent-deep);
+@media (hover: hover) and (pointer: fine) {
+    .apiw-refresh-models:hover {
+        border-color: var(--apiw-accent);
+        background: var(--apiw-accent-soft);
+        color: var(--apiw-accent-deep);
+    }
 }
 
 .apiw-refresh-models:active {

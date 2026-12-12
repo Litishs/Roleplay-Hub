@@ -192,7 +192,10 @@
 
         /* 卡片悬浮特效 */
         .hover-card { transition: all 0.2s ease; }
-        .hover-card:hover { transform: translateY(-1px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        /* 触面治理（2026-12-12 批 2）：hover 门控，与主文档同口径 */
+        @media (hover: hover) and (pointer: fine) {
+            .hover-card:hover { transform: translateY(-1px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        }
         
         /* 通用图标样式 */
         .icon { width: 1.2em; height: 1.2em; fill: currentColor; display: inline-block; vertical-align: middle; }
