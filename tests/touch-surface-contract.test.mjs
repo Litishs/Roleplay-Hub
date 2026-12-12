@@ -11,6 +11,9 @@
 // T2 pins the global selection lock: a body-level user-select none + the
 // whitelist restore block (plus the .selectable-text marker placements on
 // the adjudicated read-only copy surfaces).
+// T3 pins the Tailwind hoverOnlyWhenSupported switch: the official gate for
+// every generated hover:* utility (assets/generated/ is not tracked, so the
+// contract asserts the configs that produce it).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -158,6 +161,21 @@ test('T2: a body-level rule locks text selection and the whitelist block restore
         const hit = rules.find((rule) => rule.selector.includes(selector)
             && rule.body.includes(expected));
         assert.ok(hit, `guard regression: a "${selector}" rule carrying "${expected}" must stay`);
+    }
+});
+
+test('T3: the Tailwind hoverOnlyWhenSupported switch is on in all three configs', async () => {
+    const configs = [
+        'tailwind.main.config.cjs',
+        'tailwind.character.config.cjs',
+        'tailwind.novel.config.cjs',
+    ];
+    for (const config of configs) {
+        const source = await read(config);
+        assert.ok(source.includes('hoverOnlyWhenSupported: true'),
+            `${config} must set future.hoverOnlyWhenSupported: true — it is the official ` +
+            `gate wrapping every generated hover:* utility in ${HOVER_MEDIA} (the audit A4 ` +
+            `decision); turning it off re-opens touch hover sticking for ~270 utility spots`);
     }
 });
 

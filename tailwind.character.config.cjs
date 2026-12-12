@@ -13,6 +13,11 @@ const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 
 module.exports = {
   content: ['./character/index.html', './assets/js/card-utils.js', './assets/js/ui-select.js'],
+  // Touch-surface governance (2026-12-12): the official switch wraps every
+  // generated hover:* utility in (hover: hover) and (pointer: fine), so a
+  // touch tap cannot stick a hover state. Do not turn off — contract:
+  // tests/touch-surface-contract.test.mjs (T3).
+  future: { hoverOnlyWhenSupported: true },
   theme: {
     extend: {
       fontFamily: {
