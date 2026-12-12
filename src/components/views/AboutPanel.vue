@@ -61,7 +61,7 @@
                                     正在检查更新…
                                 </div>
                                 <template v-else-if="updateAvailable && updateInfo">
-                                    <div class="text-[13px] text-gray-600 leading-relaxed release-notes-body max-h-48 overflow-y-auto"
+                                    <div class="text-[13px] text-gray-600 leading-relaxed release-notes-body max-h-48 overflow-y-auto selectable-text"
                                         v-html="renderReleaseNotesHtml(updateInfo.body)"></div>
                                     <!-- Batch D (2026-12-05): the native download+install
                                          chain is back as the primary action; the browser
@@ -197,7 +197,7 @@
                                             :aria-hidden="expandedRelease !== release.tag_name" :inert="expandedRelease !== release.tag_name">
                                             <div class="settings-collapse__inner">
                                                 <div class="settings-collapse__content">
-                                                    <div class="px-3 pb-3 text-[12px] text-gray-500 leading-relaxed release-notes-body"
+                                                    <div class="px-3 pb-3 text-[12px] text-gray-500 leading-relaxed release-notes-body selectable-text"
                                                         v-html="renderReleaseNotesHtml(release.body)"></div>
                                                 </div>
                                             </div>
@@ -236,7 +236,7 @@
                         :aria-hidden="!licenseOpen" :inert="!licenseOpen">
                         <div class="settings-collapse__inner">
                             <div class="settings-collapse__content settings-panel-body">
-                                <div class="rounded-xl border border-gray-200 bg-white p-3 text-[12px] leading-5 text-gray-500">
+                                <div class="rounded-xl border border-gray-200 bg-white p-3 text-[12px] leading-5 text-gray-500 selectable-text">
                                     <p>本项目基于原作者 STA1N 的 RP-Hub 二次开发，依据
                                         <span class="font-bold text-gray-700">CC BY-NC 4.0</span>
                                         （Creative Commons 署名—非商业性使用 4.0 国际许可协议）授权：</p>

@@ -467,7 +467,7 @@
                 <h3 class="text-xl font-bold text-gray-900">致谢与来源</h3>
                 <p class="text-xs text-gray-500 mt-1">本项目基于 STA1N 的开源项目二次开发</p>
             </div>
-            <div class="p-5 space-y-3 text-sm text-gray-600">
+            <div class="p-5 space-y-3 text-sm text-gray-600 selectable-text">
                 <p>本项目最初由 <b>STA1N</b> 创作并开源（<span class="font-mono text-xs text-gray-500">github.com/STA1N156/RP-Hub</span>），遵循 <b>CC BY-NC 4.0</b> 许可协议。</p>
                 <p>由 <b>Litishs</b> 二次开发，封装为 Android 应用，并持续维护。</p>
                 <p class="text-xs text-gray-400">请保留署名、禁止商用；如需商业授权，请联系原作者 STA1N。</p>

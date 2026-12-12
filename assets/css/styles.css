@@ -43,6 +43,27 @@
             }
         }
 
+        /* —— Touch-surface governance (2026-12-11): UI chrome text is globally
+           unselectable so long-press drags and slips never spawn selection
+           handles; copyable content is restored by the whitelist block below.
+           Standalone documents (character/ workshop cards, novel/ reader) are
+           outside this rule's reach and decide for themselves.
+           -webkit-touch-callout is a no-op on Android WebView (parsed, not
+           implemented) but takes effect on iOS WebKit for the web build.
+           New user-copyable content must add the .selectable-text marker or
+           join the whitelist block (see AGENTS.md §2.7). */
+        body {
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        textarea, input, [contenteditable], .markdown-body, .selectable-text {
+            user-select: text;
+            -webkit-user-select: text;
+            -webkit-touch-callout: default;
+        }
+
         html {
             height: 100%;
             -webkit-text-size-adjust: 100% !important;
@@ -1582,9 +1603,11 @@
             box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.16);
         }
 
-        .settings-icon-button--danger:hover {
-            background: #fee2e2;
-            color: #dc2626;
+        @media (hover: hover) and (pointer: fine) {
+            .settings-icon-button--danger:hover {
+                background: #fee2e2;
+                color: #dc2626;
+            }
         }
 
         .settings-collapse-trigger {
@@ -1690,9 +1713,11 @@
             transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
         }
 
-        .settings-icon-button:hover {
-            background: #e5e7eb;
-            color: #1f2937;
+        @media (hover: hover) and (pointer: fine) {
+            .settings-icon-button:hover {
+                background: #e5e7eb;
+                color: #1f2937;
+            }
         }
 
         .settings-icon-button:active {
@@ -1798,25 +1823,35 @@
             transition: color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
         }
 
-        .message-action-button:hover {
-            color: #2563eb;
-            background: rgba(255, 255, 255, 0.72);
-            transform: translateY(-1px);
+        @media (hover: hover) and (pointer: fine) {
+            .message-action-button:hover {
+                color: #2563eb;
+                background: rgba(255, 255, 255, 0.72);
+                transform: translateY(-1px);
+            }
         }
 
         .message-action-button:active {
             transform: scale(0.94);
         }
 
-        .message-action-button--danger:hover {
-            color: #dc2626;
-            background: rgba(254, 242, 242, 0.82);
+        @media (hover: hover) and (pointer: fine) {
+            .message-action-button--danger:hover {
+                color: #dc2626;
+                background: rgba(254, 242, 242, 0.82);
+            }
         }
 
-        .message-action-button--active,
-        .message-action-button--active:hover {
+        .message-action-button--active {
             color: #0d9488;
             background: rgba(204, 251, 241, 0.72);
+        }
+
+        @media (hover: hover) and (pointer: fine) {
+            .message-action-button--active:hover {
+                color: #0d9488;
+                background: rgba(204, 251, 241, 0.72);
+            }
         }
 
         .message-action-button:disabled {
@@ -1925,14 +1960,16 @@
             color: rgb(var(--text-gray-500) / 0.85);
         }
 
-        [data-theme='dark'] .message-action-button:hover {
-            color: #60a5fa;
-            background: rgb(var(--border-gray-200) / 0.72);
-        }
+        @media (hover: hover) and (pointer: fine) {
+            [data-theme='dark'] .message-action-button:hover {
+                color: #60a5fa;
+                background: rgb(var(--border-gray-200) / 0.72);
+            }
 
-        [data-theme='dark'] .message-action-button--danger:hover {
-            color: #f87171;
-            background: rgba(82, 30, 30, 0.7);
+            [data-theme='dark'] .message-action-button--danger:hover {
+                color: #f87171;
+                background: rgba(82, 30, 30, 0.7);
+            }
         }
 
         /* Touch-friendly range inputs: the element itself becomes the 44px hit
@@ -2140,14 +2177,16 @@
             transition: color 0.15s ease, background-color 0.15s ease;
         }
 
-        .item-action-button--edit:hover {
-            background: #eff6ff;
-            color: #2563eb;
-        }
+        @media (hover: hover) and (pointer: fine) {
+            .item-action-button--edit:hover {
+                background: #eff6ff;
+                color: #2563eb;
+            }
 
-        .item-action-button--delete:hover {
-            background: #fef2f2;
-            color: #dc2626;
+            .item-action-button--delete:hover {
+                background: #fef2f2;
+                color: #dc2626;
+            }
         }
 
         /* —— Narrow-viewport two-row item layout: the name owns the first row and
@@ -4041,7 +4080,9 @@ opacity: 0;
             overflow: hidden;
             transition: transform 0.2s;
         }
-        .char-card:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        @media (hover: hover) and (pointer: fine) {
+            .char-card:hover { transform: translateY(-2px); box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        }
         .char-name { font-weight: 700; font-size: 14px; color: #374151; display: flex; justify-content: space-between; align-items: center; }
         .char-mood { color: #6b7280; font-size: 12px; }
         .char-loc { color: #9ca3af; font-size: 11px; margin-top: auto; padding-top: 4px; }
@@ -4751,14 +4792,16 @@ opacity: 0;
             color: var(--d-text-3);
         }
 
-        [data-theme='dark'] .settings-icon-button:hover {
-            background: var(--d-surface-3);
-            color: var(--d-text);
-        }
+        @media (hover: hover) and (pointer: fine) {
+            [data-theme='dark'] .settings-icon-button:hover {
+                background: var(--d-surface-3);
+                color: var(--d-text);
+            }
 
-        [data-theme='dark'] .settings-icon-button--danger:hover {
-            background: #3a2229;
-            color: #fca5a5;
+            [data-theme='dark'] .settings-icon-button--danger:hover {
+                background: #3a2229;
+                color: #fca5a5;
+            }
         }
 
         [data-theme='dark'] .settings-panel-body .bg-teal-50,
@@ -4878,10 +4921,12 @@ opacity: 0;
         [data-theme='dark'] .text-rose-700 { color: #fda4af !important; }
 
         /* —— hover/focus 变体（深色下 hover 提亮） —— */
-        [data-theme='dark'] .hover\:bg-gray-50:hover { background-color: var(--d-surface) !important; }
-        [data-theme='dark'] .hover\:bg-white:hover { background-color: var(--d-surface-2) !important; }
-        [data-theme='dark'] .md\:hover\:bg-white:hover { background-color: var(--d-surface-2) !important; }
-        [data-theme='dark'] .hover\:bg-gray-200\/50:hover { background-color: rgb(var(--border-gray-200) / .5) !important; }
+        @media (hover: hover) and (pointer: fine) {
+            [data-theme='dark'] .hover\:bg-gray-50:hover { background-color: var(--d-surface) !important; }
+            [data-theme='dark'] .hover\:bg-white:hover { background-color: var(--d-surface-2) !important; }
+            [data-theme='dark'] .md\:hover\:bg-white:hover { background-color: var(--d-surface-2) !important; }
+            [data-theme='dark'] .hover\:bg-gray-200\/50:hover { background-color: rgb(var(--border-gray-200) / .5) !important; }
+        }
         /* —— 关键组件类 —— */
         [data-theme='dark'] .app-sidebar {
             background: linear-gradient(180deg, var(--d-field) 0%, var(--d-sunken) 100%) !important;
@@ -4992,10 +5037,13 @@ opacity: 0;
            于是变成白底白字（自动生图弹窗的标题实测完全不可见）。这里统一映射到
            深色语义底，与 .bg-blue-50 / .bg-primary-50 的深色取值同一套色相。
            hover:from-* 也一并覆盖，否则悬停时会跳回浅色。 */
-        [data-theme='dark'] .from-primary-50,
-        [data-theme='dark'] .hover\:from-primary-100:hover { --tw-gradient-from: #252c49 var(--tw-gradient-from-position); }
-        [data-theme='dark'] .to-blue-50,
-        [data-theme='dark'] .hover\:to-blue-100:hover { --tw-gradient-to: #1e3a5f var(--tw-gradient-to-position); }
+        [data-theme='dark'] .from-primary-50 { --tw-gradient-from: #252c49 var(--tw-gradient-from-position); }
+        [data-theme='dark'] .to-blue-50 { --tw-gradient-to: #1e3a5f var(--tw-gradient-to-position); }
+
+        @media (hover: hover) and (pointer: fine) {
+            [data-theme='dark'] .hover\:from-primary-100:hover { --tw-gradient-from: #252c49 var(--tw-gradient-from-position); }
+            [data-theme='dark'] .hover\:to-blue-100:hover { --tw-gradient-to: #1e3a5f var(--tw-gradient-to-position); }
+        }
         [data-theme='dark'] .to-purple-50 { --tw-gradient-to: #2b2340 var(--tw-gradient-to-position); }
 
         .tool-call-detail {

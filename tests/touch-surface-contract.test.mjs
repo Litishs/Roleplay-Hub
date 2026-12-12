@@ -1,0 +1,204 @@
+// Touch-surface governance contract (2026-12-11 plan).
+//
+// Mobile WebViews keep whichever :hover state a tap lands on (no mouse-leave
+// ever follows), so component hover styling must be gated behind
+// `(hover: hover) and (pointer: fine)` — the one repo-wide media query, as
+// used by the secret-input precedent and (from batch 2) the Tailwind switch.
+//
+// T1 walks the CSS with a real brace-depth parser (media-block chains
+// included — line regexes miss nested rules, the standing audit lesson) and
+// asserts every :hover rule is gated or explicitly whitelisted.
+// T2 pins the global selection lock: a body-level user-select none + the
+// whitelist restore block (plus the .selectable-text marker placements on
+// the adjudicated read-only copy surfaces).
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+const HOVER_MEDIA = '(hover: hover) and (pointer: fine)';
+
+// Batch-1 scan face; novel/index.html joins when batch 2 gates its inline
+// hover rules. HTML files contribute their <style> blocks only.
+const CSS_SURFACES = ['assets/css/styles.css', 'assets/css/tokens.css'];
+const HTML_SURFACES = ['index.html', 'character/index.html'];
+
+const styleBlocks = (html) =>
+    [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n');
+
+// Walk CSS text into a flat rule list, tracking the enclosing @media chain
+// per rule (and capturing each rule's declaration body). Comments are
+// stripped first; quotes never contain braces in this codebase (the balance
+// check below fails loudly if that ever changes).
+const collectRules = (css) => {
+    const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, ' ');
+    const rules = [];
+    const stack = []; // every open block; @media entries feed the chain
+    let buffer = '';
+    for (const ch of withoutComments) {
+        if (ch === '{') {
+            const prelude = buffer.trim().replace(/\s+/g, ' ');
+            buffer = '';
+            if (prelude.startsWith('@media')) {
+                stack.push({ kind: 'media', prelude });
+            } else if (prelude.startsWith('@')) {
+                stack.push({ kind: 'at', prelude });
+            } else if (prelude) {
+                const rule = {
+                    selector: prelude,
+                    media: stack.filter((e) => e.kind === 'media').map((e) => e.prelude),
+                    body: '',
+                };
+                rules.push(rule);
+                stack.push({ kind: 'rule', rule });
+            } else {
+                stack.push({ kind: 'anonymous' });
+            }
+        } else if (ch === '}') {
+            const closed = stack.pop();
+            if (closed && closed.kind === 'rule') closed.rule.body = buffer.trim();
+            buffer = '';
+        } else {
+            buffer += ch;
+        }
+    }
+    assert.equal(stack.length, 0, 'unbalanced braces while parsing CSS');
+    return rules;
+};
+
+const isHoverRule = (rule) => /:hover(?![\w-])/.test(rule.selector);
+const isHoverGated = (rule) =>
+    rule.media.some((m) => m.replace(/^@media\s+/, '') === HOVER_MEDIA);
+
+// Permanent exemptions (audit class C — no mobile symptom, by design).
+const PERMANENT_WHITELIST = [
+    {
+        test: (selector) => selector.includes('::-webkit-scrollbar'),
+        reason: 'scrollbar thumbs are desktop semantics; touch platforms draw their own',
+    },
+    {
+        test: (selector) => selector.includes('.chat-input-scrollbar'),
+        reason: 'hover mirrors the :focus state and the dock focuses on tap, so a stuck hover is invisible',
+    },
+];
+
+// Selectors of the audit B-face (classes B1-B4 plus the markdown link errata)
+// that batch 2 gates. Transitional: an entry here must disappear when
+// fix/touch-surface-batch-2 wraps those rules.
+const BATCH2_FACE = [
+    '.sidebar-nav-button',
+    '.tab-hub-card',
+    '.settings-accordion-trigger',
+    '.user-settings-profile-trigger',
+    '.user-settings-profile-option',
+    '.segmented-switch__option',
+    '.settings-create-button',
+    '.generation-setting-card',
+    '.model-setting-row',
+    '.message-switcher-button',
+    '.pagination-button',
+    '.modal-close-button',
+    '.modal-primary-button',
+    '.modal-secondary-button',
+    '.choice-card',
+    '.settings-help-trigger',
+    '.markdown-body a',
+    '.desc-close-btn',
+    '.cot-header',
+    '.story-route-',
+    '.secret-input__button',
+    '.apiw-',
+];
+
+// Transitional exemptions — every entry names the change that removes it.
+const TRANSITIONAL_WHITELIST = [
+    {
+        test: (selector) => selector.includes('.conversation-row'),
+        reason: 'TRANSITIONAL until feat/card-copy-row-actions merges (it ships its own hover gating + layered colors); strip this entry in a dedicated follow-up commit after the merge',
+    },
+    {
+        test: (selector) => BATCH2_FACE.some((face) => selector.includes(face)),
+        reason: 'TRANSITIONAL batch-2 face (audit B1-B4 + link errata); remove entries as fix/touch-surface-batch-2 gates them',
+    },
+];
+
+test('T1: every :hover rule sits inside the hover-capable media query or an explicit whitelist', async () => {
+    let checked = 0;
+    for (const surface of [...CSS_SURFACES, ...HTML_SURFACES]) {
+        const source = await read(surface);
+        const css = surface.endsWith('.html') ? styleBlocks(source) : source;
+        const rules = collectRules(css);
+        if (surface === 'assets/css/styles.css') {
+            assert.ok(rules.length > 800, `styles.css parse looks broken (${rules.length} rules)`);
+        }
+        for (const rule of rules) {
+            if (!isHoverRule(rule)) continue;
+            checked += 1;
+            if (isHoverGated(rule)) continue;
+            const allow = [...PERMANENT_WHITELIST, ...TRANSITIONAL_WHITELIST]
+                .find((entry) => entry.test(rule.selector));
+            assert.ok(
+                allow,
+                `${surface}: ungated :hover rule "${rule.selector}" — wrap it in ` +
+                `@media ${HOVER_MEDIA} (desktop behavior is unchanged by construction) ` +
+                `or add a reasoned whitelist entry`
+            );
+        }
+    }
+    // Healthy-scan floor: the walker must keep seeing the whole governance face.
+    assert.ok(checked >= 60, `walker saw only ${checked} hover rules — parser or scan face regressed`);
+});
+
+test('T2: a body-level rule locks text selection and the whitelist block restores it', async () => {
+    const css = await read('assets/css/styles.css');
+    const rules = collectRules(css);
+
+    const bodyLock = rules.find((rule) => rule.selector === 'body'
+        && rule.body.includes('user-select: none'));
+    assert.ok(bodyLock, 'a plain body rule must carry user-select: none (the global chrome lock)');
+    assert.ok(bodyLock.body.includes('-webkit-user-select: none'), 'the body lock needs its -webkit twin');
+    assert.ok(bodyLock.body.includes('-webkit-touch-callout: none'),
+        'the body lock needs -webkit-touch-callout: none (no-op on Android, effective on iOS WebKit)');
+
+    const WHITELIST_MEMBERS = ['textarea', 'input', '[contenteditable]', '.markdown-body', '.selectable-text'];
+    const restore = rules.find((rule) =>
+        WHITELIST_MEMBERS.every((member) => rule.selector.includes(member))
+        && rule.body.includes('user-select: text'));
+    assert.ok(restore,
+        'a whitelist restore block must cover textarea/input/[contenteditable]/.markdown-body/.selectable-text with user-select: text');
+    assert.ok(restore.body.includes('-webkit-user-select: text'), 'the restore block needs its -webkit twin');
+    assert.ok(restore.body.includes('-webkit-touch-callout: default'), 'the restore block needs -webkit-touch-callout: default');
+
+    // The pre-existing local guards stay put (redundant under the body rule,
+    // but they keep working if the global lock ever regresses).
+    const legacyGuards = [
+        ['.embedded-back-ball', 'user-select: none'],
+        ['.chat-input-box', 'user-select: text'],
+        ['.conversation-row.is-redacted', 'user-select: none'],
+        ['.conversation-list.is-private .conversation-row', 'user-select: none'],
+        ['.message-action-swipe-counter', 'user-select: none'],
+        ['.cot-header', 'user-select: none'],
+        ['.story-route-map-scroll', 'user-select: none'],
+        ['.apiw-chips', 'user-select: none'],
+    ];
+    for (const [selector, expected] of legacyGuards) {
+        const hit = rules.find((rule) => rule.selector.includes(selector)
+            && rule.body.includes(expected));
+        assert.ok(hit, `guard regression: a "${selector}" rule carrying "${expected}" must stay`);
+    }
+});
+
+test('T2: the .selectable-text marker sits on the adjudicated read-only copy surfaces', async () => {
+    const markerFloors = [
+        ['src/components/views/MemoryPanel.vue', 9],
+        ['src/components/views/AboutPanel.vue', 3],
+        ['src/components/common/ModalDialog.vue', 1],
+        ['src/components/chat/MessageList.vue', 2],
+    ];
+    for (const [file, floor] of markerFloors) {
+        const source = await read(file);
+        const count = (source.match(/selectable-text/g) || []).length;
+        assert.ok(count >= floor,
+            `${file} should carry the .selectable-text marker on at least ${floor} node(s), found ${count}`);
+    }
+});

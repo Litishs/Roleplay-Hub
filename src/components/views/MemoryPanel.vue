@@ -431,7 +431,7 @@
                                                 {{ foldedSourcesOpen[item.entryId] ? '收起来源' : '折叠来源' }}
                                             </button>
                                         </div>
-                                        <p class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">{{ item.summary }}</p>
+                                        <p class="text-xs text-gray-700 leading-relaxed whitespace-pre-line selectable-text">{{ item.summary }}</p>
                                         <div v-if="foldedSourcesOpen[item.entryId]" class="mt-2 space-y-1.5 border-t border-gray-100 pt-2">
                                             <div v-for="source in foldedSourcesFor(item.entryId)" :key="source.entryId"
                                                 class="rounded-lg bg-gray-50 border border-gray-100 px-2.5 py-2">
@@ -440,7 +440,7 @@
                                                     <span class="text-[10px] font-mono text-gray-400">{{ formatSourceRange(source) }}</span>
                                                     <span v-if="source.stale" class="text-[10px] text-amber-600">已失效</span>
                                                 </div>
-                                                <p class="text-[11px] text-gray-500 leading-relaxed whitespace-pre-line">{{ source.text }}</p>
+                                                <p class="text-[11px] text-gray-500 leading-relaxed whitespace-pre-line selectable-text">{{ source.text }}</p>
                                             </div>
                                         </div>
                                     </div>
@@ -456,11 +456,11 @@
                                 <template v-else>
                                     <div v-if="memorySummaries.long" class="rounded-xl border border-gray-100 bg-white px-3 py-2.5">
                                         <div class="text-[10px] font-bold text-gray-400 mb-1">长期摘要</div>
-                                        <p class="text-xs text-gray-700 whitespace-pre-line">{{ memorySummaries.long }}</p>
+                                        <p class="text-xs text-gray-700 whitespace-pre-line selectable-text">{{ memorySummaries.long }}</p>
                                     </div>
                                     <div v-if="memorySummaries.short" class="rounded-xl border border-gray-100 bg-white px-3 py-2.5">
                                         <div class="text-[10px] font-bold text-gray-400 mb-1">短期摘要</div>
-                                        <p class="text-xs text-gray-700 whitespace-pre-line">{{ memorySummaries.short }}</p>
+                                        <p class="text-xs text-gray-700 whitespace-pre-line selectable-text">{{ memorySummaries.short }}</p>
                                     </div>
                                     <div v-if="memorySummaries.batches.length > 0"
                                         class="rounded-xl border border-gray-100 bg-white px-3 py-2.5">
@@ -491,13 +491,13 @@
                                                 <p class="text-xs font-bold text-amber-600">进行中的剧情线
                                                     <span class="text-[10px] text-gray-400 font-normal">{{ plot.lastSeenTurn ? '· 至第 ' + plot.lastSeenTurn + ' 轮' : '' }}</span>
                                                 </p>
-                                                <p class="text-xs text-gray-600 leading-relaxed mt-0.5">{{ plot.summary }}</p>
+                                                <p class="text-xs text-gray-600 leading-relaxed mt-0.5 selectable-text">{{ plot.summary }}</p>
                                             </li>
                                             <li v-for="(character, idx) in (memoryCard.characters || [])"
                                                 :key="'tl-char-' + idx" class="ml-4 relative">
                                                 <span class="absolute -left-[21px] top-1 w-3 h-3 rounded-full bg-indigo-400 border-2 border-white shadow-sm"></span>
                                                 <p class="text-xs font-bold text-indigo-500">人物档案 · {{ character.name || '未命名' }}</p>
-                                                <p class="text-xs text-gray-600 leading-relaxed mt-0.5">{{ character.status }}</p>
+                                                <p class="text-xs text-gray-600 leading-relaxed mt-0.5 selectable-text">{{ character.status }}</p>
                                             </li>
                                         </ol>
                                     </div>
@@ -527,7 +527,7 @@
                                                 <span v-if="character.manual" class="text-[10px] px-1.5 py-0.5 rounded-md border border-gray-200 bg-gray-50 text-gray-500">已锁定</span>
                                                 <span v-if="character.stale" class="text-[10px] px-1.5 py-0.5 rounded-md border border-gray-200 bg-gray-50 text-amber-600">第 {{ character.lastSeenTurn }} 轮后未再出现</span>
                                             </div>
-                                            <p class="text-xs text-gray-600 mt-1 whitespace-pre-line">{{ character.status }}</p>
+                                            <p class="text-xs text-gray-600 mt-1 whitespace-pre-line selectable-text">{{ character.status }}</p>
                                         </div>
                                         <div class="flex flex-wrap items-center justify-end gap-1 flex-shrink-0">
                                             <button type="button" @click="startEditFact(character, 'character')"
@@ -646,7 +646,7 @@
                         <div v-for="pin in memoryPins" :key="pin.entryId"
                             class="rounded-xl border border-gray-100 bg-white px-3 py-2.5 shadow-sm">
                             <div class="flex items-start justify-between gap-2">
-                                <p :class="['text-xs leading-relaxed whitespace-pre-line min-w-0', pin.enabled ? 'text-gray-700' : 'text-gray-400 line-through']">{{ pin.text }}</p>
+                                <p :class="['selectable-text', 'text-xs leading-relaxed whitespace-pre-line min-w-0', pin.enabled ? 'text-gray-700' : 'text-gray-400 line-through']">{{ pin.text }}</p>
                                 <div class="flex items-center gap-1.5 flex-shrink-0">
                                     <label class="relative inline-flex items-center cursor-pointer">
                                         <input type="checkbox" :checked="pin.enabled" @change="togglePin(pin)" class="settings-toggle-input sr-only">
@@ -702,7 +702,7 @@
                                 </svg>
                             </button>
                         </div>
-                        <p class="px-5 py-3 text-xs text-gray-500 whitespace-pre-line leading-relaxed overflow-y-auto custom-scrollbar flex-1">{{
+                        <p class="px-5 py-3 text-xs text-gray-500 whitespace-pre-line leading-relaxed overflow-y-auto custom-scrollbar flex-1 selectable-text">{{
                             memoryEntryDetail.text }}</p>
                     </div>
                 </div>
