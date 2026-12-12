@@ -207,6 +207,19 @@ const countLines = async (path) => {
 // 2026-12-09 (flat-list sorting alignment): WorldInfoPanel.vue 400 → 416
 // (+16) — the in-card ▲▼ mobile sorting buttons (mirroring RegexPanel, which
 // is unbudgeted) and the alignment comments.
+// 2026-12-10 (card copy + row swipe): app.mjs 12036 → 12037 (+1) — the
+// duplicateCharacter destructure/return wiring; the logic itself lives in
+// useCardOperations.mjs (unbudgeted). styles.css 6325 → 6381 (+56) — the
+// QQ-style row swipe action styles (.row-action trio, snap transition and
+// reduced-motion guard) on the conversation list. Then 6381 → 6392 (+10) —
+// the under-buttons visibility guard: hidden until the row is revealed so
+// translucent active/hover tints cannot bleed painted buttons through a
+// row that never moved (user-reported screenshot). Then 6392 → 6405 (+13) —
+// touch-hover latch fix: row hover wrapped in (hover: hover) so phone taps
+// stop latching a stuck gray patch, and hover/active/flash tints moved to
+// overlay layers (background-image gradient / inset box-shadow) that no
+// longer replace the row's opaque base (photo bleed-through on
+// custom-page-background setups, user-reported).
 // 2026-12-11 (touch-surface batch 1): styles.css 6325 → 6352 (+27) — the
 // audit A1/A2/A3/A5 hover rules plus the six dark companions of the Tailwind
 // hover utilities each wrapped in @media (hover: hover) and (pointer: fine)
@@ -225,9 +238,16 @@ const countLines = async (path) => {
 // (pointer: fine); novel/index.html's .hover-card rule is gated in place
 // (HTML files are not budgeted). Pure re-indent + wrap, desktop unchanged
 // by construction; the T1 transitional B-face whitelist is gone for good.
+// 2026-12-12 (merge of feat/card-copy-row-actions): the card-copy trail
+// above and the touch-surface trails grew in parallel from the 6325 base
+// (card-copy +80, batches +126). Merged actuals: app.mjs 12036 → 12037
+// (card-copy's +1 wiring) and styles.css 6451 → 6531 (+80, the row-action
+// trio landing on top of the gated hover base; card-copy's own
+// conversation-row gating replaces the transitional T1 whitelist entry,
+// stripped in the follow-up commit).
 const BUDGETS = [
-    ['src/modules/app.mjs', 12036],
-    ['assets/css/styles.css', 6451],
+    ['src/modules/app.mjs', 12037],
+    ['assets/css/styles.css', 6531],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 416],
 ];
@@ -248,8 +268,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12036],
-        ['assets/css/styles.css', 6451],
+        ['src/modules/app.mjs', 12037],
+        ['assets/css/styles.css', 6531],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 416],
     ]);

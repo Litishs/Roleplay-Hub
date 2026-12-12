@@ -699,23 +699,32 @@
 
         /* Conversation list rows. The active row needs its own themed tint:
            bg-primary-50 is not remapped for dark mode, and pairing it with the
-           dark text override produced near-white text on a pale blue row. */
-        .conversation-row:hover {
-            background: rgba(148, 163, 184, 0.12);
+           dark text override produced near-white text on a pale blue row.
+           The tints ride background-image (a flat gradient layer) instead of
+           `background` shorthand: the shorthand REPLACED the row's opaque
+           bg-gray-50 base, so on custom-page-background setups the hovered /
+           active row turned translucent and the photo bled through (2026-12-10
+           device report). Hover is wrapped in (hover: hover) — touch taps
+           latch :hover on phones, leaving a stuck gray patch (same report:
+           "desktop mouse logic applied to mobile"). */
+        @media (hover: hover) {
+            .conversation-row:hover {
+                background-image: linear-gradient(rgba(148, 163, 184, 0.12), rgba(148, 163, 184, 0.12));
+            }
+
+            [data-theme='dark'] .conversation-row:hover {
+                background-image: linear-gradient(rgb(var(--text-gray-500) / 0.14), rgb(var(--text-gray-500) / 0.14));
+            }
         }
 
         .conversation-row.is-active,
         .conversation-row.is-active:hover {
-            background: rgba(59, 130, 246, 0.14);
-        }
-
-        [data-theme='dark'] .conversation-row:hover {
-            background: rgb(var(--text-gray-500) / 0.14);
+            background-image: linear-gradient(rgba(59, 130, 246, 0.14), rgba(59, 130, 246, 0.14));
         }
 
         [data-theme='dark'] .conversation-row.is-active,
         [data-theme='dark'] .conversation-row.is-active:hover {
-            background: rgba(59, 130, 246, 0.22);
+            background-image: linear-gradient(rgba(59, 130, 246, 0.22), rgba(59, 130, 246, 0.22));
         }
 
         /* Conversation-list privacy mode (2026-11-25). Row content is blurred
@@ -746,14 +755,85 @@
            feedback while selectCharacter loaded the character and history, so
            the press read as dead for ~0.5s. The row pulses a primary tint
            once, immediately on tap. A pure color fade carries no motion, so
-           it deliberately stays on under reduced motion. */
+           it deliberately stays on under reduced motion. The pulse rides an
+           inset box-shadow overlay rather than background-color — a
+           background-color keyframe would replace the row's opaque
+           bg-gray-50 base for the pulse duration (photo bleeds through on
+           custom-page-background setups). */
         @keyframes conversation-row-flash {
-            0% { background-color: rgba(37, 99, 235, 0.16); }
-            100% { background-color: transparent; }
+            0% { box-shadow: inset 0 0 0 999px rgba(37, 99, 235, 0.16); }
+            100% { box-shadow: inset 0 0 0 999px rgba(37, 99, 235, 0); }
         }
 
         .conversation-row--flash {
             animation: conversation-row-flash 0.55s var(--motion-standard) both;
+        }
+
+        /* QQ-style row swipe actions (2026-12-10). The actions RIDE the row's
+           edges inside .conversation-row-slide (the element the gesture
+           transforms): 开副本 hangs off the row's left edge, 编辑/删除 off
+           its right edge, so they slide in with the finger 1:1 instead of
+           waiting under a lifted lid. The slot's overflow-hidden clips them
+           while closed, and since they never sit behind the row, no row tint
+           (translucent active/hover included) can bleed them through. One row
+           is revealed at a time; a vertical scroll or a tap elsewhere closes
+           it. The inline transform comes from ConversationList.vue. */
+        .conversation-row {
+            /* pan-y: the browser may only take VERTICAL pans — horizontal
+               moves are guaranteed to reach the swipe handlers instead of
+               being scroll-locked and cancelled mid-drag (2026-12-10 device
+               report: rows snapped back instantly without this). */
+            touch-action: pan-y;
+        }
+
+        .conversation-row-slide {
+            position: relative;
+            transition: transform var(--motion-fast) var(--motion-standard);
+        }
+
+        .conversation-row-slide.is-swiping {
+            /* follow the finger directly, no easing during the drag */
+            transition: none;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .conversation-row-slide {
+                transition-duration: 0.01ms;
+            }
+        }
+
+        .conversation-row-under {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            display: flex;
+        }
+
+        .conversation-row-under--start { right: 100%; }
+        .conversation-row-under--end { left: 100%; }
+
+        .row-action {
+            width: 64px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.25rem;
+            font-size: 0.625rem;
+            font-weight: 700;
+            color: #fff;
+            transition: filter var(--motion-fast) var(--motion-standard);
+        }
+
+        .row-action:active { filter: brightness(0.92); }
+        .row-action--copy { background: #2563eb; }
+        .row-action--delete { background: #dc2626; }
+        /* Neutral secondary action — same recipe as .settings-icon-button. */
+        .row-action--edit { background: #f3f4f6; color: #4b5563; }
+
+        [data-theme='dark'] .row-action--edit {
+            background: var(--d-surface-2);
+            color: var(--d-text-3);
         }
 
         /* Home header band (2026-11-26). The title bar and the search field used

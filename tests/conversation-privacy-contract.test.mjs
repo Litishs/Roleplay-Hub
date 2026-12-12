@@ -67,9 +67,14 @@ test('rows are blurred only while the mode is on and not peeked', async () => {
 
 test('a held press peeks at one row and does not open the chat', async () => {
   const list = await read('src/components/chat/ConversationList.vue');
-  assert.match(list, /@pointerdown="startPeek\(item, \$event\)"/);
-  for (const handler of ['@pointerup="releasePeek"', '@pointerleave="endPeek"', '@pointercancel="endPeek"', '@pointermove="movePeek"']) {
+  // 2026-12-10: row pointer handlers are shared with the QQ-style swipe
+  // actions, but the peek pipeline still drives them underneath.
+  assert.match(list, /@pointerdown="onRowPointerDown\(item, \$event\)"/);
+  for (const handler of ['@pointerup="onRowPointerUp(item, $event)"', '@pointerleave="onRowPointerLeave(item, $event)"', '@pointercancel="onRowPointerCancel(item, $event)"', '@pointermove="onRowPointerMove(item, $event)"']) {
     assert.ok(list.includes(handler), `row wires ${handler}`);
+  }
+  for (const call of ['startPeek(item, event);', 'movePeek(event);', 'releasePeek();']) {
+    assert.ok(list.includes(call), `combined handlers still call ${call}`);
   }
   assert.match(list, /const LONG_PRESS_MS = 260;/);
   assert.match(list, /const PEEK_MOVE_TOLERANCE = 8;/);
