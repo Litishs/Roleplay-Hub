@@ -18,10 +18,11 @@ import test from 'node:test';
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const HOVER_MEDIA = '(hover: hover) and (pointer: fine)';
 
-// Batch-1 scan face; novel/index.html joins when batch 2 gates its inline
-// hover rules. HTML files contribute their <style> blocks only.
+// Scan face since batch 2 (novel/index.html inline hover rules are gated;
+// its template-level md:hover:* utilities are covered by the T3 Tailwind
+// switch instead). HTML files contribute their <style> blocks only.
 const CSS_SURFACES = ['assets/css/styles.css', 'assets/css/tokens.css'];
-const HTML_SURFACES = ['index.html', 'character/index.html'];
+const HTML_SURFACES = ['index.html', 'character/index.html', 'novel/index.html'];
 
 const styleBlocks = (html) =>
     [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n');
@@ -82,43 +83,15 @@ const PERMANENT_WHITELIST = [
     },
 ];
 
-// Selectors of the audit B-face (classes B1-B4 plus the markdown link errata)
-// that batch 2 gates. Transitional: an entry here must disappear when
-// fix/touch-surface-batch-2 wraps those rules.
-const BATCH2_FACE = [
-    '.sidebar-nav-button',
-    '.tab-hub-card',
-    '.settings-accordion-trigger',
-    '.user-settings-profile-trigger',
-    '.user-settings-profile-option',
-    '.segmented-switch__option',
-    '.settings-create-button',
-    '.generation-setting-card',
-    '.model-setting-row',
-    '.message-switcher-button',
-    '.pagination-button',
-    '.modal-close-button',
-    '.modal-primary-button',
-    '.modal-secondary-button',
-    '.choice-card',
-    '.settings-help-trigger',
-    '.markdown-body a',
-    '.desc-close-btn',
-    '.cot-header',
-    '.story-route-',
-    '.secret-input__button',
-    '.apiw-',
-];
+// The audit B-face (classes B1-B4 plus the markdown link errata) was gated
+// by fix/touch-surface-batch-2 — the transitional family is gone for good:
+// new hover rules get gated, not whitelisted.
 
 // Transitional exemptions — every entry names the change that removes it.
 const TRANSITIONAL_WHITELIST = [
     {
         test: (selector) => selector.includes('.conversation-row'),
         reason: 'TRANSITIONAL until feat/card-copy-row-actions merges (it ships its own hover gating + layered colors); strip this entry in a dedicated follow-up commit after the merge',
-    },
-    {
-        test: (selector) => BATCH2_FACE.some((face) => selector.includes(face)),
-        reason: 'TRANSITIONAL batch-2 face (audit B1-B4 + link errata); remove entries as fix/touch-surface-batch-2 gates them',
     },
 ];
 
