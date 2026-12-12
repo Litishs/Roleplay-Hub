@@ -84,19 +84,21 @@ const PERMANENT_WHITELIST = [
         test: (selector) => selector.includes('.chat-input-scrollbar'),
         reason: 'hover mirrors the :focus state and the dock focuses on tap, so a stuck hover is invisible',
     },
+    {
+        test: (selector) => selector.includes('.conversation-row.is-active'),
+        reason: 'the is-active :hover member mirrors the active tint exactly (audit class C — a stuck hover is invisible by construction)',
+    },
 ];
 
 // The audit B-face (classes B1-B4 plus the markdown link errata) was gated
 // by fix/touch-surface-batch-2 — the transitional family is gone for good:
-// new hover rules get gated, not whitelisted.
+// new hover rules get gated, not whitelisted. The conversation-row family's
+// transitional entry left with the card-copy merge closeout (its own hover
+// gating landed in the compound query; the is-active mirror went permanent
+// above) — TRANSITIONAL_WHITELIST is now empty and must stay that way.
 
 // Transitional exemptions — every entry names the change that removes it.
-const TRANSITIONAL_WHITELIST = [
-    {
-        test: (selector) => selector.includes('.conversation-row'),
-        reason: 'TRANSITIONAL until feat/card-copy-row-actions merges (it ships its own hover gating + layered colors); strip this entry in a dedicated follow-up commit after the merge',
-    },
-];
+const TRANSITIONAL_WHITELIST = [];
 
 test('T1: every :hover rule sits inside the hover-capable media query or an explicit whitelist', async () => {
     let checked = 0;

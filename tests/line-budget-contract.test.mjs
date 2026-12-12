@@ -245,9 +245,13 @@ const countLines = async (path) => {
 // trio landing on top of the gated hover base; card-copy's own
 // conversation-row gating replaces the transitional T1 whitelist entry,
 // stripped in the follow-up commit).
+// 2026-12-12 (card-copy merge closeout): styles.css 6531 → 6532 (+1) — the
+// conversation-row hover block aligned to the repo-wide compound query
+// (one comment line in styles.css) and the T1 transitional whitelist
+// emptied for good (the is-active mirror moved to the permanent list).
 const BUDGETS = [
     ['src/modules/app.mjs', 12037],
-    ['assets/css/styles.css', 6531],
+    ['assets/css/styles.css', 6532],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 416],
 ];
@@ -269,7 +273,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 12037],
-        ['assets/css/styles.css', 6531],
+        ['assets/css/styles.css', 6532],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 416],
     ]);

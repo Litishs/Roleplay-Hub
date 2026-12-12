@@ -706,8 +706,9 @@
            active row turned translucent and the photo bled through (2026-12-10
            device report). Hover is wrapped in (hover: hover) — touch taps
            latch :hover on phones, leaving a stuck gray patch (same report:
-           "desktop mouse logic applied to mobile"). */
-        @media (hover: hover) {
+           "desktop mouse logic applied to mobile"). Aligned to the repo-wide
+           compound query with the touch-surface batch-2 closeout. */
+        @media (hover: hover) and (pointer: fine) {
             .conversation-row:hover {
                 background-image: linear-gradient(rgba(148, 163, 184, 0.12), rgba(148, 163, 184, 0.12));
             }
