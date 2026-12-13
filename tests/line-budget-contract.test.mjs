@@ -249,9 +249,23 @@ const countLines = async (path) => {
 // conversation-row hover block aligned to the repo-wide compound query
 // (one comment line in styles.css) and the T1 transitional whitelist
 // emptied for good (the is-active mirror moved to the permanent list).
+// 2026-12-13 (status dock): app.mjs 12037 → 12085 (+48) — wiring only: the
+// composable call and its context spread, the back-button stack entry, the
+// renderer's new members, the panel names written next to uiTemplateBlocks,
+// the two card-operations deps and the log's two render-window loaders. The
+// rules and the orchestration live in
+// modules/status-dock.mjs and composables/useStatusDock.mjs (unbudgeted) and
+// the markup in components/chat/StatusDockSheet.vue (unbudgeted).
+// styles.css 6532 → 6941 (+409) — the status dock sheet (surface, handle,
+// title row, tabs, card area, skeleton, pointer strip), the in-flow spacer that
+// pushes the log, the name-row toggle and its states, the composer's unread
+// dot and the row flash.
+// 2026-12-13 (status dock, review on a real send): styles.css 6941 → 6963
+// (+22) — the title row from three tabs on: the floor chip reduced to its
+// number, the row's and the tabs' tighter padding.
 const BUDGETS = [
-    ['src/modules/app.mjs', 12037],
-    ['assets/css/styles.css', 6532],
+    ['src/modules/app.mjs', 12085],
+    ['assets/css/styles.css', 6963],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 416],
 ];
@@ -272,8 +286,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12037],
-        ['assets/css/styles.css', 6532],
+        ['src/modules/app.mjs', 12085],
+        ['assets/css/styles.css', 6963],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 416],
     ]);

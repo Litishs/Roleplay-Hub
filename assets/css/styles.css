@@ -6530,3 +6530,434 @@ opacity: 0;
 [data-theme='dark'] .apiw-state-dot.is-bad {
     background: #fca5a5;
 }
+
+/* ===== Status dock (2026-12-13) =====
+   The three-stop sheet at the bottom of the chat area (bar / half / full).
+   It is enabled per card and holds the status cards a reply carries, so the
+   text and the cards can be read together on a phone.
+   - useStatusDock drives the height frame by frame and gives the same number
+     to an in-flow spacer between the log and the sheet: the text is pushed
+     up, not covered. (Not the log's own margin: the log carries
+     transition-all and would trail the sheet.) That is also why there is no
+     height transition here.
+   - The handle and the title row are the drag surface (touch-action: none).
+     The card lives in a sandboxed frame and never takes the gesture.
+   - Colours come from tokens (rgb(var(--...)), see tokens.css) and from the
+     neutral Tailwind classes in the templates, so dark mode follows. */
+.status-dock__spacer {
+    flex: none;
+    height: 0;
+}
+
+.status-dock {
+    position: absolute;
+    left: 0;
+    right: 0;
+    /* Written from script: the top edge of the composer island, which floats
+       over the log as absolute bottom-0. */
+    bottom: 0;
+    /* Below the composer island (z-30) and its popovers, above the log. */
+    z-index: 29;
+    display: flex;
+    flex-direction: column;
+    height: 0;
+    overflow: hidden;
+    border-top: 1px solid rgb(var(--border-gray-200));
+    border-radius: 1.25rem 1.25rem 0 0;
+    background-color: rgb(var(--bg-surface));
+    box-shadow: 0 -0.375rem 1.5rem rgba(17, 24, 39, 0.08);
+}
+
+[data-theme='dark'] .status-dock {
+    box-shadow: 0 -0.375rem 1.5rem rgba(0, 0, 0, 0.45);
+}
+
+.status-dock__grab {
+    display: grid;
+    place-items: center;
+    flex: none;
+    height: 1.25rem;
+    cursor: grab;
+    touch-action: none;
+    transition: height 0.22s var(--motion-standard);
+}
+
+/* While a pointer is on show (see .status-dock__flag) the handle strip is
+   44px tall: the whole strip is the pointer button's target, and the card
+   area gives up the difference. */
+.status-dock--pointer .status-dock__grab {
+    height: 2.75rem;
+}
+
+.status-dock__grab i {
+    display: block;
+    width: 2.25rem;
+    height: 0.25rem;
+    border-radius: 9999px;
+    background: rgb(var(--bg-gray-300));
+}
+
+.status-dock__bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: 2.75rem;
+    padding: 0 0.5rem 0 0.75rem;
+    cursor: grab;
+    touch-action: none;
+}
+
+/* Floor chip: 36px visual + hit-expand -4px = 44px target. The 4px gap to the
+   pin button is exactly the two expansions added, so the hit areas touch
+   without overlapping. */
+.status-dock__floor {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2em;
+    height: 2.25rem;
+    margin-right: 0.25rem;
+    padding: 0 0.625rem;
+    border: 1px solid rgb(var(--border-gray-200));
+    border-radius: 0.5rem;
+    background: rgb(var(--bg-gray-50));
+    color: rgb(var(--text-gray-600));
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    line-height: 1;
+}
+
+.status-dock__floor b {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.status-dock__floor:disabled {
+    opacity: 0.5;
+}
+
+/* Three or more tabs: the title row belongs to them. The chip keeps its number,
+   still 36px visual + hit-expand -4px = 44px target; the row's own padding goes
+   down to what the outer hit expansions need (4px on the left, 2px on the right). */
+.status-dock__bar--many {
+    padding: 0 0.25rem;
+}
+
+.status-dock__floor--compact {
+    min-width: 2.25rem;
+    padding: 0 0.5rem;
+}
+
+.status-dock__floor--compact .status-dock__floor-words {
+    display: none;
+}
+
+.status-dock__icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 0;
+    border-radius: 0.75rem;
+    background: transparent;
+    transition: color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+}
+
+.status-dock__icon:active {
+    transform: scale(0.94);
+}
+
+/* Tabs: the floor's cards side by side, scrollable, never wrapped. */
+.status-dock__tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.status-dock__tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.status-dock__tab {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 50%;
+    height: 2.25rem;
+    padding: 0 0.75rem;
+    overflow: hidden;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    color: rgb(var(--text-gray-500));
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    line-height: 2.25rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.status-dock__tab--active {
+    background: rgb(var(--bg-gray-50));
+    color: rgb(var(--text-gray-700));
+    box-shadow: inset 0 0 0 1px rgb(var(--border-gray-200));
+}
+
+.status-dock__tab--single {
+    max-width: 100%;
+    overflow: visible;
+    color: rgb(var(--text-gray-600));
+}
+
+/* From three tabs on (see .status-dock__bar--many). The 8px gap stays: it is
+   the two hit expansions added. */
+.status-dock__bar--many .status-dock__tab {
+    padding: 0 0.375rem;
+}
+
+/* Variable analysis failed on this floor. The failure strip stays in the log;
+   this only says the card in the dock did not update. */
+.status-dock__warn {
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: #f59e0b;
+}
+
+/* Card area: the whole card scrolls. A card document is height:auto /
+   overflow:hidden (utils.mjs buildExecutableHtmlDocument), so what scrolls is
+   the entire frame and the card renders exactly as it does inline. */
+.status-dock__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    /* a little air under the title row, so a card does not sit flush on it */
+    padding: 0.375rem 0.75rem 0.75rem;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+}
+
+.status-dock__body::-webkit-scrollbar {
+    display: none;
+}
+
+.status-dock__card {
+    display: block;
+    width: 100%;
+    min-width: 0;
+}
+
+.status-dock__card--frame {
+    overflow: hidden;
+    border-radius: 0.875rem;
+}
+
+.status-dock__card--frame > iframe {
+    display: block;
+    width: 100%;
+    border: 0;
+}
+
+.status-dock__empty {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    color: rgb(var(--text-gray-400));
+    font-size: 0.75rem;
+}
+
+.status-dock__skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    height: 100%;
+    padding: 0.875rem;
+    border-radius: 0.875rem;
+    background: rgb(var(--bg-gray-50));
+    color: rgb(var(--text-gray-400));
+    font-size: 0.75rem;
+}
+
+.status-dock__skeleton i {
+    display: block;
+    height: 0.75rem;
+    border-radius: 9999px;
+    background: rgb(var(--bg-gray-300));
+    animation: status-dock-pulse 1.2s ease-in-out infinite;
+}
+
+.status-dock__skeleton span {
+    margin-top: 0.25rem;
+}
+
+@keyframes status-dock-pulse {
+    50% {
+        opacity: 0.35;
+    }
+}
+
+/* "Updated" flash / "new card on floor N" pointer: centred on the handle strip
+   at the top of the sheet. The element is 44px tall (a full touch target) and
+   only the inner pill is visible. Colours come from the classes in the
+   template. */
+.status-dock__flag {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    height: 2.75rem;
+    padding: 0 0.75rem;
+    border: 0;
+    background: transparent;
+    transform: translateX(-50%);
+    animation: status-dock-flag-in 0.22s var(--motion-standard) both;
+}
+
+/* The status line is not a control: it must not take the handle's tap. */
+.status-dock__flag--status {
+    pointer-events: none;
+}
+
+.status-dock__flag-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 1.375rem;
+    padding: 0 0.625rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+}
+
+@keyframes status-dock-flag-in {
+    from {
+        opacity: 0;
+        transform: translate(-50%, -0.375rem);
+    }
+
+    to {
+        opacity: 1;
+        transform: translate(-50%, 0);
+    }
+}
+
+/* The dock toggle beside a message's name tag: 28px visual + hit-expand -8px
+   = 44px target. Token colours only, so all three states (off / on / this
+   floor is on show in the dock) follow the theme. The filled states put the
+   surface colour on the text: white on blue in light mode, dark on light blue
+   in dark mode. */
+.status-dock-row-toggle {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 1px solid rgb(var(--border-gray-200));
+    border-radius: 0.5rem;
+    background: rgb(var(--bg-surface) / 0.5);
+    color: rgb(var(--text-gray-500));
+    transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.status-dock-row-toggle.is-on {
+    border-color: rgb(var(--bg-primary-100));
+    background: rgb(var(--bg-primary-50));
+    color: rgb(var(--text-primary-600));
+}
+
+.status-dock-row-toggle.is-current {
+    border-color: rgb(var(--text-primary-600));
+    background: rgb(var(--text-primary-600));
+    color: rgb(var(--bg-surface));
+}
+
+.status-dock-row-toggle:active {
+    transform: scale(0.94);
+}
+
+.status-dock-row-toggle__new {
+    position: absolute;
+    top: -0.4375rem;
+    right: -0.5rem;
+    display: grid;
+    place-items: center;
+    min-width: 1.125rem;
+    height: 1.125rem;
+    padding: 0 0.1875rem;
+    border-radius: 9999px;
+    background: rgb(var(--text-primary-600));
+    color: rgb(var(--bg-surface));
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1;
+}
+
+/* Unread dot on the composer's dock entry. The ring is the island's own tint,
+   so the dot reads as cut out of the composer in both themes. */
+.status-dock-entry-dot {
+    position: absolute;
+    top: 0.375rem;
+    right: 0.375rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    background: rgb(var(--text-primary-600));
+    box-shadow: 0 0 0 2px rgb(var(--mat-tint-text, 255 255 255));
+}
+
+/* Jumping back to a floor from the dock flashes that bubble's outline. An
+   inset box-shadow rather than a background: the bubble fill is a glass layer
+   over the page artwork, and replacing background would hide it. */
+.scroll-reveal-container.is-status-dock-flash .msg-bubble-glass {
+    animation: status-dock-row-flash 0.9s var(--motion-standard);
+}
+
+@keyframes status-dock-row-flash {
+    from {
+        box-shadow: inset 0 0 0 2px rgb(var(--text-primary-600));
+    }
+
+    to {
+        box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0);
+    }
+}
+
+/* The line left in a bubble whose only content was a card now in the dock. */
+.status-dock-blank-row {
+    display: block;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+}
+
+/* "Experimental" badge in quick settings: small, and inverts with the theme. */
+.status-dock-badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    height: 1.25rem;
+    padding: 0 0.375rem;
+    border-radius: 0.25rem;
+    background: rgb(var(--text-gray-800));
+    color: rgb(var(--bg-surface));
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    line-height: 1;
+}

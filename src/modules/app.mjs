@@ -122,6 +122,7 @@ import CharacterInfo from '../components/chat/CharacterInfo.vue';
 import MessageList from '../components/chat/MessageList.vue';
 import MessageInput from '../components/chat/MessageInput.vue';
 import ConversationList from '../components/chat/ConversationList.vue';
+import StatusDockSheet from '../components/chat/StatusDockSheet.vue';
 
 // Phase 4.2 build optimization: view panels only render behind
 // `v-if="currentView === ..."` (index.html), so they are async components and
@@ -159,6 +160,7 @@ import { useApiConfig } from '../composables/useApiConfig.mjs';
 import { useChatState } from '../composables/useChatState.mjs';
 import { useMessageSender } from '../composables/useMessageSender.mjs';
 import { useTemplateRenderer } from '../composables/useTemplateRenderer.mjs';
+import { useStatusDock } from '../composables/useStatusDock.mjs';
 import { useCardOperations } from '../composables/useCardOperations.mjs';
 import { useUiTemplatePipeline } from '../composables/useUiTemplatePipeline.mjs';
 import { useActiveToolPipeline } from '../composables/useActiveToolPipeline.mjs';
@@ -180,7 +182,7 @@ const __app = createApp({
         CharacterPanel: AsyncCharacterPanel, GeneratorPanel: AsyncGeneratorPanel, SquarePanel: AsyncSquarePanel, NovelPanel: AsyncNovelPanel, SettingsPanel: AsyncSettingsPanel, PluginsPanel: AsyncPluginsPanel, PresetsPanel: AsyncPresetsPanel, UiTemplatePanel: AsyncUiTemplatePanel, RegexPanel: AsyncRegexPanel, ToolsPanel: AsyncToolsPanel, UsageStatsPanel: AsyncUsageStatsPanel, ApiConfigPage: AsyncApiConfigPage, MemoryPanel: AsyncMemoryPanel, AboutPanel: AsyncAboutPanel, WorldInfoPanel,
         UiTemplatePending, EmbeddedViewContent, GenerationTimer, SettingsPageHeader,
         SideNav, BottomTabBar, WorkshopHubPanel, ExtensionsHubPanel, ToastNotification, ConfirmDialog, ModalDialog,
-        CharacterInfo, MessageList, MessageInput, ConversationList,
+        CharacterInfo, MessageList, MessageInput, ConversationList, StatusDockSheet,
         CustomSelect: RPHubCustomSelect,
         UiTemplateFrame: UiTemplateFrame,
         'settings-page-header': SettingsPageHeader,
@@ -194,6 +196,7 @@ const __app = createApp({
         'character-info': CharacterInfo,
         'message-list': MessageList,
         'message-input': MessageInput,
+        'status-dock-sheet': StatusDockSheet,
         'conversation-list': ConversationList,
         'side-nav': SideNav,
         'bottom-tab-bar': BottomTabBar,
@@ -4084,17 +4087,22 @@ const __app = createApp({
                 ? chatHistory.value.find(msg => msg && msg.role === 'assistant' && msg.id === targetMessageId)
                 : getLastAssistantMessage();
             if (!targetMessage) return false;
-            const top = activeUiTemplates.value
-                .filter(template => template.placement === 'top' && !excludeTemplateIds.has(template.id))
-                .map(renderUiTemplateHtml)
-                .filter(Boolean);
-            const bottom = activeUiTemplates.value
-                .filter(template => template.placement === 'bottom' && !excludeTemplateIds.has(template.id))
-                .map(renderUiTemplateHtml)
-                .filter(Boolean);
+            // Each panel keeps its template name next to its markup (same index),
+            // so the status dock can label it; older histories without the names
+            // fall back to a positional label.
+            const panels = (placement) => activeUiTemplates.value
+                .filter(template => template.placement === placement && !excludeTemplateIds.has(template.id))
+                .map(template => ({ html: renderUiTemplateHtml(template), name: template.name || '' }))
+                .filter(panel => panel.html);
+            const topPanels = panels('top');
+            const bottomPanels = panels('bottom');
+            const top = topPanels.map(panel => panel.html);
+            const bottom = bottomPanels.map(panel => panel.html);
             targetMessage.uiTemplateBlocks = {
                 top,
                 bottom,
+                topNames: topPanels.map(panel => panel.name),
+                bottomNames: bottomPanels.map(panel => panel.name),
                 updatedAt: Date.now()
             };
             return top.length > 0 || bottom.length > 0;
@@ -8863,19 +8871,50 @@ const __app = createApp({
 
         // Markdown/template rendering lives in useTemplateRenderer (Phase 2.2);
         // called here because isMessageThinkingOrRunning (above) is one of its deps.
-        const { renderMarkdown, messageUsesWideLayout, clearRenderCaches } = useTemplateRenderer({
+        const { renderMarkdown, renderMarkdownDocked, messageUsesWideLayout, messageUsesHtmlFrame, messageHasUiTemplateBlocks, clearRenderCaches } = useTemplateRenderer({
             processRegex,
             createExecutableHtmlIframe,
             isMessageThinkingOrRunning,
             settings,
             regexScripts,
             uiTemplateUpdateStatus,
-            activeUiTemplates
+            activeUiTemplates,
+            // A getter: the dock state is built right below, after the renderer.
+            statusDockActive: () => statusDock.statusDockEnabled.value
         });
 
         watch(() => [settings.disableImages, regexScripts.value], () => {
             clearRenderCaches();
         }, { deep: true });
+
+        // Status dock (composables/useStatusDock.mjs): the per-card home for the
+        // cards a reply carries. Its members are spread into the setup context
+        // further down, so the log, the composer and the sheet read them from
+        // inject("appContext"). getMainText closes over the two helpers declared
+        // near the end of setup, which is fine: it only runs at render time.
+        const statusDock = useStatusDock({
+            chatHistory,
+            currentCharacter,
+            activeStoryBranchId,
+            chatContainer,
+            isGenerating,
+            isRemoteGenerating,
+            isReceiving,
+            isMessageThinkingOrRunning,
+            uiTemplateUpdateStatus,
+            activeUiTemplates,
+            isMobileKeyboardOpen,
+            isExternalInputFocused,
+            renderMarkdownDocked,
+            messageUsesHtmlFrame,
+            messageHasUiTemplateBlocks,
+            createExecutableHtmlIframe,
+            getScopedStoredValue,
+            setScopedStoredValue,
+            loadEarlierChatMessages,
+            loadLaterChatMessages,
+            getMainText: (msg) => processMainContent(parseMessageCot(msg).main, false).text
+        });
 
         const isThinkingSummaryOpen = (message) => {
             if (message?.isSummaryOpen !== undefined) return message.isSummaryOpen !== false;
@@ -10278,6 +10317,10 @@ const __app = createApp({
             readStoryBranchesForCharacter,
             applyStoryBranchState,
             getCombinedWorldInfo,
+            // status dock: the card-level view preference is read ahead of a
+            // switch and copied when a card is duplicated
+            preloadCardViewPrefs: statusDock.preloadCardViewPrefs,
+            copyCardViewPrefs: statusDock.copyCardViewPrefs,
         });
 
         // Import/export pipeline lives in useDataIO (Phase 2.2); called here after
@@ -10655,6 +10698,8 @@ const __app = createApp({
                 // own cancel/close buttons.
                 const backOverlayStack = [
                     [() => showConfirmModal.value, () => { showConfirmModal.value = false; }],
+                    // The status dock is not a modal: one press closes it outright.
+                    [() => statusDock.statusDockOpen.value, () => statusDock.closeStatusDockSheet()],
                     [() => showStoryBranchNameEditor.value, () => { showStoryBranchNameEditor.value = false; }],
                     [() => showStoryBranchModal.value, () => { showStoryBranchModal.value = false; }],
                     [() => showContextViewerModal.value, () => { showContextViewerModal.value = false; }],
@@ -11372,6 +11417,9 @@ const __app = createApp({
         };
 
         const __ctx = {
+            // Status dock members (useStatusDock above), read by the log, the
+            // composer and the sheet through inject("appContext").
+            ...statusDock,
             switchProfile, createNewProfile, deleteProfile, userProfiles, activeProfileId, showProfileDropdown,
             backupInProgress, exportNativeBackup, restoreNativeBackup,
             mediaSweepInProgress, sweepUnusedMediaFromSettings, RPHStorageIsNative,
@@ -11752,7 +11800,7 @@ const __app = createApp({
             createPreset, editPreset, savePreset, deletePreset,
             presetGroups, setActivePresetGroup, createPresetGroup,
             exportPresetsSelection, importPresetGroups, confirmAction,
-            renderMarkdown, messageUsesWideLayout, parseCot, parseMessageCot, closeCharacterEditor: () => showCharacterEditor.value = false,
+            renderMarkdown, messageUsesWideLayout, parseCot, renderMarkdownDocked, parseMessageCot, closeCharacterEditor: () => showCharacterEditor.value = false,
             pluginRegistry, setPluginEnabled, setPluginSetting,
             openExportModal, toggleExportSelection, selectAllExportItems, deselectAllExportItems, confirmExport,
             // Regex Methods

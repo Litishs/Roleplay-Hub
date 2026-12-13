@@ -35,7 +35,10 @@ test('registry declares the six scoped key families', () => {
 });
 
 test('registry documents the character-level keys; the fragment channel retired (P2-C)', async () => {
-    assert.deepEqual(CHARACTER_KEYS, ['branches']);
+    // 2026-12-13 (status dock): view_prefs joined the registry — the card's
+    // view preferences (the per-card status dock switch), the card's own like
+    // the branch state, so deleting a card must reap it too.
+    assert.deepEqual(CHARACTER_KEYS, ['branches', 'view_prefs']);
     // P2-C: the memory_fragments table is dropped (DATABASE_VERSION 3), so
     // the registry no longer documents a fragment channel — the constant and
     // the adapter member must stay gone. The repo-wide reverse assertion for
@@ -92,8 +95,10 @@ test('deleteCharacterData cleans every scope plus character-level keys', async (
     }
     const branchCalls = kvNames.filter(([name]) => name === 'branches');
     assert.deepEqual(branchCalls, [['branches', 'main-uuid']]);
-    assert.equal(storage.calls.length, SCOPED_KEY_FAMILIES.length * 2 + 1,
-        'each scope clears exactly its six families (fragments retired, P2-C)');
+    const viewPrefsCalls = kvNames.filter(([name]) => name === 'view_prefs');
+    assert.deepEqual(viewPrefsCalls, [['view_prefs', 'main-uuid']], 'the status dock switch is reaped with its card');
+    assert.equal(storage.calls.length, SCOPED_KEY_FAMILIES.length * 2 + CHARACTER_KEYS.length,
+        'each scope clears exactly its six families (fragments retired, P2-C), plus the character-level keys once');
 });
 
 test('deleteBranchSubtreeData cleans each scope and leaves character-level keys alone', async () => {

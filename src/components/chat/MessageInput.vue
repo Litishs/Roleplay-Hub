@@ -156,6 +156,18 @@
                                     <use href="#icon-story-branch"></use>
                                 </svg>
                             </button>
+                            <!-- Status dock entry, once the dock is on for this card: lit while the
+                                 sheet is open, with a dot when it is closed and a new card is waiting. -->
+                            <button v-if="statusDockEnabled" type="button" @click="toggleStatusDockSheet()"
+                                :class="statusDockOpen ? 'text-primary-600' : 'text-gray-500 hover:text-gray-700'"
+                                class="relative w-10 h-10 flex items-center justify-center rounded-xl transition-all active:scale-95 hit-expand [--hit-out:-2px]"
+                                :title="statusDockOpen ? '收起状态栏坞' : '打开状态栏坞'" aria-label="状态栏坞"
+                                :aria-expanded="statusDockOpen ? 'true' : 'false'">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <use href="#icon-status-dock"></use>
+                                </svg>
+                                <span v-if="statusDockEntryDot" class="status-dock-entry-dot" aria-hidden="true"></span>
+                            </button>
                             <div class="relative flex items-center">
                                 <button @click.stop="showChatModelSelector = !showChatModelSelector"
                                     :class="[showChatModelSelector ? 'text-primary-600' : 'text-gray-500 hover:text-gray-700']"
@@ -259,6 +271,23 @@
                                                     <span class="relative inline-flex flex-none items-center">
                                                         <input type="checkbox" v-model="settings.styleFilterEnabled"
                                                             class="settings-toggle-input sr-only" aria-label="文风过滤">
+                                                        <span
+                                                            class="settings-toggle settings-toggle--compact settings-toggle--solid"></span>
+                                                    </span>
+                                                </label>
+                                                <!-- Experimental, per card. Offered only while this card produces
+                                                     cards (or has the dock on), see useStatusDock. -->
+                                                <label v-if="statusDockSettingVisible"
+                                                    class="flex cursor-pointer items-start justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 transition-colors hover:bg-gray-50">
+                                                    <span class="flex min-w-0 flex-col gap-0.5 text-xs font-semibold text-gray-600">
+                                                        <span class="flex items-center gap-1.5"><span
+                                                            class="status-dock-badge">实验性</span>状态栏坞</span>
+                                                        <span class="text-xs font-normal leading-relaxed text-gray-500">把本卡回复里的状态栏收进底部坞条，正文不再被挤走。只对这张卡生效。</span>
+                                                    </span>
+                                                    <span class="relative mt-1 inline-flex flex-none items-center">
+                                                        <input type="checkbox" :checked="statusDockEnabled"
+                                                            @change="toggleStatusDock()"
+                                                            class="settings-toggle-input sr-only" aria-label="状态栏坞">
                                                         <span
                                                             class="settings-toggle settings-toggle--compact settings-toggle--solid"></span>
                                                     </span>

@@ -132,6 +132,20 @@
                                         :class="['text-[10px] font-bold text-gray-600 px-1.5 py-0.5 rounded-md bg-white/50 backdrop-blur-sm border border-white/20 w-fit shadow-sm truncate max-w-[150px] md:max-w-[250px] msg-name-tag rph-acrylic-wide', msg.shouldAnimate ? 'animate-message-fade-in' : '']">
                                         {{ msg.name || (msg.role === 'user' ? user.name : (currentCharacter?.name || 'Unknown')) }}
                                     </div>
+                                    <!-- Status dock toggle, on the replies that carry cards. Off: a "new"
+                                         dot invites the reader to tuck the cards into the dock. On: lit,
+                                         and filled while the dock shows this floor's card. It rides the
+                                         name row because the action bar is full at seven items. -->
+                                    <button v-if="statusDockCandidate(msg)" type="button" @click.stop="toggleStatusDock()"
+                                        class="status-dock-row-toggle hit-expand [--hit-out:-8px]"
+                                        :class="{ 'is-on': statusDockEnabled, 'is-current': statusDockShowsFloor(index) }"
+                                        :title="statusDockEnabled ? '状态栏坞已开启：点一下关闭，卡片回到正文' : '把这张卡的状态栏收进状态栏坞（只对这张卡生效）'"
+                                        :aria-pressed="statusDockEnabled ? 'true' : 'false'" aria-label="状态栏坞">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <use href="#icon-status-dock"></use>
+                                        </svg>
+                                        <span v-if="!statusDockEnabled" class="status-dock-row-toggle__new" aria-hidden="true">新</span>
+                                    </button>
                                     <div v-if="msg.role === 'assistant' && index === chatHistory.length - 1 && msg.swipes && msg.swipes.length > 1 && !isConversationBusy"
                                         :class="['message-switcher', settings.immersiveMode ? '' : 'ml-auto']">
                                         <button type="button" @click="swipePrev(index)"
@@ -324,7 +338,10 @@
                                                     :remote="isRemoteGenerating"
                                                     :hint="waitHint"></generation-timer>
                                             </div>
-                                            <div v-if="msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.top && msg.uiTemplateBlocks.top.length"
+                                            <!-- UI-template panels. With the status dock on for this card they
+                                                 render in the dock instead (StatusDockSheet.vue); the failure strip
+                                                 below stays here because it is small and carries the retry. -->
+                                            <div v-if="!statusDockEnabled && msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.top && msg.uiTemplateBlocks.top.length"
                                                 class="ui-template-message-block ui-template-message-block-top">
                                                 <div v-for="(html, tIndex) in msg.uiTemplateBlocks.top"
                                                     :key="'msg-ui-top-' + index + '-' + tIndex"
@@ -332,7 +349,7 @@
                                                     <ui-template-frame :html="html"></ui-template-frame>
                                                 </div>
                                             </div>
-                                            <div v-if="msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'top')"
+                                            <div v-if="!statusDockEnabled && msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'top')"
                                                 class="ui-template-message-block ui-template-message-block-top">
                                                 <ui-template-pending></ui-template-pending>
                                             </div>
@@ -358,12 +375,20 @@
                                             <template v-if="parseMessageCot(msg).main">
                                                 <template
                                                     v-if="index === chatHistory.length - 1 && (isGenerating || isRemoteGenerating)">
-                                                    <div v-if="processMainContent(parseMessageCot(msg).main, true).text"
+                                                    <!-- With the status dock on for this card, the standalone HTML
+                                                         documents in the reply go to the dock (renderMarkdownDocked) and the
+                                                         "building UI" spinner goes with them: the dock shows its own. -->
+                                                    <div v-if="!statusDockEnabled && processMainContent(parseMessageCot(msg).main, true).text"
                                                         class="markdown-body"
                                                         :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}"
                                                         v-html="renderMarkdown(processMainContent(parseMessageCot(msg).main, true).text, msg.role, false, !isMessageThinkingOrRunning(msg))">
                                                     </div>
-                                                    <div v-if="processMainContent(parseMessageCot(msg).main, true).showSpinner"
+                                                    <div v-else-if="statusDockEnabled"
+                                                        class="markdown-body"
+                                                        :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}"
+                                                        v-html="statusDockMainHtml(msg, true)">
+                                                    </div>
+                                                    <div v-if="!statusDockEnabled && processMainContent(parseMessageCot(msg).main, true).showSpinner"
                                                         class="flex flex-col items-center justify-center p-8 w-full mt-2 gap-4 opacity-90">
                                                         <div class="ui-build-dots" aria-hidden="true"><i></i><i></i><i></i></div>
                                                         <span
@@ -372,10 +397,20 @@
                                                     </div>
                                                 </template>
                                                 <template v-else>
-                                                    <div class="markdown-body"
+                                                    <div v-if="!statusDockEnabled" class="markdown-body"
                                                         :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}"
                                                         v-html="renderMarkdown(processMainContent(parseMessageCot(msg).main, false).text, msg.role, false, !isMessageThinkingOrRunning(msg))">
                                                     </div>
+                                                    <template v-else>
+                                                        <div v-if="statusDockMainHasBody(msg)" class="markdown-body"
+                                                            :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}"
+                                                            v-html="statusDockMainHtml(msg, false)">
+                                                        </div>
+                                                        <!-- A reply that was nothing but cards would leave an empty bubble -->
+                                                        <div v-else class="markdown-body">
+                                                            <span class="status-dock-blank-row text-gray-400">仅有状态栏 · 已收进状态栏坞</span>
+                                                        </div>
+                                                    </template>
                                                 </template>
                                             </template>
 
@@ -399,7 +434,7 @@
                                                     v-html="renderMarkdown(parseMessageCot(msg).sys, 'user', true, !isMessageThinkingOrRunning(msg))">
                                                 </div>
                                             </div>
-                                            <div v-if="msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.bottom && msg.uiTemplateBlocks.bottom.length"
+                                            <div v-if="!statusDockEnabled && msg.role === 'assistant' && msg.uiTemplateBlocks && msg.uiTemplateBlocks.bottom && msg.uiTemplateBlocks.bottom.length"
                                                 class="ui-template-message-block ui-template-message-block-bottom">
                                                 <div v-for="(html, tIndex) in msg.uiTemplateBlocks.bottom"
                                                     :key="'msg-ui-bottom-' + index + '-' + tIndex"
@@ -407,7 +442,7 @@
                                                     <ui-template-frame :html="html"></ui-template-frame>
                                                 </div>
                                             </div>
-                                            <div v-if="msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'bottom')"
+                                            <div v-if="!statusDockEnabled && msg.role === 'assistant' && uiTemplateUpdateStatus.state === 'running' && uiTemplateUpdateStatus.targetMessageId === msg.id && activeUiTemplates.some(t => t.placement === 'bottom')"
                                                 class="ui-template-message-block ui-template-message-block-bottom">
                                                 <ui-template-pending></ui-template-pending>
                                             </div>
@@ -755,6 +790,20 @@ export default {
     // shows again by default the next time the chat opens.
     const recapExpanded = ref(false);
     const recapDismissed = ref(false);
+
+    // Status dock: with the dock on for this card, the standalone HTML documents
+    // a reply carries leave the text for the dock. renderMarkdownDocked shares
+    // its cache key with the inline string, so this is the same parse the dock
+    // reads, never a second one.
+    const statusDockMainHtml = (msg, streaming) => {
+      const text = ctx.processMainContent(ctx.parseMessageCot(msg).main, streaming).text;
+      if (!text || !ctx.renderMarkdownDocked) return '';
+      const result = ctx.renderMarkdownDocked(text, msg.role, false, !streaming);
+      return result && !result.blank ? result.html : '';
+    };
+    // A body that showed nothing but its cards is rendered as the "card only"
+    // line instead of an empty bubble.
+    const statusDockMainHasBody = (msg) => !!statusDockMainHtml(msg, false);
     const chatRecapText = computed(() => {
       const summaries = ctx?.memorySummaries;
       return String(summaries?.short || summaries?.long || '').trim();
@@ -767,7 +816,7 @@ export default {
     // mid-patch, Vue dropped the whole message-list subtree, and the chat
     // opened as frame-with-blank-messages (2026-12-03 device finding; the
     // desktop repro never saw it because plain-text seeds carry no timeline).
-    return { ...(ctx || {}), canSwipeGesture, onBubbleTouchStart, onBubbleTouchMove, onBubbleTouchEnd, onBubbleTouchCancel, isStepDetailOpen, toggleStepDetail, recapExpanded, recapDismissed, chatRecapText };
+    return { ...(ctx || {}), canSwipeGesture, onBubbleTouchStart, onBubbleTouchMove, onBubbleTouchEnd, onBubbleTouchCancel, isStepDetailOpen, toggleStepDetail, recapExpanded, recapDismissed, chatRecapText, statusDockMainHtml, statusDockMainHasBody };
   }
 };
 </script>
