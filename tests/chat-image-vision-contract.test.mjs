@@ -80,8 +80,10 @@ test('MessageInput.vue hosts the send-image button and pending strip', () => {
     assert.match(messageInput,
         /:disabled="isRecognizingImages \|\| pendingChatImages\.some\(image => image\.status !== 'ready'\)"/,
         'send is disabled while recognizing or when failed attachments remain');
-    assert.match(messageInput, /class="relative w-full max-w-lg pointer-events-auto p-2\.5/,
-        'input island is the absolute anchor for the pending strip');
+    // 2026-12-13: the composer is a fixed bottom bar; its column (a plain
+    // relative box now, no card padding) is still the strip's anchor.
+    assert.match(messageInput, /class="relative w-full max-w-lg pointer-events-auto flex flex-col input-column"/,
+        'input column is the absolute anchor for the pending strip');
 });
 
 test('MessageList.vue renders user message image thumbnails', () => {

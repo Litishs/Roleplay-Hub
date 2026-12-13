@@ -141,7 +141,7 @@ export function useStatusDock(deps) {
     let anchorsFrame = 0;
     let anchorsTrack = 0;
     let sheetHeight = 0;
-    let islandLift = 0;       // px from the pane's bottom edge up to the island's top edge
+    let islandLift = 0;       // px from the pane's bottom edge up to the composer bar's top edge
     let logFloor = 0;         // px the log cannot shrink below (its own vertical padding)
     let animFrame = 0;
     let drag = null;
@@ -171,7 +171,7 @@ export function useStatusDock(deps) {
         slack: STATUS_DOCK_TUNING.endSlack,
     });
     // The stage is the room between the top of the chat pane and the top edge of
-    // the composer island; the sheet can never be taller than that.
+    // the composer bar; the sheet can never be taller than that.
     const stageHeight = () => Math.max(0, (paneEl?.clientHeight || 0) - islandLift);
     // The log keeps its own box under the sheet, down to its padding. A taller
     // sheet would not shrink it any further and would start covering it instead.
@@ -180,7 +180,7 @@ export function useStatusDock(deps) {
     // show (contentHeight, see measureSheetContent), up to the stop's height.
     const snapHeightFor = (snap) => statusDockSnapHeights(stageHeight(), STATUS_DOCK_TUNING, maxSheetHeight(), contentHeight)[snap];
     // What the reader can actually read: the log's box extends under the sheet
-    // as far as the island is tall.
+    // as far as the bar is tall.
     const visibleLogHeight = (log) => Math.max(0, log.clientHeight - islandLift);
 
     /* ---------- floors ---------- */
@@ -336,13 +336,13 @@ export function useStatusDock(deps) {
 
     /* ---------- sheet geometry: push the log up instead of covering it ---------- */
 
-    // The sheet is a child of the chat pane and so is the composer island, which
-    // floats over the log. The sheet sits exactly on the island's top edge. The
+    // The sheet is a child of the chat pane and so is the composer bar, which is laid
+    // over the log. The sheet sits exactly on the bar's top edge. The
     // stage, the log's floor and the sheet's bottom are read from the layout
     // here, so every stop change in between works from fresh numbers.
     const syncAnchors = () => {
         if (!sheetEl || !paneEl) return;
-        // The island can be swapped for a new element (layout change, remount).
+        // The bar can be swapped for a new element (layout change, remount).
         if (!islandEl || !islandEl.isConnected) {
             islandEl = paneEl.querySelector('.input-area-mobile');
             if (islandEl && sizeObserver) sizeObserver.observe(islandEl);
@@ -495,7 +495,7 @@ export function useStatusDock(deps) {
         });
     };
 
-    // The composer island rises with a transition when the keyboard opens and
+    // The composer bar rises with a transition when the keyboard opens and
     // no resize event marks its frames: follow it for as long as that takes,
     // so the sheet stays glued to its top edge instead of jumping ahead of it.
     const trackAnchors = (ms = 360) => {
@@ -839,11 +839,11 @@ export function useStatusDock(deps) {
     };
 
     watch([isExternalInputFocused, isMobileKeyboardOpen], ([cardField, keyboard]) => {
-        // The composer island moves with a transition here; the sheet follows it.
+        // The composer bar moves with a transition here; the sheet follows it.
         nextTick(() => trackAnchors());
         if (!statusDockEnabled.value) return;
         if (cardField) {
-            // A field inside a card: the composer island steps aside, so the
+            // A field inside a card: the composer bar steps aside, so the
             // card gets the whole chat area.
             applyTemporarySnap('full');
             return;
@@ -1088,7 +1088,7 @@ export function useStatusDock(deps) {
         nextTick(watchLogRows);
     });
 
-    // The keyboard changes the visual viewport in steps and the composer island
+    // The keyboard changes the visual viewport in steps and the composer bar
     // answers each step with a transition: follow it through the whole move.
     // This composable lives as long as the app, so the listeners are never taken off.
     if (typeof window !== 'undefined') {

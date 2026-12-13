@@ -1,9 +1,19 @@
 <template>
-                <!-- Input Area (Floating Island) -->
+                <!-- Input Area: a fixed bottom bar (2026-12-13). Until the status
+                     dock review this was a floating island, a rounded acrylic
+                     card with margins inside a transparent container; a sheet
+                     stacked on it left that container's padding as a see-through
+                     band that messages scrolled through. The composer is now the
+                     bar itself: full width, flush with the bottom edge, an
+                     opaque surface with a hairline on top, the rows inside
+                     unchanged. It is chrome and no longer a material surface:
+                     nothing may show through it, and the dock sheet (opaque
+                     too) sits straight on its top edge. `input-island` stays
+                     the name of the bar for the compensation rules. -->
                 <div v-show="!isExternalInputFocused"
-                    class="absolute bottom-0 left-0 right-0 w-full p-2 md:p-3 z-30 pointer-events-none flex justify-center flex-shrink-0 transition-all duration-300 input-area-mobile">
+                    class="absolute bottom-0 left-0 right-0 w-full z-30 flex justify-center flex-shrink-0 transition-all duration-300 input-area-mobile input-island">
                     <div
-                        class="relative w-full max-w-lg pointer-events-auto p-2.5 md:p-3 border border-white/40 shadow-lg rounded-3xl ring-1 ring-black/5 transition-all duration-300 flex flex-col input-island rph-glass rph-acrylic">
+                        class="relative w-full max-w-lg pointer-events-auto flex flex-col input-column">
                         <!-- Latest usage bar (inline panel toggle) -->
                         <div v-if="settings.showLatestUsageBar"
                             class="mx-1 mb-1 grid py-0.5 text-xs text-gray-500"

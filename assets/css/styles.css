@@ -3616,24 +3616,28 @@
                 background-color: rgba(255, 255, 255, 0.7) !important;
             }
 
-            /* Input area container (mobile bottom bar) */
-            .input-area-mobile:not(.rph-glass) {
+            /* Composer bar (2026-12-13, a floating acrylic island until then).
+               It is chrome now and carries no material class, so the fill rules
+               below always apply; the :not(.rph-glass) guard stays because this
+               block's contract asks every compensation rule for it. The bar's
+               own padding, hairline and fill live with the bar's rule outside
+               this block. */
+            /* Lifted by the keyboard inset: on a viewport that does not resize,
+               the app keeps its full layout height while the keyboard is up. */
+            .input-area-mobile {
                 bottom: var(--keyboard-inset, 0px) !important;
-                background-color: transparent !important;
-                border-top: none !important;
             }
 
-            /* Input area inner island */
+            .input-area-mobile:not(.rph-glass) {
+                background-color: rgb(var(--bg-surface)) !important;
+            }
+
+            /* The island's card chrome (border, radius, shadow, ring) is taken
+               off rather than restyled: a bar has none. */
             .input-island:not(.rph-glass) {
-                background-color: rgba(255, 255, 255, 0.9) !important;
-                border: 1px solid rgba(255, 255, 255, 0.45) !important;
-                border-radius: 1.5rem !important;
-                box-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.35), 0 1px 2px rgba(15, 23, 42, 0.08) !important;
-                -webkit-box-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.35), 0 1px 2px rgba(15, 23, 42, 0.08) !important;
-                --tw-ring-offset-shadow: 0 0 #0000 !important;
-                --tw-ring-shadow: 0 0 0 1px rgba(0, 0, 0, 0.04) !important;
-                --tw-shadow: 0 10px 28px -12px rgba(15, 23, 42, 0.35), 0 1px 2px rgba(15, 23, 42, 0.08) !important;
-                --tw-shadow-colored: 0 10px 28px -12px var(--tw-shadow-color), 0 1px 2px var(--tw-shadow-color) !important;
+                background-color: rgb(var(--bg-surface)) !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
             }
 
             /* Sinan HUD */
@@ -3677,7 +3681,7 @@
             }
 
             [data-theme='dark'] .input-island:not(.rph-glass) {
-                background-color: rgb(var(--bg-surface) / 0.9) !important;
+                background-color: rgb(var(--bg-surface)) !important;
             }
 
             [data-theme='dark'] .sinan-hud:not(.rph-glass) {
@@ -5153,12 +5157,10 @@ opacity: 0;
             border-color: rgba(96, 165, 250, 0.35) !important;
         }
 
-        /* 输入浮岛：.input-island 以 !important 硬编码白色边框，深色模式下背景已变深，
-           边框仍是白色，形成“白色底框”；深色下替换为低透明度的深色描边。 */
+        /* 输入栏（2026-12-13 起是贴底通栏，不再是浮岛）：深色下顶部的分隔线换成
+           低透明度的浅色细线；通栏没有投影。 */
         [data-theme='dark'] .input-island {
             border-color: rgba(255, 255, 255, 0.08) !important;
-            box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.28) !important;
-            -webkit-box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.28) !important;
         }
 
         /* —— 渐变工具类（低频兜底） —— */
@@ -6531,6 +6533,29 @@ opacity: 0;
     background: #fca5a5;
 }
 
+/* ===== Composer: a fixed bottom bar (2026-12-13) =====
+   A floating island until the status dock review: a rounded acrylic card with
+   margins inside a transparent container. A sheet stacked on it sat on the
+   container's top edge, and the container's padding showed between the two as
+   a band that messages scrolled through. The composer is now the bar itself:
+   full width, flush with the bottom edge, a hairline on top; the dock sheet
+   sits on that edge. The rows inside (input + send, then the tool strip) are
+   unchanged. The bar is chrome, not a material surface: opaque on every tier,
+   the same fill as the dock sheet, so nothing shows through it and the two
+   read as one bottom block. The keyboard lift is in the mobile compensation
+   block. */
+.input-area-mobile {
+    padding: 0.5rem 0.75rem max(0.375rem, env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid rgb(var(--border-gray-200));
+    background-color: rgb(var(--bg-surface));
+}
+
+@media (min-width: 768px) {
+    .input-area-mobile {
+        padding: 0.625rem 1rem 0.5rem;
+    }
+}
+
 /* ===== Status dock (2026-12-13) =====
    The three-stop sheet at the bottom of the chat area (bar / half / full).
    It is enabled per card and holds the status cards a reply carries, so the
@@ -6553,10 +6578,11 @@ opacity: 0;
     position: absolute;
     left: 0;
     right: 0;
-    /* Written from script: the top edge of the composer island, which floats
-       over the log as absolute bottom-0. */
+    /* Written from script: the top edge of the composer bar, which is laid
+       over the log as absolute bottom-0. The bar's own box is its surface, so
+       there is nothing see-through between the two. */
     bottom: 0;
-    /* Below the composer island (z-30) and its popovers, above the log. */
+    /* Below the composer bar (z-30) and its popovers, above the log. */
     z-index: 29;
     display: flex;
     flex-direction: column;

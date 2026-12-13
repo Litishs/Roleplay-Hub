@@ -234,7 +234,10 @@ test('every floating control uses acrylic, not liquid glass', async () => {
     assert.doesNotMatch(bar, /rph-glass-bar/, 'no liquid-glass variant is left on the bar');
 
     const input = await read('src/components/chat/MessageInput.vue');
-    assert.match(input, /input-island rph-glass rph-acrylic/, 'the input dock is acrylic');
+    // 2026-12-13: the composer is a fixed bottom bar, not a floating island.
+    // It is chrome now: opaque on every tier, so nothing shows through it
+    // (the status dock sheet sits straight on its top edge).
+    assert.doesNotMatch(input, /rph-glass/, 'the composer is a solid bar, not a material surface');
     assert.doesNotMatch(input, /rph-glass-island/, 'no liquid-glass variant is left on the dock');
     // The dock's own Tailwind blur must be gone, or it would carry two blurs.
     assert.doesNotMatch(input, /bg-white\/90 backdrop-blur-xl/);

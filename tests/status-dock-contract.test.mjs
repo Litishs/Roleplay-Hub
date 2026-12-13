@@ -221,6 +221,39 @@ test('T8: the sheet is a single-root component that drives itself through the do
     assert.ok(dockComposable.includes("card?.kind === 'html' ? createExecutableHtmlIframe(card.html, 'status-dock-frame') : null"));
 });
 
+// --- T13: the composer is a fixed bottom bar (2026-12-13) --------------------
+
+test('T13: the composer is a full-width bottom bar and the sheet sits on its top edge', () => {
+    // Review finding: the sheet was anchored to the top edge of the composer's
+    // transparent container, and that container's padding showed between the
+    // sheet and the visible island as a band that messages scrolled through.
+    // The composer is the bar itself now, so its box is its surface and there
+    // is nothing in between. One composer for the whole app: the dock is a
+    // per-card switch, a composer that changed shape with it would only jar.
+    assert.ok(messageInput.includes('class="absolute bottom-0 left-0 right-0 w-full z-30 flex justify-center flex-shrink-0 transition-all duration-300 input-area-mobile input-island">'));
+    // no padding utilities on the bar (the padding is the rule below), no
+    // pass-through (the surface takes the taps itself), and no material: a bar
+    // is chrome, messages must not show through it as they did through the island
+    assert.equal(/input-area-mobile[^"]*(p-2 |pointer-events-none|rph-glass)/.test(messageInput), false);
+    assert.equal((messageInput.match(/rph-glass/g) || []).length, 0, 'the composer is not a material surface any more');
+    // the column inside carries no card chrome and no material
+    assert.ok(messageInput.includes('class="relative w-full max-w-lg pointer-events-auto flex flex-col input-column">'));
+    assert.equal((messageInput.match(/rounded-3xl/g) || []).length, 0, 'the island card is gone');
+    // flush with the bottom edge (the safe area rides on the padding), a hairline
+    // on top, the dock sheet's own opaque fill
+    assert.match(styles, /\.input-area-mobile\s*\{\s*padding: 0\.5rem 0\.75rem max\(0\.375rem, env\(safe-area-inset-bottom, 0px\)\);\s*border-top: 1px solid rgb\(var\(--border-gray-200\)\);\s*background-color: rgb\(var\(--bg-surface\)\);\s*\}/);
+    // lifted by the keyboard inset whatever its surface (the material tier included)
+    assert.match(styles, /\.input-area-mobile\s*\{\s*bottom: var\(--keyboard-inset, 0px\) !important;\s*\}/);
+    // solid tier: a plain fill, no card chrome left to compensate for
+    assert.match(styles, /\.input-area-mobile:not\(\.rph-glass\)\s*\{\s*background-color: rgb\(var\(--bg-surface\)\) !important;\s*\}/);
+    assert.match(styles, /\.input-island:not\(\.rph-glass\)\s*\{\s*background-color: rgb\(var\(--bg-surface\)\) !important;\s*border-radius: 0 !important;\s*box-shadow: none !important;\s*\}/);
+    assert.match(styles, /\[data-theme='dark'\] \.input-island:not\(\.rph-glass\)\s*\{\s*background-color: rgb\(var\(--bg-surface\)\) !important;\s*\}/);
+    assert.doesNotMatch(styles, /\[data-theme='dark'\] \.input-island\s*\{[^}]*box-shadow/, 'a bar has no drop shadow');
+    // the sheet is full width and is told the bar's top edge, which is the bar's visible top
+    assert.match(styles, /\.status-dock\s*\{[^}]*left: 0;\s*right: 0;/);
+    assert.ok(dockComposable.includes("islandEl = paneEl.querySelector('.input-area-mobile');"));
+});
+
 // --- T8b: the pointer on the handle strip ------------------------------------
 
 test('T8b: the "new card" pointer is a 44px target that never takes the tabs', () => {
