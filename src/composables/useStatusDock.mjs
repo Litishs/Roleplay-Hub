@@ -254,7 +254,6 @@ export function useStatusDock(deps) {
         const cards = statusDockView.value.cards;
         return cards.find((card) => card.id === activeCardId.value) || cards[0] || null;
     });
-    const statusDockShowsFloor = (index) => statusDockOpen.value && currentFloor.value === index;
 
     /* ---------- reading line: which floor the reader is on ---------- */
 
@@ -1164,6 +1163,5 @@ export function useStatusDock(deps) {
         buildStatusDockCardFrame,
         // per-message helpers for the log
         statusDockCandidate,
-        statusDockShowsFloor,
     };
 }

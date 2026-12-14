@@ -93,28 +93,29 @@ test('T4: the log hands a reply\'s cards to the dock only while the dock is on f
     assert.ok(messageList.includes('statusDockMainHtml, statusDockMainHasBody };'));
 });
 
-test('T4b: the reply that carries cards gets a dock toggle on its name row', () => {
-    assert.ok(messageList.includes('<button v-if="statusDockCandidate(msg)" type="button" @click.stop="toggleStatusDock()"'));
-    assert.ok(messageList.includes("'is-current': statusDockShowsFloor(index)"));
-    assert.ok(messageList.includes('<use href="#icon-status-dock"></use>'));
-    // the action bar is full at seven items (see the name-row comment in the
-    // template), so the toggle must not be in it: the name row is its only home
-    assert.equal((messageList.match(/toggleStatusDock\(\)/g) || []).length, 1);
-    const toggleAt = messageList.indexOf('@click.stop="toggleStatusDock()"');
-    const barAt = messageList.indexOf('<!-- Message Actions -->');
-    assert.ok(toggleAt > 0 && toggleAt < barAt, 'the toggle sits above the action bar, on the name row');
-});
-
 // --- T5: the composer -------------------------------------------------------
 
 test('T5: the composer carries the dock entry and the per-card switch', () => {
-    assert.ok(messageInput.includes('<button v-if="statusDockEnabled" type="button" @click="toggleStatusDockSheet()"'));
+    // 2026-12-14, the maintainer's call: one entry point, in the tool strip.
+    // The button is resident while this card has cards to tuck away (or the
+    // dock on — statusDockSettingVisible); the first tap turns the dock on for
+    // the card, after that it opens and collapses the sheet. The name-row
+    // toggle is gone; the off switch lives in quick settings.
+    assert.ok(messageInput.includes('<button v-if="statusDockSettingVisible" type="button"'));
+    assert.ok(messageInput.includes("@click=\"statusDockEnabled ? toggleStatusDockSheet() : toggleStatusDock()\""));
+    assert.ok(messageInput.includes(":title=\"!statusDockEnabled ? '开启这张卡的状态栏坞' : (statusDockOpen ? '收起状态栏坞' : '打开状态栏坞')\""));
+    assert.ok(messageInput.includes(':aria-pressed="statusDockEnabled ? \'true\' : \'false\'"'));
     assert.ok(messageInput.includes('v-if="statusDockEntryDot" class="status-dock-entry-dot"'));
     assert.ok(messageInput.includes('<label v-if="statusDockSettingVisible"'));
     assert.ok(messageInput.includes('class="status-dock-badge">实验性</span>状态栏坞'));
     assert.ok(messageInput.includes('@change="toggleStatusDock()"'));
     assert.ok(messageInput.includes('aria-label="状态栏坞"'));
     assert.ok(messageInput.includes('只对这张卡生效'), 'the copy must say the switch is per card');
+    // the name-row toggle is gone, and nothing in the log writes the switch any more
+    assert.equal((messageList.match(/status-dock-row-toggle/g) || []).length, 0, 'the name-row toggle is removed');
+    assert.equal(messageList.includes('toggleStatusDock()'), false, 'the log no longer toggles the dock');
+    assert.equal(dockComposable.includes('statusDockShowsFloor'), false, 'the row marker helper is gone with it');
+    assert.equal((styles.match(/\.status-dock-row-toggle/g) || []).length, 0, 'its styles are gone');
 });
 
 // --- T6: app.mjs glue -------------------------------------------------------
@@ -241,7 +242,11 @@ test('T13: the composer is a full-width bottom bar and the sheet sits on its top
     assert.equal((messageInput.match(/rounded-3xl/g) || []).length, 0, 'the island card is gone');
     // flush with the bottom edge (the safe area rides on the padding), a hairline
     // on top, the dock sheet's own opaque fill
-    assert.match(styles, /\.input-area-mobile\s*\{\s*padding: 0\.5rem 0\.75rem max\(0\.375rem, env\(safe-area-inset-bottom, 0px\)\);\s*border-top: 1px solid rgb\(var\(--border-gray-200\)\);\s*background-color: rgb\(var\(--bg-surface\)\);\s*\}/);
+    // 2026-12-14, a device finding: 0.375rem under the tool strip read as the
+    // safe area gone on a 3-button-nav phone (safe inset 0) — the floating
+    // island had left ~18px there. 0.875rem puts the breathing room back and
+    // the env() still grows it under a gesture bar.
+    assert.match(styles, /\.input-area-mobile\s*\{\s*padding: 0\.5rem 0\.75rem max\(0\.875rem, env\(safe-area-inset-bottom, 0px\)\);\s*border-top: 1px solid rgb\(var\(--border-gray-200\)\);\s*background-color: rgb\(var\(--bg-surface\)\);\s*\}/);
     // lifted by the keyboard inset whatever its surface (the material tier included)
     assert.match(styles, /\.input-area-mobile\s*\{\s*bottom: var\(--keyboard-inset, 0px\) !important;\s*\}/);
     // solid tier: a plain fill, no card chrome left to compensate for
@@ -492,7 +497,6 @@ test('T9: the dock runs end to end on plain refs without a DOM (runtime smoke)',
     assert.equal(dock.statusDockView.value.cards.length, 1);
     assert.equal(dock.statusDockView.value.cards[0].label, '状态栏');
     assert.equal(dock.statusDockActiveCard.value.kind, 'panel');
-    assert.equal(dock.statusDockShowsFloor(0), true);
 
     // a plain stream carries no flag on the message: while the reply is being
     // received its floor is pending, and shows its cards once it has landed
@@ -592,7 +596,6 @@ test('T11: the sheet follows the touch-surface rules', () => {
     assert.match(styles, /\.status-dock__bar--many\s*\{\s*padding: 0 0\.25rem;\s*\}/);
     assert.ok(sheet.includes("'status-dock__bar--many': floorCompact"));
     assert.match(styles, /\.status-dock__tabs\s*\{[^}]*gap: 0\.5rem;/);
-    assert.ok(messageList.includes('class="status-dock-row-toggle hit-expand [--hit-out:-8px]"'));
     // no bare hover on the dock's own rules (touch-surface-contract T1 is the gate; this is the local mirror)
     const section = styles.slice(styles.indexOf('/* ===== Status dock (2026-12-13) ====='));
     assert.ok(section.length > 0, 'the dock styles section exists');

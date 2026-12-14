@@ -132,20 +132,6 @@
                                         :class="['text-[10px] font-bold text-gray-600 px-1.5 py-0.5 rounded-md bg-white/50 backdrop-blur-sm border border-white/20 w-fit shadow-sm truncate max-w-[150px] md:max-w-[250px] msg-name-tag rph-acrylic-wide', msg.shouldAnimate ? 'animate-message-fade-in' : '']">
                                         {{ msg.name || (msg.role === 'user' ? user.name : (currentCharacter?.name || 'Unknown')) }}
                                     </div>
-                                    <!-- Status dock toggle, on the replies that carry cards. Off: a "new"
-                                         dot invites the reader to tuck the cards into the dock. On: lit,
-                                         and filled while the dock shows this floor's card. It rides the
-                                         name row because the action bar is full at seven items. -->
-                                    <button v-if="statusDockCandidate(msg)" type="button" @click.stop="toggleStatusDock()"
-                                        class="status-dock-row-toggle hit-expand [--hit-out:-8px]"
-                                        :class="{ 'is-on': statusDockEnabled, 'is-current': statusDockShowsFloor(index) }"
-                                        :title="statusDockEnabled ? '状态栏坞已开启：点一下关闭，卡片回到正文' : '把这张卡的状态栏收进状态栏坞（只对这张卡生效）'"
-                                        :aria-pressed="statusDockEnabled ? 'true' : 'false'" aria-label="状态栏坞">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                            <use href="#icon-status-dock"></use>
-                                        </svg>
-                                        <span v-if="!statusDockEnabled" class="status-dock-row-toggle__new" aria-hidden="true">新</span>
-                                    </button>
                                     <div v-if="msg.role === 'assistant' && index === chatHistory.length - 1 && msg.swipes && msg.swipes.length > 1 && !isConversationBusy"
                                         :class="['message-switcher', settings.immersiveMode ? '' : 'ml-auto']">
                                         <button type="button" @click="swipePrev(index)"

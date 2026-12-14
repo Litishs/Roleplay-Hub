@@ -6545,7 +6545,7 @@ opacity: 0;
    read as one bottom block. The keyboard lift is in the mobile compensation
    block. */
 .input-area-mobile {
-    padding: 0.5rem 0.75rem max(0.375rem, env(safe-area-inset-bottom, 0px));
+    padding: 0.5rem 0.75rem max(0.875rem, env(safe-area-inset-bottom, 0px));
     border-top: 1px solid rgb(var(--border-gray-200));
     background-color: rgb(var(--bg-surface));
 }
@@ -6887,54 +6887,6 @@ opacity: 0;
    floor is on show in the dock) follow the theme. The filled states put the
    surface colour on the text: white on blue in light mode, dark on light blue
    in dark mode. */
-.status-dock-row-toggle {
-    position: relative;
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 1.75rem;
-    height: 1.75rem;
-    border: 1px solid rgb(var(--border-gray-200));
-    border-radius: 0.5rem;
-    background: rgb(var(--bg-surface) / 0.5);
-    color: rgb(var(--text-gray-500));
-    transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
-}
-
-.status-dock-row-toggle.is-on {
-    border-color: rgb(var(--bg-primary-100));
-    background: rgb(var(--bg-primary-50));
-    color: rgb(var(--text-primary-600));
-}
-
-.status-dock-row-toggle.is-current {
-    border-color: rgb(var(--text-primary-600));
-    background: rgb(var(--text-primary-600));
-    color: rgb(var(--bg-surface));
-}
-
-.status-dock-row-toggle:active {
-    transform: scale(0.94);
-}
-
-.status-dock-row-toggle__new {
-    position: absolute;
-    top: -0.4375rem;
-    right: -0.5rem;
-    display: grid;
-    place-items: center;
-    min-width: 1.125rem;
-    height: 1.125rem;
-    padding: 0 0.1875rem;
-    border-radius: 9999px;
-    background: rgb(var(--text-primary-600));
-    color: rgb(var(--bg-surface));
-    font-size: 0.6875rem;
-    font-weight: 600;
-    line-height: 1;
-}
-
 /* Unread dot on the composer's dock entry. The ring is the island's own tint,
    so the dot reads as cut out of the composer in both themes. */
 .status-dock-entry-dot {

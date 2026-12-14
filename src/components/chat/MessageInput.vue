@@ -166,13 +166,17 @@
                                     <use href="#icon-story-branch"></use>
                                 </svg>
                             </button>
-                            <!-- Status dock entry, once the dock is on for this card: lit while the
-                                 sheet is open, with a dot when it is closed and a new card is waiting. -->
-                            <button v-if="statusDockEnabled" type="button" @click="toggleStatusDockSheet()"
+                            <!-- Status dock entry, resident in the tool strip once this card has
+                                 cards to tuck away (or the dock on): the first tap turns the dock on
+                                 for the card and raises its bar, after that it opens and collapses
+                                 the sheet, lit while open, with a dot when it is closed and a new
+                                 card is waiting. The off switch lives in quick settings. -->
+                            <button v-if="statusDockSettingVisible" type="button"
+                                @click="statusDockEnabled ? toggleStatusDockSheet() : toggleStatusDock()"
                                 :class="statusDockOpen ? 'text-primary-600' : 'text-gray-500 hover:text-gray-700'"
                                 class="relative w-10 h-10 flex items-center justify-center rounded-xl transition-all active:scale-95 hit-expand [--hit-out:-2px]"
-                                :title="statusDockOpen ? '收起状态栏坞' : '打开状态栏坞'" aria-label="状态栏坞"
-                                :aria-expanded="statusDockOpen ? 'true' : 'false'">
+                                :title="!statusDockEnabled ? '开启这张卡的状态栏坞' : (statusDockOpen ? '收起状态栏坞' : '打开状态栏坞')" aria-label="状态栏坞"
+                                :aria-pressed="statusDockEnabled ? 'true' : 'false'">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                     <use href="#icon-status-dock"></use>
                                 </svg>

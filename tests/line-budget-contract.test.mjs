@@ -263,13 +263,17 @@ const countLines = async (path) => {
 // 2026-12-13 (status dock, review on a real send): styles.css 6941 → 6963
 // (+22) — the title row from three tabs on: the floor chip reduced to its
 // number, the row's and the tabs' tighter padding.
+// 2026-12-14 (status dock review): styles.css 6989 → 6941 (-48) — the name-row
+// dock toggle is gone (the composer's tool-strip entry is the one control now),
+// and the bar's bottom padding grows to 0.875rem: 6px read as the safe area
+// gone on a 3-button-nav phone (device finding), the island had left ~18px.
 // 2026-12-13 (status dock review): styles.css 6963 → 6989 (+26) — the composer
 // as a fixed bottom bar instead of a floating island: the bar's padding and top
 // hairline, the keyboard lift split off the solid-tier fill, the island's card
 // chrome (border, radius, shadow, ring) removed from the compensation rules.
 const BUDGETS = [
     ['src/modules/app.mjs', 12085],
-    ['assets/css/styles.css', 6989],
+    ['assets/css/styles.css', 6941],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 416],
 ];
@@ -291,7 +295,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 12085],
-        ['assets/css/styles.css', 6989],
+        ['assets/css/styles.css', 6941],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 416],
     ]);
