@@ -16,6 +16,7 @@
 
 import { parseCot } from '../../modules/utils.mjs';
 import { MEMORY_CITATION_INSTRUCTION } from '../../modules/memory-citation.mjs';
+import { selectContextTurns } from '../../modules/context-window.mjs';
 
 // Scheme-2 anti-degenerate reminder (2026-09-04): some thinking-heavy
 // models (e.g. deepseek-v4-flash) occasionally spend their whole output
@@ -65,6 +66,10 @@ export function buildBaseMessages({
     memorySummaries,
     buildMemoryContextForPrompt,
     buildConversationTurnSnapshot,
+    // Steward A2: completed-digest coverage for this conversation's turns —
+    // same source the reconcile schedules against (ledger projected over the
+    // live turn index), so injection and scheduling can never disagree.
+    getCoveredTurnRanges,
     // history budget
     getContextTokenBudget,
     estimateMessagesTokens,
@@ -236,28 +241,38 @@ export function buildBaseMessages({
         _contextFloor: index + 1
     }));
 
+    // 记忆压缩（steward A2，covered-first eviction）：窗口外的轮次只有在
+    // 已完成摘要覆盖时才离开逐字窗口；未覆盖的轮次原地保留（fail open），
+    // 请求可以变大，但故事不会无声消失。被摘要覆盖的轮次由记忆摘要块代表；
+    // 保留的窗口外轮次打上 _contextZone:'held' 供上下文查看器解释。
+    // 下面的 token 预算循环仍是硬兜底，预算吃紧时依旧从最旧的楼层收起。
     if (memorySettings.enabled
         && memorySummaries.value
         && (memorySummaries.value.short || memorySummaries.value.long)) {
         const totalFloors = chatHistoryForContext.length;
         const keepCount = memorySettings.keepFloors;
         if (totalFloors > keepCount) {
-            const candidateCount = totalFloors - keepCount;
-            const removableIndices = new Set();
             const contextSnapshot = buildConversationTurnSnapshot(chatHistoryForContext, { alreadyPostprocessed: true });
-            contextSnapshot.turns.forEach(turnInfo => {
-                if (!turnInfo.messageIndexes.every(messageIndex => messageIndex < candidateCount)) return;
-                turnInfo.messageIndexes.forEach(messageIndex => removableIndices.add(messageIndex));
+            const floorToTurn = new Map();
+            contextSnapshot.turns.forEach((turnInfo, turnIndex) => {
+                (Array.isArray(turnInfo.messageIndexes) ? turnInfo.messageIndexes : []).forEach(messageIndex => floorToTurn.set(messageIndex, turnIndex + 1));
             });
-            if (removableIndices.size > 0) {
-                const newChatHistoryForContext = [];
-                for (let idx = 0; idx < chatHistoryForContext.length; idx++) {
-                    if (!removableIndices.has(idx)) {
-                        newChatHistoryForContext.push(chatHistoryForContext[idx]);
-                    }
-                }
-                chatHistoryForContext = newChatHistoryForContext;
-            }
+            const selection = selectContextTurns({
+                totalFloors,
+                keepFloors: keepCount,
+                turnFloors: contextSnapshot.turns.map(turnInfo => (Array.isArray(turnInfo.messageIndexes) ? turnInfo.messageIndexes : [])),
+                coveredRanges: typeof getCoveredTurnRanges === 'function' ? (getCoveredTurnRanges() || []) : []
+            });
+            chatHistoryForContext = chatHistoryForContext
+                .map((message, index) => {
+                    const turn = floorToTurn.get(index);
+                    if (turn === undefined || selection.zones.get(turn) !== 'held') return message;
+                    return { ...message, _contextZone: 'held' };
+                })
+                .filter((message, index) => {
+                    const turn = floorToTurn.get(index);
+                    return turn === undefined || selection.zones.get(turn) !== 'covered';
+                });
         }
     }
 

@@ -84,6 +84,8 @@ export function useMessageSender(deps) {
         extractMemoryFromChat,
         buildMemoryContextForPrompt,
         getLastMemoryRecallStats,
+        // Steward A2: completed-digest coverage for covered-first eviction
+        getCoveredTurnRanges,
         // UI template pipeline
         updateUiTemplatesFromChat,
         stripUiTemplateContextInjection,
@@ -328,8 +330,9 @@ export function useMessageSender(deps) {
                 buildUiTemplateContextSystemPrompt,
                 memorySettings,
                 memorySummaries,
-                buildMemoryContextForPrompt,
-                buildConversationTurnSnapshot,
+            buildMemoryContextForPrompt,
+            buildConversationTurnSnapshot,
+            getCoveredTurnRanges,
                 getContextTokenBudget,
                 estimateMessagesTokens,
                 estimateTokens,

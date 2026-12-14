@@ -225,7 +225,14 @@ export function createMemoryReconciler(deps) {
         if (adoptedThisPass > 0) deps.notifyAdoption?.(ledger);
 
         // 2/3. Hole computation and batch filling (one model call per batch).
-        const pendingState = { keepFloors: settings.keepFloors, batchSize: settings.summaryBatchSize };
+        // Steward A1: the live snapshot reports how many whole turns the
+        // keepFloors window actually holds outside; computePendingBatch must
+        // not reinterpret the floors setting as turns.
+        const pendingState = {
+            keepFloors: settings.keepFloors,
+            batchSize: settings.summaryBatchSize,
+            windowTurns: live.windowTurns
+        };
         let processed = 0;
         let firstBatch = null;
         let lastBatch = null;

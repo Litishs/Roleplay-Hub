@@ -25,6 +25,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computePendingBatch } from '../src/modules/memory-summary.mjs';
 import { buildBaseMessages } from '../src/composables/send-pipeline/message-assembly.mjs';
+import { rangesFromTurns } from '../src/modules/context-window.mjs';
 
 // --- fixture ---------------------------------------------------------------
 
@@ -102,6 +103,9 @@ function runReplay({ totalTurns = TOTAL_TURNS, keepFloors = KEEP_FLOORS, batchSi
             memorySummaries: { value: summaries },
             buildMemoryContextForPrompt: () => (summaries ? '【记忆】已总结历史批次的摘要文本' : ''),
             buildConversationTurnSnapshot: snapshotStub,
+            // Steward A2 wiring, mirrored from app.mjs: the coverage known at
+            // request time (batches done before this send's reconcile run).
+            getCoveredTurnRanges: () => rangesFromTurns(unionCovered(doneBatches)),
             // Unlimited token budget: isolate the keepFloors rule from the
             // budget backstop (the backstop keeps its own behavior).
             getContextTokenBudget: () => 0,
@@ -123,9 +127,19 @@ function runReplay({ totalTurns = TOTAL_TURNS, keepFloors = KEEP_FLOORS, batchSi
         // reconcile run).
         const covered = unionCovered(doneBatches);
 
-        // The reconcile after send n.
+        // The reconcile after send n. Steward A1: the scheduler receives the
+        // real window-turn count (mirror of buildMemoryLiveSnapshot) instead
+        // of reinterpreting keepFloors as turns.
         let landed = 0;
-        let pending = computePendingBatch(doneBatches, n, { keepFloors, batchSize });
+        const windowTurns = (() => {
+            const candidateCount = Math.max(0, chat.length - keepFloors);
+            let count = 0;
+            for (let t = 1; t <= n; t++) {
+                if (2 * t - 1 < candidateCount) count += 1; else break;
+            }
+            return count;
+        })();
+        let pending = computePendingBatch(doneBatches, n, { keepFloors, batchSize, windowTurns });
         while (pending) {
             doneBatches.push({ ...pending, status: 'done' });
             landed += 1;
@@ -169,44 +183,34 @@ function findAppendOnlyViolation(requests) {
     return null;
 }
 
-// --- characterization (today's behavior; update when M1 flips it) ----------
+// --- characterization (steward behavior after M1; updated in the M1 commit) -
 
-test('replay characterization: no blind turns before the first digest lands', () => {
+test('steward characterization: no blind turns before the first digest lands', () => {
     const requests = runReplay();
-    for (const r of requests.slice(0, 28)) {
+    for (const r of requests.slice(0, 20)) {
         assert.equal(blindCount(r), 0, `request ${r.n} should have no blind turns`);
     }
 });
 
-test('replay characterization: the blind band opens at request 29 with 9 turns', () => {
+test('steward characterization: compression only activates once a digest is visible', () => {
+    const requests = runReplay();
+    for (const r of requests.slice(0, 20)) {
+        assert.equal(r.floors.length, 2 * r.n, `request ${r.n} should carry the full history`);
+    }
+});
+
+test('steward characterization: fail-open keeps uncovered turns verbatim (request 29 starts at turn 13)', () => {
     const requests = runReplay();
     const r29 = requests[28];
-    assert.equal(blindCount(r29), 9);
-    assert.deepEqual(blindRange(r29), [13, 21]);
-});
-
-test('replay characterization: the blind band swings between 9 and 20 turns', () => {
-    const requests = runReplay();
-    const blinds = requests.slice(28).map(blindCount);
-    assert.equal(Math.max(...blinds), 20, 'deepest gap should be 20 turns (request 40)');
-    assert.equal(Math.min(...blinds), 9);
-    assert.equal(blindCount(requests[39]), 20);
-});
-
-test('replay characterization: history starts sliding once compression activates (first violation at request 30)', () => {
-    const requests = runReplay();
-    assert.equal(findAppendOnlyViolation(requests), 30);
-});
-
-test('replay characterization: the first digest is visible at request 29', () => {
-    const requests = runReplay();
-    const firstCovered = requests.find((r) => r.covered.size > 0);
-    assert.equal(firstCovered.n, 29);
+    // Window 22-29 + held 13-21 stay verbatim; covered 1-12 are digest-only.
+    assert.equal(turnOfFloor(r29.floors[0]), 13);
+    assert.equal(r29.floors.length, 34); // turns 13-29, two floors each
+    assert.equal(blindCount(r29), 0);
 });
 
 // --- accounting (structural invariants that must hold before AND after) ----
 
-test('replay accounting: no duplicate floors, contiguous visible turns, each turn in exactly one state', () => {
+test('replay accounting: no duplicate floors, contiguous visible turns, no turn in two states', () => {
     const requests = runReplay();
     for (const r of requests) {
         assert.equal(new Set(r.floors).size, r.floors.length, `request ${r.n}: duplicate floors`);
@@ -217,29 +221,28 @@ test('replay accounting: no duplicate floors, contiguous visible turns, each tur
         const visible = new Set(r.visibleTurns);
         for (let t = 1; t <= r.n; t++) {
             // At most one state: a turn may never be both visible and covered.
-            // (Blind turns sit in zero states — that defect is what the
-            // characterization tests above record; the M1 target closes it.)
+            // (Blind turns sit in zero states — the M1 target below closes it.)
             const states = (visible.has(t) ? 1 : 0) + (r.covered.has(t) ? 1 : 0);
             assert.ok(states <= 1, `request ${r.n} turn ${t} is in ${states} states`);
         }
     }
 });
 
-// --- milestone exit gates (skipped until the milestone lands) --------------
+// --- milestone exit gates (M1 landed: the gates below must stay green) ------
 
-test('replay target (M1): zero blind turns at every request', { skip: 'known-failing until M1 — covered-first eviction lands with the context-window selector' }, () => {
+test('replay target (M1): zero blind turns at every request', () => {
     const requests = runReplay();
     for (const r of requests) {
         assert.equal(blindCount(r), 0, `request ${r.n} blinds turns ${blindRange(r)}`);
     }
 });
 
-test('replay target (M1): history is append-only between digest landings', { skip: 'known-failing until M1 — covered-first eviction lands with the context-window selector' }, () => {
+test('replay target (M1): history is append-only between digest landings', () => {
     const requests = runReplay();
     assert.equal(findAppendOnlyViolation(requests), null);
 });
 
-test('replay target (M1): the first digest is visible at request 21', { skip: 'known-failing until M1 — the scheduler must count window turns, not floors' }, () => {
+test('replay target (M1): the first digest is visible at request 21', () => {
     const requests = runReplay();
     const firstCovered = requests.find((r) => r.covered.size > 0);
     assert.equal(firstCovered.n, 21);

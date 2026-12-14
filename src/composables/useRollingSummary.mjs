@@ -27,7 +27,9 @@ export function useRollingSummary(deps) {
         if (typeof reportReconcileResult === 'function') reportReconcileResult(result);
         if (options.force === true && result?.reason === 'no-pending' && Number(result?.processed) === 0) {
             const turnCount = buildConversationTurnSnapshot(chatHistory.value, { includeSystem: false }).turns.length;
-            showToast(`当前对话 ${turnCount} 轮未超过保留窗口（${memorySettings.keepFloors} 轮），暂无需要总结的内容，继续聊天后会自动总结`, 'info');
+            // Steward A1: keepFloors is a floor count, not a turn count — say
+            // 楼 and keep the turn count separate so the two units never blur.
+            showToast(`当前对话 ${turnCount} 轮还没有轮次完全滑出保留窗口（${memorySettings.keepFloors} 楼），暂无需要总结的内容，继续聊天后会自动总结`, 'info');
         }
         return Number(result?.processed) > 0;
     };

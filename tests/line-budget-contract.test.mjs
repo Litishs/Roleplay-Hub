@@ -261,10 +261,17 @@ const countLines = async (path) => {
 // card-copy / touch-surface trail above and the P0 trail grew in parallel
 // from the 12036 base. Merged actuals: app.mjs 12037 → 12055 (P0's +18
 // landing on top) and useMessageSender.mjs 878 → 879.
+// 2026-12-14 (context steward M1): app.mjs 12055 → 12084 (+29) — the live
+// snapshot now reports floorCount/windowTurns for the digest scheduler (A1),
+// getCoveredTurnRanges wiring for covered-first eviction (A2) and usage
+// recording on callMemoryModel with a meta param plus the two call sites
+// (A3); the selector logic itself lives in context-window.mjs (unbudgeted).
+// useMessageSender.mjs 879 → 882 (+3) — the getCoveredTurnRanges destructure
+// and its pass-through into buildBaseMessages.
 const BUDGETS = [
-    ['src/modules/app.mjs', 12055],
+    ['src/modules/app.mjs', 12084],
     ['assets/css/styles.css', 6532],
-    ['src/composables/useMessageSender.mjs', 879],
+    ['src/composables/useMessageSender.mjs', 882],
     ['src/components/views/WorldInfoPanel.vue', 416],
 ];
 
@@ -284,9 +291,9 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12055],
+        ['src/modules/app.mjs', 12084],
         ['assets/css/styles.css', 6532],
-        ['src/composables/useMessageSender.mjs', 879],
+        ['src/composables/useMessageSender.mjs', 882],
         ['src/components/views/WorldInfoPanel.vue', 416],
     ]);
 });

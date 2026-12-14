@@ -39,7 +39,16 @@
     const computePendingBatch = (batches, currentTurn, state = {}, options = {}) => {
         const s = normalizeState(state);
         const turns = Number(currentTurn) || 0;
-        const windowedOut = Math.max(0, turns - s.keepFloors);
+        // Steward A1 (context steward M1): callers that know the real
+        // retention window pass windowTurns = how many WHOLE turns sit
+        // outside it. The window is counted in floors (typically two per
+        // turn), so keepFloors-as-turns misread floors for turns and delayed
+        // the first digest by 8 turns; the old reading stays as the fallback
+        // for callers that only know the floors setting.
+        const rawWindowTurns = state.windowTurns;
+        const windowedOut = rawWindowTurns === undefined || rawWindowTurns === null
+            ? Math.max(0, turns - s.keepFloors)
+            : Math.max(0, Math.floor(Number(rawWindowTurns) || 0));
         if (windowedOut <= 0) return null;
         let coveredUntil = 0;
         let hole = 0;
