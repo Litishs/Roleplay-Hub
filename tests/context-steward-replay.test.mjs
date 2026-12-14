@@ -122,6 +122,7 @@ function runReplay({ totalTurns = TOTAL_TURNS, keepFloors = KEEP_FLOORS, batchSi
         const history = assembled.filter((m) => m.role === 'user' || m.role === 'assistant');
         const floors = history.map((m) => m._contextFloor).filter(Number.isFinite);
         const visibleTurns = [...new Set(floors.map(turnOfFloor))];
+        const skeletonText = assembled.find((m) => m._contextSkeleton)?.content || '';
 
         // Coverage as known at request time (batches done before this send's
         // reconcile run).
@@ -147,7 +148,7 @@ function runReplay({ totalTurns = TOTAL_TURNS, keepFloors = KEEP_FLOORS, batchSi
             pending = computePendingBatch(doneBatches, n, { keepFloors, batchSize });
         }
 
-        requests.push({ n, floors, visibleTurns, covered, landed });
+        requests.push({ n, floors, visibleTurns, covered, landed, skeletonText });
     }
     return requests;
 }
@@ -246,4 +247,49 @@ test('replay target (M1): the first digest is visible at request 21', () => {
     const requests = runReplay();
     const firstCovered = requests.find((r) => r.covered.size > 0);
     assert.equal(firstCovered.n, 21);
+});
+
+// --- milestone exit gates (M2) ----------------------------------------------
+
+test('replay target (M2): covered turns inside the skeleton window stay reachable as gists', () => {
+    const requests = runReplay();
+    const r60 = requests[59];
+    // Covered 1-48; the skeleton recency window (30 turns) pins to the
+    // covered upper bound, so gists cover exactly 19-48 — turn 18 and older
+    // stay digest-only.
+    assert.ok(r60.skeletonText.includes('第19轮'), 'skeleton starts at the window edge');
+    assert.ok(r60.skeletonText.includes('第48轮'), 'skeleton ends at the newest covered turn');
+    assert.ok(!r60.skeletonText.includes('第18轮'), 'turns outside the recency window stay digest-only');
+    const gistTurns = [...r60.skeletonText.matchAll(/^  - 第(\d+)轮：/gm)].map(m => Number(m[1]));
+    assert.equal(gistTurns.length, 30);
+    // No skeleton before digests exist, and no double representation: gist
+    // turns are never also verbatim.
+    for (const r of requests.slice(0, 20)) assert.equal(r.skeletonText, '');
+    const verbatim = new Set(r60.visibleTurns);
+    gistTurns.forEach(t => assert.ok(!verbatim.has(t), `turn ${t} is both skeleton and verbatim`));
+});
+
+test('replay target (M2): the skeleton block is byte-identical within a digest batch', () => {
+    const requests = runReplay();
+    // Prefix-cache rule: between two landings the skeleton block must not
+    // move a byte — its window is pinned to the covered upper bound, not the
+    // live turn count.
+    for (let i = 1; i < requests.length; i++) {
+        const prev = requests[i - 1];
+        const cur = requests[i];
+        // A landing at step n (prev.landed) shifts the skeleton window at
+        // request n+1 — that regroup is legal.
+        if (prev.landed > 0 || (!prev.skeletonText && !cur.skeletonText)) continue;
+        assert.equal(cur.skeletonText, prev.skeletonText, `request ${cur.n}: skeleton block drifted inside a batch`);
+    }
+});
+
+test('replay target (M2): a fact inside the skeleton window is reachable at request time', () => {
+    const requests = runReplay();
+    const r60 = requests[59];
+    // The middle-distance band (d11-20/d21-40) rides the skeleton, not the
+    // digest: its source text is back in the request.
+    assert.ok(r60.skeletonText.length > 0);
+    assert.ok(r60.skeletonText.includes('第46轮'), 'the d14 turn has a gist');
+    assert.ok(r60.skeletonText.includes('第35轮'), 'the d25 turn has a gist');
 });

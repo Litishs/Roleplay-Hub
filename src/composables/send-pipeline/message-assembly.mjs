@@ -17,6 +17,7 @@
 import { parseCot } from '../../modules/utils.mjs';
 import { MEMORY_CITATION_INSTRUCTION } from '../../modules/memory-citation.mjs';
 import { selectContextTurns } from '../../modules/context-window.mjs';
+import { buildSkeletonBlock, SKELETON_WINDOW_TURNS } from '../../modules/story-skeleton.mjs';
 
 // Scheme-2 anti-degenerate reminder (2026-09-04): some thinking-heavy
 // models (e.g. deepseek-v4-flash) occasionally spend their whole output
@@ -218,6 +219,11 @@ export function buildBaseMessages({
         safeTargetLimit += 1;
     }
 
+    // Steward M2: the skeleton block lands between the memory digest and the
+    // history (same slot whether or not a digest exists); the compression
+    // stage fills it below.
+    const skeletonSlot = messages.length;
+
     // 确保开场白存在 (Double check for First Message)
     // 如果聊天记录为空，或者第一条不是开场白，且角色有开场白，则手动添加
     // 注意：通常 chatHistory 会包含开场白，这里是为了响应用户反馈的强制保险
@@ -246,6 +252,9 @@ export function buildBaseMessages({
     // 请求可以变大，但故事不会无声消失。被摘要覆盖的轮次由记忆摘要块代表；
     // 保留的窗口外轮次打上 _contextZone:'held' 供上下文查看器解释。
     // 下面的 token 预算循环仍是硬兜底，预算吃紧时依旧从最旧的楼层收起。
+    // Steward M2：被覆盖且在骨架回溯窗内的轮次另给一行逐轮梗概（机械截取，
+    // 不调模型），插在记忆摘要块之后、逐字历史之前。
+    let skeletonText = '';
     if (memorySettings.enabled
         && memorySummaries.value
         && (memorySummaries.value.short || memorySummaries.value.long)) {
@@ -263,6 +272,32 @@ export function buildBaseMessages({
                 turnFloors: contextSnapshot.turns.map(turnInfo => (Array.isArray(turnInfo.messageIndexes) ? turnInfo.messageIndexes : [])),
                 coveredRanges: typeof getCoveredTurnRanges === 'function' ? (getCoveredTurnRanges() || []) : []
             });
+            const skeletonTurnTexts = new Map();
+            chatHistoryForContext.forEach((message, index) => {
+                const turn = floorToTurn.get(index);
+                if (turn === undefined || selection.zones.get(turn) !== 'covered') return;
+                const slot = skeletonTurnTexts.get(turn) || {};
+                if (slot.userText === undefined && message.role === 'user') slot.userText = message.content;
+                if (slot.assistantText === undefined && message.role === 'assistant') slot.assistantText = message.content;
+                skeletonTurnTexts.set(turn, slot);
+            });
+            // Steward M2: the skeleton window pins its right edge to the
+            // covered upper bound, NOT the live turn count — the covered set
+            // is frozen between digest landings, so the block stays
+            // byte-identical within a batch (prefix-cache friendly) and only
+            // re-computes on a landing, together with the rest of the regroup.
+            const coveredRangesNow = typeof getCoveredTurnRanges === 'function' ? (getCoveredTurnRanges() || []) : [];
+            const coveredUpper = coveredRangesNow.reduce((upper, range) => Math.max(upper, range.toTurn), 0);
+            const skeletonCut = coveredUpper - SKELETON_WINDOW_TURNS;
+            skeletonText = buildSkeletonBlock({
+                turns: [...skeletonTurnTexts.entries()]
+                    .filter(([turn]) => turn > skeletonCut)
+                    .map(([turn, texts]) => ({
+                        turn,
+                        userText: String(texts.userText || ''),
+                        assistantText: String(texts.assistantText || '')
+                    }))
+            });
             chatHistoryForContext = chatHistoryForContext
                 .map((message, index) => {
                     const turn = floorToTurn.get(index);
@@ -274,6 +309,10 @@ export function buildBaseMessages({
                     return turn === undefined || selection.zones.get(turn) !== 'covered';
                 });
         }
+    }
+    if (skeletonText) {
+        messages.splice(skeletonSlot, 0, { role: 'user', content: skeletonText, _contextSkeleton: true });
+        safeTargetLimit += 1;
     }
 
     // 添加聊天记录（按 token 预算保留最近楼层，至少保留现场窗口下限）
