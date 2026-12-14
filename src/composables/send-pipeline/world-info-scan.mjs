@@ -17,6 +17,12 @@
 // (2026-12-05) — only entry counts travel, never names or keys.
 
 import { createWorldInfoScanCache } from '../../modules/world-info-cache.mjs';
+import {
+    WI_STICKY_DEFAULT_TURNS,
+    WI_STICKY_MAX_TURNS,
+    noteWorldInfoSticky,
+    peekWorldInfoSticky
+} from '../../modules/world-info-sticky.mjs';
 
 const toNonNegativeNumber = (value, fallback = 0) => {
     const number = Number(value);
@@ -27,6 +33,9 @@ export function buildWorldInfoScan({
     entries,
     worldInfoSettings,
     postprocessedChatContents,
+    // Steward M3: the RAW chat history array (not the postprocessed copy) —
+    // its identity keys the sticky registry across generations of one chat.
+    stickyHistory,
     getWorldInfoTokenBudget,
     estimateTokens,
     requestDiagnostic
@@ -118,6 +127,32 @@ export function buildWorldInfoScan({
             }
         }
     });
+    // Steward M3: sticky retention. Real triggers (this generation) refresh
+    // the grace window; entries still inside a window from an earlier
+    // generation rejoin the triggered set WITHOUT re-rolling probability —
+    // the roll already happened when the entry first earned its place. The
+    // turn count is the number of user messages: stable under regeneration
+    // (a swipe does not add user turns), advanced by every new one.
+    const stickyTurnCount = Array.isArray(stickyHistory)
+        ? stickyHistory.filter(m => m && m.role === 'user').length
+        : 0;
+    const resolveStickyTurns = (entry) => Math.min(
+        WI_STICKY_MAX_TURNS,
+        toNonNegativeNumber(entry.stickyTurns ?? worldInfoSettings.stickyTurns, WI_STICKY_DEFAULT_TURNS)
+    );
+    triggeredEntries.forEach((data, entry) => {
+        if (entry.constant) return; // constants never leave, no window to keep
+        const stickyTurns = resolveStickyTurns(entry);
+        if (stickyTurns > 0) noteWorldInfoSticky(stickyHistory, entry, stickyTurnCount + stickyTurns);
+    });
+    entries.forEach((entry) => {
+        if (triggeredEntries.has(entry)) return;
+        const untilTurn = peekWorldInfoSticky(stickyHistory, entry);
+        if (untilTurn !== undefined && untilTurn >= stickyTurnCount) {
+            triggeredEntries.set(entry, { score: 0, matchedKeys: [], sticky: true });
+        }
+    });
+
     let finalEntries = Array.from(triggeredEntries.keys());
 
     // Sort by constant, then order
@@ -241,6 +276,7 @@ export function buildWorldInfoScan({
 
     const getWorldInfoTriggerText = (entry, floorInfo) => {
         const entryData = triggeredEntries.get(entry);
+        if (entryData?.sticky && (!entryData.matchedKeys || entryData.matchedKeys.length === 0)) return '粘性保留';
         if (!entryData || !entryData.matchedKeys) return '关联触发';
 
         return entryData.matchedKeys.map(k => {

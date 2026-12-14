@@ -308,6 +308,7 @@ export function useMessageSender(deps) {
                 entries: worldInfo.value.filter(e => e.enabled !== false),
                 worldInfoSettings,
                 postprocessedChatContents,
+                stickyHistory: chatHistory.value,
                 getWorldInfoTokenBudget,
                 estimateTokens,
                 requestDiagnostic

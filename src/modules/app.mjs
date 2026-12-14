@@ -10160,6 +10160,8 @@ const __app = createApp({
                 order: toNumber(getValue(['insertion_order', 'order'], 0), 0),
                 depth: toNumber(getValue(['depth'], 4), 4),
                 scanDepth: toNumber(getValue(['scan_depth', 'scanDepth'], null), null),
+                // Steward M3: null = follow the global stickyTurns setting.
+                stickyTurns: toNumber(getValue(['sticky_turns', 'stickyTurns'], null), null),
                 probability: toNumber(getValue(['probability'], 100), 100),
                 useProbability: toBoolean(getValue(['useProbability', 'use_probability'], true), true),
             };

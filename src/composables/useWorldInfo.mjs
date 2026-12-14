@@ -40,6 +40,9 @@ export function useWorldInfo() {
     const worldInfoSettings = reactive({
         scanDepth: 2,
         maxDepth: 0,
+        // Steward M3: sticky retention (turns a triggered entry survives past
+        // the scan window; 0 disables) — per-entry `stickyTurns` overrides.
+        stickyTurns: 2,
     });
 
     // --- Editing drafts ---

@@ -268,11 +268,17 @@ const countLines = async (path) => {
 // (A3); the selector logic itself lives in context-window.mjs (unbudgeted).
 // useMessageSender.mjs 879 → 882 (+3) — the getCoveredTurnRanges destructure
 // and its pass-through into buildBaseMessages.
+// 2026-12-14 (context steward M3, sticky retention): app.mjs 12084 → 12086
+// (+2) — normalizeWorldInfoEntry gains the stickyTurns whitelist line (scan
+// logic lives in world-info-sticky.mjs / world-info-scan.mjs, both
+// unbudgeted). useMessageSender.mjs 882 → 883 (+1) — stickyHistory passed to
+// the scan stage. WorldInfoPanel.vue 416 → 434 (+18) — the global sticky
+// slider in the settings grid and the per-entry override input in the editor.
 const BUDGETS = [
-    ['src/modules/app.mjs', 12084],
+    ['src/modules/app.mjs', 12086],
     ['assets/css/styles.css', 6532],
-    ['src/composables/useMessageSender.mjs', 882],
-    ['src/components/views/WorldInfoPanel.vue', 416],
+    ['src/composables/useMessageSender.mjs', 883],
+    ['src/components/views/WorldInfoPanel.vue', 434],
 ];
 
 test('structural hotspots stay within their line budgets', async () => {
@@ -291,9 +297,9 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12084],
+        ['src/modules/app.mjs', 12086],
         ['assets/css/styles.css', 6532],
-        ['src/composables/useMessageSender.mjs', 882],
-        ['src/components/views/WorldInfoPanel.vue', 416],
+        ['src/composables/useMessageSender.mjs', 883],
+        ['src/components/views/WorldInfoPanel.vue', 434],
     ]);
 });

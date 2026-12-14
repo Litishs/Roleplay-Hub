@@ -65,6 +65,17 @@
                                 <input type="range" v-model.number="worldInfoSettings.maxDepth" min="0" max="50"
                                     class="w-full touch-range cursor-pointer">
                             </div>
+                            <!-- Sticky Retention (steward M3) -->
+                            <div>
+                                <div class="flex justify-between items-center mb-1">
+                                    <label class="font-medium text-gray-600">粘性保留轮数</label>
+                                    <span class="text-primary-600 font-mono bg-primary-50 px-2 py-0.5 rounded">{{
+                                        worldInfoSettings.stickyTurns }}</span>
+                                </div>
+                                <input type="range" v-model.number="worldInfoSettings.stickyTurns" min="0" max="10"
+                                    class="w-full touch-range cursor-pointer">
+                                <div class="text-[10px] text-gray-400 mt-1">条目触发后离开扫描窗口仍保留 N 轮；0 关闭。条目内可单独覆盖。</div>
+                            </div>
                             <!-- World Info Token Budget -->
                             <div>
                                 <div class="flex justify-between items-center mb-1">
@@ -326,6 +337,13 @@
                                     <input type="number" inputmode="numeric" v-model.number="editingWorldInfo.data.scanDepth"
                                         class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"
                                         placeholder="默认">
+                                </div>
+                                <div>
+                                    <label
+                                        class="block text-xs font-bold text-gray-600 uppercase tracking-wide mb-1.5">粘性保留轮数</label>
+                                    <input type="number" inputmode="numeric" v-model.number="editingWorldInfo.data.stickyTurns"
+                                        class="w-full bg-white border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none"
+                                        placeholder="跟随全局">
                                 </div>
                                 <div v-if="editingWorldInfo.data.position === 'at_depth'"
                                     class="pt-2 border-t border-gray-100">
