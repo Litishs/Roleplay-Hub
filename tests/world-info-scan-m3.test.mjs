@@ -235,6 +235,58 @@ test('recursion: hits earn no sticky window (cascades expire) and depth 0 switch
     assert.equal(peekWorldInfoSticky(history, entryA), 3, 'direct hits still earn windows');
 });
 
+// --- title trigger ------------------------------------------------------------
+
+test('title: naming the entry title pulls it in even without matching keys', () => {
+    const settings = makeSettings();
+    const barista = {
+        comment: '咖啡店店长 · 林默',
+        keys: ['招牌咖啡'],
+        content: '店长林默的设定。',
+        position: 'global_note',
+        order: 100
+    };
+    const stage = runGeneration({ history: [], entries: [barista], settings, userText: '林默今天上班吗？' });
+    assert.ok(isIn(stage, barista), 'the title mention triggers the entry');
+    assert.equal(stage.triggeredEntries.get(barista).titleMatched, true);
+    assert.match(stage.getWorldInfoTriggerText(barista, new Map()), /^标题:咖啡店店长 · 林默/);
+
+    const miss = runGeneration({ history: [], entries: [barista], settings, userText: '聊聊天气吧。' });
+    assert.ok(!isIn(miss, barista), 'no keys, no title in text, no trigger');
+});
+
+test('title: keyless entries trigger purely on the title; regex entries keep title matching plain', () => {
+    const settings = makeSettings();
+    const keyless = { comment: '城西旧车票亭', keys: [], content: '一个卖旧车票的小亭子。', position: 'global_note', order: 100 };
+    const regexEntry = {
+        comment: '菜单 (本周)',
+        keys: ['早餐|晨间套餐'],
+        useRegex: true,
+        content: '本店菜单。',
+        position: 'global_note',
+        order: 100
+    };
+    const stage = runGeneration({
+        history: [],
+        entries: [keyless, regexEntry],
+        settings,
+        userText: '听说城西旧车票亭要拆了，晨间套餐也停了。'
+    });
+    assert.ok(isIn(stage, keyless), 'title-only entry triggers');
+    assert.ok(isIn(stage, regexEntry), 'regex key still matches');
+    assert.equal(stage.triggeredEntries.get(regexEntry).titleMatched, false, 'the title never compiles as a regex');
+});
+
+test('title: recursion scans titles too (a cross-reference by title pulls the entry)', () => {
+    const settings = makeSettings({ recursionDepth: 1 });
+    const entryA = { comment: '日记残页', keys: ['触发甲'], content: '甲的日记里反复出现「咖啡店店长 · 林默」这个名字。', position: 'global_note', order: 100 };
+    const barista = { comment: '咖啡店店长 · 林默', keys: ['不存在的键'], content: '店长的设定。', position: 'global_note', order: 100 };
+    const stage = runGeneration({ history: [], entries: [entryA, barista], settings, userText: '触发甲。' });
+    assert.ok(isIn(stage, entryA), 'direct hit');
+    assert.ok(isIn(stage, barista), 'A content names the barista by title -> pulled by recursion');
+    assert.equal(stage.triggeredEntries.get(barista).recursionDepth, 1);
+});
+
 // --- wiring contracts (text assertions) --------------------------------------
 
 test('contract: the scan stage consumes sticky history and resolves per-entry overrides', async () => {
@@ -283,4 +335,14 @@ test('contract: recursion defaults, depth cap and the settings slider', async ()
     assert.match(panel, /递归扫描深度/);
     assert.equal(WI_RECURSION_DEFAULT_DEPTH, 1);
     assert.equal(WI_RECURSION_MAX_DEPTH, 4);
+});
+
+test('contract: title trigger ships in the scan (plain-substring, keyless entries included)', async () => {
+    const scan = await readFile(new URL('../src/composables/send-pipeline/world-info-scan.mjs', import.meta.url), 'utf8');
+    assert.match(scan, /let titleMatched = false;/);
+    assert.match(scan, /worldInfoScanCache\.lower\(text\)\.includes\(worldInfoScanCache\.lower\(segment\)\)/);
+    assert.match(scan, /!hasKeys && !hasTitle/);
+    assert.match(scan, /titleSegments\(entry\.comment\)\.forEach/);
+    assert.match(scan, /标题:/);
+    assert.doesNotMatch(scan, /worldInfoKeyMatchesText\(entry, titleKey/);
 });

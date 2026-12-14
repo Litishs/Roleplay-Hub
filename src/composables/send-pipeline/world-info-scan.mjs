@@ -35,6 +35,15 @@ const toNonNegativeNumber = (value, fallback = 0) => {
 export const WI_RECURSION_DEFAULT_DEPTH = 1;
 export const WI_RECURSION_MAX_DEPTH = 4;
 
+// Title segmentation for the steward M3 title trigger: separators split the
+// display title (「咖啡店店长 · 林默」) into candidate name segments; 1-char
+// leftovers are noise and never trigger.
+const WI_TITLE_SEGMENT_SEPARATOR = /[·・••,，、|｜/／\-—－\s]+/;
+const titleSegments = (raw) => String(raw || '')
+    .split(WI_TITLE_SEGMENT_SEPARATOR)
+    .map(s => s.trim())
+    .filter(s => s.length >= 2);
+
 export function buildWorldInfoScan({
     entries,
     worldInfoSettings,
@@ -105,9 +114,26 @@ export function buildWorldInfoScan({
         };
 
         primaryMatches = checkKeys(entry.keys);
+
+        // Steward M3: title trigger — an entry's comment (its display title,
+        // e.g. 「咖啡店店长 · 林默」) counts as one implicit key, so a user
+        // naming the subject pulls the entry even when the keys don't cover
+        // the name. The title splits on separators and ANY segment (2+ chars)
+        // can trigger — the user says 林默, not the full title. Segments are
+        // matched as plain substrings even for regex entries: a title is
+        // prose, not a pattern. The hit is tracked separately from
+        // matchedKeys so the floor-lookup never compiles a title as regex
+        // and the viewer can label it 标题:.
+        let titleMatched = false;
+        titleSegments(entry.comment).forEach((segment) => {
+            if (matchedKeys.some(k => worldInfoScanCache.lower(k) === worldInfoScanCache.lower(segment))) return; // scored as a key already
+            if (worldInfoScanCache.lower(text).includes(worldInfoScanCache.lower(segment))) titleMatched = true;
+        });
+        if (titleMatched) primaryMatches += 1;
+
         if (primaryMatches === 0) return { triggered: false };
 
-        return { triggered: true, score: primaryMatches, matchedKeys };
+        return { triggered: true, score: primaryMatches, matchedKeys, titleMatched };
     };
 
     let triggeredEntries = new Map(); // Use Map to store entries and their scores
@@ -122,15 +148,17 @@ export function buildWorldInfoScan({
         const rawScanDepth = toNonNegativeNumber(entry.scanDepth ?? worldInfoSettings.scanDepth, 0);
         const maxScanDepth = toNonNegativeNumber(worldInfoSettings.maxDepth, 0);
         const entryScanDepth = maxScanDepth > 0 ? Math.min(rawScanDepth, maxScanDepth) : rawScanDepth;
-        if (entryScanDepth === 0 || !entry.keys || entry.keys.length === 0) return;
+        // Steward M3: keyless entries with a title can still trigger (title
+        // matching), so the title presence joins the guard.
+        const hasKeys = entry.keys && entry.keys.length > 0;
+        const hasTitle = titleSegments(entry.comment).length > 0;
+        if (entryScanDepth === 0 || (!hasKeys && !hasTitle)) return;
 
         const scanText = worldInfoScanCache.scanText(entryScanDepth, postprocessedChatContents);
 
-        if (entry.keys && entry.keys.length > 0) {
-            const result = checkEntryTrigger(entry, scanText);
-            if (result.triggered) {
-                triggeredEntries.set(entry, { score: result.score, matchedKeys: result.matchedKeys });
-            }
+        const result = checkEntryTrigger(entry, scanText);
+        if (result.triggered) {
+            triggeredEntries.set(entry, { score: result.score, matchedKeys: result.matchedKeys, titleMatched: result.titleMatched });
         }
     });
     // Steward M3: sticky retention. Real triggers (this generation) refresh
@@ -188,7 +216,7 @@ export function buildWorldInfoScan({
                 const result = checkEntryTrigger(entry, waveText);
                 if (!result.triggered) return;
                 visited.add(entry);
-                triggeredEntries.set(entry, { score: result.score, matchedKeys: result.matchedKeys, recursionDepth: depth });
+                triggeredEntries.set(entry, { score: result.score, matchedKeys: result.matchedKeys, titleMatched: result.titleMatched, recursionDepth: depth });
                 nextWave.push(entry);
             });
             wave = nextWave;
@@ -318,17 +346,21 @@ export function buildWorldInfoScan({
 
     const getWorldInfoTriggerText = (entry, floorInfo) => {
         const entryData = triggeredEntries.get(entry);
-        if (entryData?.sticky && (!entryData.matchedKeys || entryData.matchedKeys.length === 0)) return '粘性保留';
-        if (!entryData || !entryData.matchedKeys) return '关联触发';
+        if (entryData?.sticky && (!entryData.matchedKeys || entryData.matchedKeys.length === 0) && !entryData.titleMatched) return '粘性保留';
+        if (!entryData || (!entryData.matchedKeys && !entryData.titleMatched)) return '关联触发';
 
-        return entryData.matchedKeys.map(k => {
-            if (k === '常驻 (Constant)') return '常驻';
+        const parts = [];
+        if (entryData.titleMatched) parts.push(`标题:${String(entry.comment || '').trim()}`);
+        (entryData.matchedKeys || []).forEach(k => {
+            if (k === '常驻 (Constant)') return;
             const floors = floorInfo.get(k);
             if (floors && floors.size > 0) {
-                return `${k} (${Array.from(floors).map(f => 'F' + f).join(', ')})`;
+                parts.push(`${k} (${Array.from(floors).map(f => 'F' + f).join(', ')})`);
+            } else {
+                parts.push(k);
             }
-            return k;
-        }).join(', ');
+        });
+        return parts.join(', ');
     };
 
     return {
