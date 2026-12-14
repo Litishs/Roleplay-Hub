@@ -43,6 +43,9 @@ export function useWorldInfo() {
         // Steward M3: sticky retention (turns a triggered entry survives past
         // the scan window; 0 disables) — per-entry `stickyTurns` overrides.
         stickyTurns: 2,
+        // Steward M3: recursive scanning (triggered entries' content joins
+        // the scan, wave by wave; 0 disables), hard-capped at 4 in the scan.
+        recursionDepth: 1,
     });
 
     // --- Editing drafts ---

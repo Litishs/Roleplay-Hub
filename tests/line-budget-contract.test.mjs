@@ -272,13 +272,16 @@ const countLines = async (path) => {
 // (+2) — normalizeWorldInfoEntry gains the stickyTurns whitelist line (scan
 // logic lives in world-info-sticky.mjs / world-info-scan.mjs, both
 // unbudgeted). useMessageSender.mjs 882 → 883 (+1) — stickyHistory passed to
-// the scan stage. WorldInfoPanel.vue 416 → 434 (+18) — the global sticky
-// slider in the settings grid and the per-entry override input in the editor.
+// the scan stage.
+// 2026-12-14 (context steward M3, sticky + recursion settings UI):
+// WorldInfoPanel.vue 416 → 445 (+29) — the settings grid gains the sticky
+// retention slider and the recursion-depth slider, and the entry editor
+// gains the per-entry sticky override input.
 const BUDGETS = [
     ['src/modules/app.mjs', 12086],
     ['assets/css/styles.css', 6532],
     ['src/composables/useMessageSender.mjs', 883],
-    ['src/components/views/WorldInfoPanel.vue', 434],
+    ['src/components/views/WorldInfoPanel.vue', 445],
 ];
 
 test('structural hotspots stay within their line budgets', async () => {
@@ -300,6 +303,6 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
         ['src/modules/app.mjs', 12086],
         ['assets/css/styles.css', 6532],
         ['src/composables/useMessageSender.mjs', 883],
-        ['src/components/views/WorldInfoPanel.vue', 434],
+        ['src/components/views/WorldInfoPanel.vue', 445],
     ]);
 });

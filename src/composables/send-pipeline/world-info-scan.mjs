@@ -29,6 +29,12 @@ const toNonNegativeNumber = (value, fallback = 0) => {
     return Number.isFinite(number) ? Math.max(0, number) : fallback;
 };
 
+// Steward M3: recursive scanning depth — default 1 wave, hard-capped at 4
+// (0 = off). `worldInfoSettings.recursionDepth` is the only control; each
+// wave scans the content of entries newly triggered by the previous wave.
+export const WI_RECURSION_DEFAULT_DEPTH = 1;
+export const WI_RECURSION_MAX_DEPTH = 4;
+
 export function buildWorldInfoScan({
     entries,
     worldInfoSettings,
@@ -152,6 +158,42 @@ export function buildWorldInfoScan({
             triggeredEntries.set(entry, { score: 0, matchedKeys: [], sticky: true });
         }
     });
+
+    // Steward M3: recursive scanning, aligned with the tavern behavior the
+    // maintainer approved. The content of every triggered entry joins the
+    // scan text wave by wave; entries matching there trigger in turn, up to
+    // `worldInfoSettings.recursionDepth` waves (0 = off). Anti-loop: the
+    // visited set lets any entry trigger at most ONCE per generation, so
+    // even mutual/self references terminate; each wave only scans newly
+    // triggered content (already-scanned content can't add new entries).
+    // Probability rolls apply as usual. Recursion hits deliberately do NOT
+    // open sticky windows: their relevance is second-hand (pulled by another
+    // entry's content), and letting them refresh would let mutually
+    // referencing entries keep each other alive forever — the per-generation
+    // anti-loop cannot see that cross-generation cycle. Only direct chat
+    // hits earn/refresh sticky, so an untouched cascade always expires with
+    // the windows it grew from.
+    const recursionDepth = Math.min(
+        WI_RECURSION_MAX_DEPTH,
+        toNonNegativeNumber(worldInfoSettings.recursionDepth, WI_RECURSION_DEFAULT_DEPTH)
+    );
+    if (recursionDepth > 0) {
+        const visited = new Set(triggeredEntries.keys());
+        let wave = [...visited];
+        for (let depth = 1; depth <= recursionDepth && wave.length > 0; depth++) {
+            const waveText = wave.map(entry => String(entry.content || '')).join('\n');
+            const nextWave = [];
+            entries.forEach((entry) => {
+                if (visited.has(entry)) return;
+                const result = checkEntryTrigger(entry, waveText);
+                if (!result.triggered) return;
+                visited.add(entry);
+                triggeredEntries.set(entry, { score: result.score, matchedKeys: result.matchedKeys, recursionDepth: depth });
+                nextWave.push(entry);
+            });
+            wave = nextWave;
+        }
+    }
 
     let finalEntries = Array.from(triggeredEntries.keys());
 

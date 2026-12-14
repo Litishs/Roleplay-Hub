@@ -8,7 +8,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-    buildWorldInfoScan
+    buildWorldInfoScan,
+    WI_RECURSION_DEFAULT_DEPTH,
+    WI_RECURSION_MAX_DEPTH
 } from '../src/composables/send-pipeline/world-info-scan.mjs';
 import {
     WI_STICKY_DEFAULT_TURNS,
@@ -111,13 +113,16 @@ test('sticky replay: a fresh key hit refreshes the window; per-entry override wi
     const history = [];
     const settings = makeSettings();
     const entry = stickyEntry();
-    const shortLived = { ...stickyEntry(), comment: '短粘性', stickyTurns: 0 };
+    // Independent trigger key: recursion must not resurrect this entry via
+    // the other entries' shared content — the opt-out is about RETENTION,
+    // not about hiding its key from the scan.
+    const shortLived = { ...stickyEntry(), comment: '短粘性', keys: ['短命词'], stickyTurns: 0 };
     const longLived = { ...stickyEntry(), comment: '长粘性', stickyTurns: 4 };
     const entries = [entry, shortLived, longLived];
 
-    const g1 = runGeneration({ history, entries, settings, userText: '林默，来杯咖啡。' });
+    const g1 = runGeneration({ history, entries, settings, userText: '林默，来杯咖啡。顺便说个短命词。' });
     assert.ok(isIn(g1, entry) && isIn(g1, shortLived) && isIn(g1, longLived));
-    // untilTurn = 1 + override for the explicit entries, 1 + default 2.
+    // untilTurn = 1 + override for the two explicit entries, 1 + default 2.
     // The 0-override entry is never noted at all (opt-out).
     assert.equal(peekWorldInfoSticky(history, entry), 3);
     assert.equal(peekWorldInfoSticky(history, shortLived), undefined);
@@ -129,7 +134,9 @@ test('sticky replay: a fresh key hit refreshes the window; per-entry override wi
     assert.ok(isIn(g3, entry), 'real trigger at turn 3');
     assert.equal(peekWorldInfoSticky(history, entry), 5, 'window refreshed to 3 + 2');
 
-    // Turn 4: the 0-override entry is long gone, the 4-override entry rides.
+    // Turn 4: the 0-override entry is long gone (and its key never appears
+    // in the others' content, so recursion cannot pull it back either), the
+    // 4-override entry rides.
     const g4 = runGeneration({ history, entries, settings, userText: '（闲聊）' });
     assert.ok(!isIn(g4, shortLived), 'stickyTurns 0 opts out entirely');
     assert.ok(isIn(g4, longLived), 'stickyTurns 4 still within 1 + 4');
@@ -147,6 +154,85 @@ test('sticky replay: a swapped history array (chat switch) carries no sticky sta
     const historyB = [];
     const g = runGeneration({ history: historyB, entries: [entry], settings, userText: '（新会话闲聊）' });
     assert.ok(!isIn(g, entry), 'no cross-chat sticky leakage');
+});
+
+// --- recursive scanning -------------------------------------------------------
+
+test('recursion: triggered content pulls chained entries, bounded by the depth setting', () => {
+    const settings = makeSettings({ recursionDepth: 1 });
+    const entryA = { comment: 'A', keys: ['触发甲'], content: '甲的设定，提到乙地。', position: 'global_note', order: 100 };
+    const entryB = { comment: 'B', keys: ['乙地'], content: '乙地的设定，提到丙镇。', position: 'global_note', order: 100 };
+    const entryC = { comment: 'C', keys: ['丙镇'], content: '丙镇的设定。', position: 'global_note', order: 100 };
+    const stage = runGeneration({
+        history: [],
+        entries: [entryA, entryB, entryC],
+        settings,
+        userText: '我们去触发甲吧。'
+    });
+    assert.ok(isIn(stage, entryA), 'direct hit');
+    assert.ok(isIn(stage, entryB), 'depth 1: A content mentions 乙地');
+    assert.ok(!isIn(stage, entryC), 'depth 2 needs recursionDepth >= 2');
+    assert.equal(stage.triggeredEntries.get(entryB).recursionDepth, 1);
+
+    const stage2 = runGeneration({
+        history: [],
+        entries: [entryA, entryB, entryC],
+        settings: makeSettings({ recursionDepth: 2 }),
+        userText: '我们去触发甲吧。'
+    });
+    assert.ok(isIn(stage2, entryC), 'depth 2: B content mentions 丙镇');
+});
+
+test('recursion: mutual and self references terminate (anti-loop, each entry once)', () => {
+    const settings = makeSettings({ recursionDepth: 4 });
+    const entryA = { comment: 'A', keys: ['触发甲'], content: '甲的设定，说起触发乙。', position: 'global_note', order: 100 };
+    const entryB = { comment: 'B', keys: ['触发乙'], content: '乙的设定，说起触发甲。', position: 'global_note', order: 100 };
+    const selfRef = { comment: 'S', keys: ['自指词'], content: '自指词的设定里再次提到自指词。', position: 'global_note', order: 100 };
+    const stage = runGeneration({
+        history: [],
+        entries: [entryA, entryB, selfRef],
+        settings,
+        userText: '触发甲，然后聊到自指词。'
+    });
+    assert.ok(isIn(stage, entryA) && isIn(stage, entryB) && isIn(stage, selfRef));
+    // Termination is the assertion itself: a loop would hang or overflow.
+    // Each entry's trigger data was written exactly once (no re-scoring).
+    assert.equal(stage.triggeredEntries.get(entryA).matchedKeys.length, 1);
+});
+
+test('recursion + sticky: mutually referencing entries cannot keep each other alive', () => {
+    const history = [];
+    const entryA = { comment: 'A', keys: ['触发甲'], content: '甲的设定，说起触发乙。', position: 'global_note', order: 100 };
+    const entryB = { comment: 'B', keys: ['触发乙'], content: '乙的设定，说起触发甲。', position: 'global_note', order: 100 };
+    const entries = [entryA, entryB];
+    const settings = () => makeSettings({ stickyTurns: 1 });
+
+    runGeneration({ history, entries, settings: settings(), userText: '触发甲。' });
+    const g2 = runGeneration({ history, entries, settings: settings(), userText: '（闲聊）' });
+    assert.ok(isIn(g2, entryA), 'A rides its sticky window');
+    assert.ok(isIn(g2, entryB), 'B is pulled by recursion from A content');
+    const g3 = runGeneration({ history, entries, settings: settings(), userText: '（闲聊）' });
+    assert.ok(!isIn(g3, entryA) && !isIn(g3, entryB), 'the pair dies with the expired window');
+});
+
+test('recursion: hits earn no sticky window (cascades expire) and depth 0 switches off', () => {
+    const history = [];
+    const entryA = { comment: 'A', keys: ['触发甲'], content: '甲的设定，提到乙地。', position: 'global_note', order: 100 };
+    const entryB = { comment: 'B', keys: ['乙地'], content: '乙地的设定。', position: 'global_note', order: 100 };
+    const entries = [entryA, entryB];
+
+    // Off switch: depth 0 disables recursion entirely.
+    const off = runGeneration({ history: [], entries, settings: makeSettings({ recursionDepth: 0 }), userText: '触发甲。' });
+    assert.ok(isIn(off, entryA) && !isIn(off, entryB));
+
+    // A recursion hit is second-hand relevance: it does not open a sticky
+    // window, so the cascade dies with the direct hit that started it. Only
+    // A (direct hit) earns a window; B flaps in per-generation while A's
+    // content is around, then both are gone.
+    const g1 = runGeneration({ history, entries, settings: makeSettings(), userText: '触发甲。' });
+    assert.ok(isIn(g1, entryA) && isIn(g1, entryB));
+    assert.equal(peekWorldInfoSticky(history, entryB), undefined, 'no sticky for recursion hits');
+    assert.equal(peekWorldInfoSticky(history, entryA), 3, 'direct hits still earn windows');
 });
 
 // --- wiring contracts (text assertions) --------------------------------------
@@ -183,4 +269,18 @@ test('contract: sticky constants exist with the documented defaults', async () =
     assert.match(mod, /export const WI_STICKY_MAX_TURNS = 20/);
     assert.equal(WI_STICKY_DEFAULT_TURNS, 2);
     assert.equal(WI_STICKY_MAX_TURNS, 20);
+});
+
+test('contract: recursion defaults, depth cap and the settings slider', async () => {
+    const scan = await readFile(new URL('../src/composables/send-pipeline/world-info-scan.mjs', import.meta.url), 'utf8');
+    assert.match(scan, /export const WI_RECURSION_DEFAULT_DEPTH = 1/);
+    assert.match(scan, /export const WI_RECURSION_MAX_DEPTH = 4/);
+    assert.match(scan, /worldInfoSettings\.recursionDepth/);
+    const defaults = await readFile(new URL('../src/composables/useWorldInfo.mjs', import.meta.url), 'utf8');
+    assert.match(defaults, /recursionDepth: 1/);
+    const panel = await readFile(new URL('../src/components/views/WorldInfoPanel.vue', import.meta.url), 'utf8');
+    assert.match(panel, /worldInfoSettings\.recursionDepth/);
+    assert.match(panel, /递归扫描深度/);
+    assert.equal(WI_RECURSION_DEFAULT_DEPTH, 1);
+    assert.equal(WI_RECURSION_MAX_DEPTH, 4);
 });

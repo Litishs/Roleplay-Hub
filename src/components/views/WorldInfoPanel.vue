@@ -76,6 +76,17 @@
                                     class="w-full touch-range cursor-pointer">
                                 <div class="text-[10px] text-gray-400 mt-1">条目触发后离开扫描窗口仍保留 N 轮；0 关闭。条目内可单独覆盖。</div>
                             </div>
+                            <!-- Recursive Scanning (steward M3) -->
+                            <div>
+                                <div class="flex justify-between items-center mb-1">
+                                    <label class="font-medium text-gray-600">递归扫描深度</label>
+                                    <span class="text-primary-600 font-mono bg-primary-50 px-2 py-0.5 rounded">{{
+                                        worldInfoSettings.recursionDepth }}</span>
+                                </div>
+                                <input type="range" v-model.number="worldInfoSettings.recursionDepth" min="0" max="4"
+                                    class="w-full touch-range cursor-pointer">
+                                <div class="text-[10px] text-gray-400 mt-1">已触发条目的正文继续参与扫描（防环，每条每轮至多触发一次）；0 关闭。</div>
+                            </div>
                             <!-- World Info Token Budget -->
                             <div>
                                 <div class="flex justify-between items-center mb-1">
