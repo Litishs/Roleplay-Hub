@@ -90,7 +90,7 @@ test('T4: the log hands a reply\'s cards to the dock only while the dock is on f
     assert.ok(strip.includes('updateUiTemplatesFromChat({ manual: true, targetMessageId: msg.id })'));
     // the helper reads the same cached docked render the dock reads
     assert.ok(messageList.includes('ctx.renderMarkdownDocked(text, msg.role, false, !streaming)'));
-    assert.ok(messageList.includes('statusDockMainHtml, statusDockMainHasBody };'));
+    assert.ok(messageList.includes('statusDockMainHtml, statusDockMainHasBody, statusDockFloorHasCards };'));
 });
 
 // --- T5: the composer -------------------------------------------------------
@@ -600,4 +600,43 @@ test('T11: the sheet follows the touch-surface rules', () => {
     const section = styles.slice(styles.indexOf('/* ===== Status dock (2026-12-13) ====='));
     assert.ok(section.length > 0, 'the dock styles section exists');
     assert.ok(!/:hover(?![\w-])/.test(section));
+});
+
+// --- T15: what the log may call "card only" --------------------------------
+
+test('T15: only a floor that really lost a card to the dock reads as card-only; prose and error replies always show', () => {
+    // 2026-12-15, the maintainer's card (39 display regexes, every paragraph
+    // wrapped in block markup): with the dock on, all of its prose vanished
+    // from the log behind the card-only line, and so did an error reply — a
+    // card interaction "got no reply" where the reply was the missing API key
+    // error. Two causes, both pinned here. The demo card carries no display
+    // regex, which is why no earlier check met it.
+    // 1. The renderer path for "starts with block HTML" returned the inline
+    //    string to the docked caller too. It now returns the docked object:
+    //    the markup is the body, and no card left the text.
+    const blockPath = renderer.slice(renderer.indexOf('const startsWithBlockHtml = matchesHtmlBlockStart(trimmed);'), renderer.indexOf("if (lowerTrimmed.includes('<html')"));
+    assert.ok(blockPath.length > 0, 'the block-HTML path is locatable');
+    assert.match(blockPath, /if \(sink\) return finishDocked\(cacheKey, result, false, cacheable\);\s*return finalize\(cacheKey, result, cacheable\);/);
+    // every way out of the renderer that returns the inline string has its
+    // docked twin right before it
+    const inlineReturns = [...renderer.matchAll(/return finalize\(cacheKey, [^,]+, cacheable\);/g)];
+    assert.ok(inlineReturns.length >= 4, 'the inline returns are found');
+    for (const match of inlineReturns) {
+        const before = renderer.slice(Math.max(0, match.index - 220), match.index);
+        assert.ok(/if \(sink\) return finishDocked\(/.test(before), `an inline return without its docked twin: "${match[0]}"`);
+    }
+    // 2. The log: a string from a path without a twin is the body; an error
+    //    reply is never docked; the card-only line needs a card on the floor.
+    assert.ok(messageList.includes("if (typeof result === 'string') return result;"), 'a string result is the body, never "no body"');
+    assert.ok(messageList.includes("if (msg.isError) return ctx.renderMarkdown(text, msg.role, false, !streaming) || '';"), 'an error reply renders as with the dock off');
+    // only an assistant reply is ever docked: the dock lists nothing else, so a
+    // docked user message would leave the log for nowhere
+    assert.ok(messageList.includes("if (msg.role !== 'assistant') return ctx.renderMarkdown(text, msg.role, false, !streaming) || '';"), 'a non-assistant message is never docked');
+    assert.ok(messageList.includes("if (!msg || msg.role !== 'assistant' || msg.isError) return false;"), 'and never reads as card-only');
+    assert.ok(messageList.includes('const statusDockFloorHasCards = (msg) => {'));
+    assert.ok(messageList.includes('<div v-else-if="statusDockFloorHasCards(msg)" class="markdown-body">'), 'the card-only line is conditional on a card');
+    assert.equal(messageList.includes('<div v-else class="markdown-body">'), false, 'the card-only line is never the bare fallback');
+    assert.ok(messageList.includes('statusDockMainHtml, statusDockMainHasBody, statusDockFloorHasCards };'), 'the template can reach the helper');
+    // the dock itself already keeps error replies out of its card list
+    assert.match(dockComposable, /msg\.role !== 'assistant' \|\| msg\.isTriggered \|\| msg\.isError\) return EMPTY_VIEW;/);
 });

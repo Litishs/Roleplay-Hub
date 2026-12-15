@@ -392,8 +392,12 @@
                                                             :style="settings.fontSize ? { fontSize: settings.fontSize + 'px' } : {}"
                                                             v-html="statusDockMainHtml(msg, false)">
                                                         </div>
-                                                        <!-- A reply that was nothing but cards would leave an empty bubble -->
-                                                        <div v-else class="markdown-body">
+                                                        <!-- A reply that was nothing but cards would leave an empty
+                                                             bubble — the line stands in for the cards the dock took. A
+                                                             reply that merely renders to nothing (no card left for the
+                                                             dock) stays what it is, and an error reply always shows
+                                                             its text. -->
+                                                        <div v-else-if="statusDockFloorHasCards(msg)" class="markdown-body">
                                                             <span class="status-dock-blank-row text-gray-400">仅有状态栏 · 已收进状态栏坞</span>
                                                         </div>
                                                     </template>
@@ -781,14 +785,42 @@ export default {
     // a reply carries leave the text for the dock. renderMarkdownDocked shares
     // its cache key with the inline string, so this is the same parse the dock
     // reads, never a second one.
+    // The docked render of a reply's main text: { html, cards, blank }, a plain
+    // string on a path that has no docked twin, or null when there is no text.
+    const statusDockRender = (msg, streaming) => {
+      const text = ctx.processMainContent(ctx.parseMessageCot(msg).main, streaming).text;
+      if (!text || !ctx.renderMarkdownDocked) return null;
+      return ctx.renderMarkdownDocked(text, msg.role, false, !streaming);
+    };
     const statusDockMainHtml = (msg, streaming) => {
       const text = ctx.processMainContent(ctx.parseMessageCot(msg).main, streaming).text;
-      if (!text || !ctx.renderMarkdownDocked) return '';
-      const result = ctx.renderMarkdownDocked(text, msg.role, false, !streaming);
+      if (!text) return '';
+      // Only an assistant reply carries cards. The dock never lists anything
+      // else, so for any other message the inline render is the only one there
+      // is — docked, such a message would leave the log for nowhere.
+      if (msg.role !== 'assistant') return ctx.renderMarkdown(text, msg.role, false, !streaming) || '';
+      // An error reply is the app's own message, never a card: it renders as it
+      // does with the dock off. Docked like any reply it came out as the "card
+      // only" line, and the reader saw no error at all (2026-12-15, maintainer's
+      // report: a card interaction "got no reply" — the reply was the missing
+      // API key error).
+      if (msg.isError) return ctx.renderMarkdown(text, msg.role, false, !streaming) || '';
+      const result = statusDockRender(msg, streaming);
+      // Inline markup handed back by a path with no docked twin: that markup is
+      // the body itself, and no card left this floor for the dock.
+      if (typeof result === 'string') return result;
       return result && !result.blank ? result.html : '';
     };
     // A body that showed nothing but its cards is rendered as the "card only"
-    // line instead of an empty bubble.
+    // line instead of an empty bubble — but only when a card really left this
+    // floor for the dock. A reply that merely renders to nothing stays the empty
+    // bubble it is with the dock off; the line used to stand in for it too.
+    const statusDockFloorHasCards = (msg) => {
+      if (!msg || msg.role !== 'assistant' || msg.isError) return false;
+      if (ctx.messageHasUiTemplateBlocks && ctx.messageHasUiTemplateBlocks(msg)) return true;
+      const result = statusDockRender(msg, false);
+      return !!(result && typeof result === 'object' && Array.isArray(result.cards) && result.cards.length);
+    };
     const statusDockMainHasBody = (msg) => !!statusDockMainHtml(msg, false);
     const chatRecapText = computed(() => {
       const summaries = ctx?.memorySummaries;
@@ -802,7 +834,7 @@ export default {
     // mid-patch, Vue dropped the whole message-list subtree, and the chat
     // opened as frame-with-blank-messages (2026-12-03 device finding; the
     // desktop repro never saw it because plain-text seeds carry no timeline).
-    return { ...(ctx || {}), canSwipeGesture, onBubbleTouchStart, onBubbleTouchMove, onBubbleTouchEnd, onBubbleTouchCancel, isStepDetailOpen, toggleStepDetail, recapExpanded, recapDismissed, chatRecapText, statusDockMainHtml, statusDockMainHasBody };
+    return { ...(ctx || {}), canSwipeGesture, onBubbleTouchStart, onBubbleTouchMove, onBubbleTouchEnd, onBubbleTouchCancel, isStepDetailOpen, toggleStepDetail, recapExpanded, recapDismissed, chatRecapText, statusDockMainHtml, statusDockMainHasBody, statusDockFloorHasCards };
   }
 };
 </script>

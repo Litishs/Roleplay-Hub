@@ -343,6 +343,14 @@ export function useTemplateRenderer(deps) {
             if (startsWithBlockHtml && !trimmed.includes('```')) {
                 // Directly sanitize and return, skipping Markdown parsing
                 const result = sanitizeWithControlledSrcdocFrames(processed);
+                // The docked twin of this path. Inline markup carries no document
+                // to lift (a whole page was caught above), so it is the body
+                // itself. Returning the inline string to the docked caller too
+                // made the log read every such reply as "nothing but a card":
+                // with the status dock on, all prose a display regex wraps in
+                // block markup vanished from the log (2026-12-15, maintainer's
+                // card with 39 display regexes; error replies went the same way).
+                if (sink) return finishDocked(cacheKey, result, false, cacheable);
                 return finalize(cacheKey, result, cacheable);
             }
 

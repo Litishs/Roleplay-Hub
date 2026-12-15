@@ -68,8 +68,10 @@ test('MessageList setup returns the timeline step handlers the template calls', 
   // 2026-12-13 (status dock): statusDockMainHtml / statusDockMainHasBody join
   // the return for the docked-text branches of the template — same failure
   // mode if they ever go missing.
+  // 2026-12-15: statusDockFloorHasCards joins them — the card-only line is
+  // now conditional on a card really having left the floor for the dock.
   const list = await read('src/components/chat/MessageList.vue');
-  assert.match(list, /return \{ \.\.\.\(ctx \|\| \{\}\), canSwipeGesture, onBubbleTouchStart, onBubbleTouchMove, onBubbleTouchEnd, onBubbleTouchCancel, isStepDetailOpen, toggleStepDetail, recapExpanded, recapDismissed, chatRecapText, statusDockMainHtml, statusDockMainHasBody \};/);
+  assert.match(list, /return \{ \.\.\.\(ctx \|\| \{\}\), canSwipeGesture, onBubbleTouchStart, onBubbleTouchMove, onBubbleTouchEnd, onBubbleTouchCancel, isStepDetailOpen, toggleStepDetail, recapExpanded, recapDismissed, chatRecapText, statusDockMainHtml, statusDockMainHasBody, statusDockFloorHasCards \};/);
 });
 
 test('every converted body folds through the shared settings-collapse grid', async () => {
