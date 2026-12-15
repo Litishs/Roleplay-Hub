@@ -11469,7 +11469,7 @@ const __app = createApp({
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,
             getToolCallModeText, hasThinkingOrTools, isMessageThinkingOrRunning, isThinkingSummaryOpen, toggleThinkingSummary, markThinkingSummaryDetailOpened, getTimelineSteps,
             chatRoundStats, conversationBodyLength, summaryCompressedBodyLength,
-            editingCharacter, editingPreset, editingUiTemplate, toasts, chatContainer, isChatFullscreen, isMobileKeyboardOpen, isExternalInputFocused, inputBox, messageElements,
+            editingCharacter, editingPreset, editingUiTemplate, toasts, showToast, chatContainer, isChatFullscreen, isMobileKeyboardOpen, isExternalInputFocused, inputBox, messageElements,
             isGeneratorLoading, generatorUrl, onGeneratorLoad, // Generator exports
             isSquareLoading, squareUrl, onSquareLoad, openSquareExternally, // Square exports
             isNovelLoading, novelUrl, onNovelLoad, // Novel exports

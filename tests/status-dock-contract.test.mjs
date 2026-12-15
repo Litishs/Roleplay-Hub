@@ -115,9 +115,27 @@ test('T5: the composer carries the dock entry and the per-card switch', () => {
     // dock on — statusDockSettingVisible); the first tap turns the dock on for
     // the card, after that it opens and collapses the sheet. The name-row
     // toggle is gone; the off switch lives in quick settings.
+    // 2026-12-15: a 500ms hold on the entry turns the dock off for the card
+    // (maintainer's report: with the name-row toggle gone, quick settings was
+    // the only off path, buried two taps deep — the enabled state had no
+    // discoverable exit on the chat surface). The hold is slop-guarded, its
+    // completion sets a flag that swallows the following click, and the
+    // quick-settings switch stays as the second off path.
     assert.ok(messageInput.includes('<button v-if="statusDockSettingVisible" type="button"'));
-    assert.ok(messageInput.includes("@click=\"statusDockEnabled ? toggleStatusDockSheet() : toggleStatusDock()\""));
-    assert.ok(messageInput.includes(":title=\"!statusDockEnabled ? '开启这张卡的状态栏坞' : (statusDockOpen ? '收起状态栏坞' : '打开状态栏坞')\""));
+    assert.ok(messageInput.includes('@click="onStatusDockEntryClick"'));
+    assert.ok(messageInput.includes('@pointerdown="onStatusDockEntryPointerDown"'));
+    assert.ok(messageInput.includes('@contextmenu.prevent'));
+    assert.ok(messageInput.includes('const STATUS_DOCK_OFF_HOLD_MS = 500;'));
+    assert.ok(messageInput.includes('const STATUS_DOCK_HOLD_SLOP_PX = 10;'));
+    assert.ok(messageInput.includes('ctx.toggleStatusDock();'));
+    assert.ok(messageInput.includes("'已关闭状态栏坞，卡片回到正文'"), 'the hold confirms the off with a toast');
+    assert.ok(messageInput.includes("'状态栏坞已开启，长按按钮可关闭'"), 'the enable toast teaches the way back out');
+    assert.ok(messageInput.includes('if (statusDockHoldFired.value) { statusDockHoldFired.value = false; return; }'),
+        'a completed hold must swallow the click that follows it');
+    // the tap is never a second toggle: once on, the entry only opens/collapses
+    assert.equal(messageInput.includes("@click=\"statusDockEnabled ? toggleStatusDockSheet() : toggleStatusDock()\""), false,
+        'the click is routed through the hold-aware handler, not a bare ternary');
+    assert.ok(messageInput.includes(":title=\"!statusDockEnabled ? '开启这张卡的状态栏坞' : (statusDockOpen ? '收起状态栏坞' : '打开状态栏坞（长按关闭）')\""));
     assert.ok(messageInput.includes(':aria-pressed="statusDockEnabled ? \'true\' : \'false\'"'));
     assert.ok(messageInput.includes('v-if="statusDockEntryDot" class="status-dock-entry-dot"'));
     assert.ok(messageInput.includes('<label v-if="statusDockSettingVisible"'));

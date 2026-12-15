@@ -170,12 +170,22 @@
                                  cards to tuck away (or the dock on): the first tap turns the dock on
                                  for the card and raises its bar, after that it opens and collapses
                                  the sheet, lit while open, with a dot when it is closed and a new
-                                 card is waiting. The off switch lives in quick settings. -->
+                                 card is waiting. Holding the button down (half a second, any
+                                 slip cancels it) turns the dock off for the card — the tap never
+                                 disables it, so without the hold enabling the dock left no way
+                                 back out on the chat surface. The quick-settings switch stays as
+                                 the second off path. -->
                             <button v-if="statusDockSettingVisible" type="button"
-                                @click="statusDockEnabled ? toggleStatusDockSheet() : toggleStatusDock()"
+                                @click="onStatusDockEntryClick"
+                                @pointerdown="onStatusDockEntryPointerDown"
+                                @pointermove="onStatusDockEntryPointerMove"
+                                @pointerup="endStatusDockEntryHold"
+                                @pointerleave="endStatusDockEntryHold"
+                                @pointercancel="endStatusDockEntryHold"
+                                @contextmenu.prevent
                                 :class="statusDockOpen ? 'text-primary-600' : 'text-gray-500 hover:text-gray-700'"
                                 class="relative w-10 h-10 flex items-center justify-center rounded-xl transition-all active:scale-95 hit-expand [--hit-out:-2px]"
-                                :title="!statusDockEnabled ? '开启这张卡的状态栏坞' : (statusDockOpen ? '收起状态栏坞' : '打开状态栏坞')" aria-label="状态栏坞"
+                                :title="!statusDockEnabled ? '开启这张卡的状态栏坞' : (statusDockOpen ? '收起状态栏坞' : '打开状态栏坞（长按关闭）')" aria-label="状态栏坞"
                                 :aria-pressed="statusDockEnabled ? 'true' : 'false'">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                     <use href="#icon-status-dock"></use>
@@ -318,11 +328,73 @@
 </template>
 
 <script>
-import { inject } from "vue";
+import { inject, ref } from "vue";
 export default {
   setup() {
     const ctx = inject("appContext");
-    return ctx || {};
+
+    // Long-press on the status dock entry turns the dock off for this card.
+    // The entry's tap only opens/collapses the sheet once the dock is on, and
+    // the quick-settings switch is the only other off path — without this
+    // hold, enabling the dock left no obvious way back out of the state.
+    // Half a second to fire; a slip past the slop cancels it, and the flag
+    // swallows the click that follows a completed hold so the sheet does not
+    // re-open over the toast. The hold only exists while the dock is on; the
+    // tap remains the only way in.
+    const STATUS_DOCK_OFF_HOLD_MS = 500;
+    const STATUS_DOCK_HOLD_SLOP_PX = 10;
+    const statusDockHoldFired = ref(false);
+    let statusDockHoldTimer = null;
+    let statusDockHoldOrigin = null;
+
+    const endStatusDockEntryHold = () => {
+      if (statusDockHoldTimer) { clearTimeout(statusDockHoldTimer); statusDockHoldTimer = null; }
+      statusDockHoldOrigin = null;
+    };
+
+    const onStatusDockEntryPointerDown = (event) => {
+      statusDockHoldFired.value = false;
+      if (!ctx || !ctx.statusDockEnabled?.value) return;
+      endStatusDockEntryHold();
+      statusDockHoldOrigin = { x: event.clientX, y: event.clientY };
+      statusDockHoldTimer = setTimeout(() => {
+        statusDockHoldTimer = null;
+        statusDockHoldOrigin = null;
+        statusDockHoldFired.value = true;
+        ctx.toggleStatusDock();
+        ctx.showToast?.('已关闭状态栏坞，卡片回到正文', 'info');
+      }, STATUS_DOCK_OFF_HOLD_MS);
+    };
+
+    const onStatusDockEntryPointerMove = (event) => {
+      if (!statusDockHoldTimer || !statusDockHoldOrigin) return;
+      const dx = event.clientX - statusDockHoldOrigin.x;
+      const dy = event.clientY - statusDockHoldOrigin.y;
+      if (dx * dx + dy * dy >= STATUS_DOCK_HOLD_SLOP_PX * STATUS_DOCK_HOLD_SLOP_PX) {
+        endStatusDockEntryHold();
+      }
+    };
+
+    const onStatusDockEntryClick = () => {
+      // A completed hold already acted; swallow the tap that follows it.
+      if (statusDockHoldFired.value) { statusDockHoldFired.value = false; return; }
+      if (!ctx) return;
+      if (ctx.statusDockEnabled.value) ctx.toggleStatusDockSheet();
+      else {
+        ctx.toggleStatusDock();
+        // Teach the way back out at the moment of need: the tap never
+        // disables the dock, only this hold (or quick settings) does.
+        ctx.showToast?.('状态栏坞已开启，长按按钮可关闭', 'info');
+      }
+    };
+
+    return {
+      ...(ctx || {}),
+      onStatusDockEntryPointerDown,
+      onStatusDockEntryPointerMove,
+      endStatusDockEntryHold,
+      onStatusDockEntryClick
+    };
   }
 };
 </script>

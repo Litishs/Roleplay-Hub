@@ -275,13 +275,17 @@ const countLines = async (path) => {
 // as a fixed bottom bar instead of a floating island: the bar's padding and top
 // hairline, the keyboard lift split off the solid-tier fill, the island's card
 // chrome (border, radius, shadow, ring) removed from the compensation rules.
-// 2026-12-15 (status dock, blank cards): app.mjs 12085 → 12108 (+23 — the frame
-// height report gains a floor: the empty parse report (4px) is refused, so a
-// re-created frame can never be pinned to 4px and throttled out of rendering;
-// and the host asks every card frame for a fresh height when the page is shown
-// again: a hidden page produces no frames, so a card mounted or restored
-// meanwhile may never have reported one). See rich-text-iframe-contract for the
-// shim half and iframe-lifecycle for the pool.
+// 2026-12-15 (status dock off path): app.mjs 12085 → 12086 (+1 — showToast joins
+// toasts in the context return, so the composer's components can raise toasts;
+// the entry's long-press off path confirms with one).
+// 2026-12-15 (undock card heights): app.mjs 12086 → 12093 (+7 — the frame height
+// report gains a floor: the empty parse report (4px) is refused, so a re-created
+// frame can never be pinned to 4px and throttled out of rendering; see
+// rich-text-iframe-contract for the shim half of the fix).
+// 2026-12-15 (blank cards): app.mjs 12093 → 12108 (+15 — the host asks every
+// card frame for a fresh height when the page is shown again: a hidden page
+// produces no frames, so a card mounted or restored meanwhile may never have
+// reported one).
 const BUDGETS = [
     ['src/modules/app.mjs', 12108],
     ['assets/css/styles.css', 6963],
