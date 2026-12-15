@@ -3091,6 +3091,28 @@
             background-color: rgb(var(--bg-surface) / 0.88);
         }
 
+        /* Floor number under a message's avatar (2026-12-15). Small, quiet,
+           centred under the 36px avatar; the count is the message index + 1,
+           the same one the status dock's floor chip shows. Token colours, so
+           both themes read without a dark override. */
+        .msg-floor-num {
+            margin-top: 0.125rem;
+            font-size: 10px;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+            text-align: center;
+            color: rgb(var(--text-gray-400));
+        }
+
+        /* The same number in immersive mode: the avatar column is hidden, so
+           it rides the top edge of the text column, aligned to the bubble's
+           side by the column's own alignment. */
+        .msg-floor-num--immersive {
+            margin-top: 0;
+            margin-bottom: 0.25rem;
+            text-align: inherit;
+        }
+
 
 
         .desc-panel-stat-number {

@@ -100,11 +100,21 @@
                         :style="{ transitionDelay: (displayIndex % 5) * 50 + 'ms' }">
                         <div
                             :class="['flex md:max-w-[75%] lg:max-w-[70%]', settings.immersiveMode ? 'immersive-message-shell max-w-full' : 'max-w-[99%]', messageUsesWideLayout(msg) ? 'w-full' : '', msg.isSelf ? 'flex-row-reverse' : 'flex-row']">
-                            <!-- Avatar -->
+                            <!-- Avatar, with the floor number under it (2026-12-15, the
+                                 maintainer's call). The number is the message's index + 1,
+                                 the same count the status dock's floor chip shows, so the
+                                 two always agree. The gap to the bubble sits on this
+                                 container, not the avatar, so the number centres on the
+                                 avatar itself (with the margin on the avatar it centred on
+                                 avatar-plus-gap and sat 3px off). In immersive mode the
+                                 avatar column is hidden and the number moves to the top
+                                 edge of the bubble (below). -->
                             <div v-show="!settings.immersiveMode"
-                                :class="['flex-shrink-0 select-none', msg.shouldAnimate ? 'animate-message-fade-in' : '']">
+                                :class="['flex flex-col items-center flex-shrink-0 select-none',
+                                    msg.role === 'user' ? (msg.isSelf ? 'ml-1.5' : 'mr-1.5') : 'mr-1.5',
+                                    msg.shouldAnimate ? 'animate-message-fade-in' : '']">
                                 <div v-if="msg.role === 'user'"
-                                    :class="['w-9 h-9 rounded-full overflow-hidden shadow-sm transition-transform', msg.isSelf ? 'ml-1.5' : 'mr-1.5']">
+                                    class="w-9 h-9 rounded-full overflow-hidden shadow-sm transition-transform">
                                     <img v-if="msg?.avatar || (msg?.isSelf && user?.avatar)"
                                         :src="msg?.avatar || user?.avatar" class="w-full h-full object-cover">
                                     <img v-else-if="!msg?.avatar && !msg?.isSelf && user?.avatar" :src="user?.avatar"
@@ -116,11 +126,19 @@
                                     </div>
                                 </div>
                                 <img v-else :src="currentCharacterAvatar"
-                                    class="w-9 h-9 rounded-full object-cover mr-1.5 border border-gray-200 shadow-sm transition-transform">
+                                    class="w-9 h-9 rounded-full object-cover border border-gray-200 shadow-sm transition-transform">
+                                <span class="msg-floor-num" aria-hidden="true">{{ index + 1 }}</span>
                             </div>
 
                             <div
                                 :class="['flex flex-col min-w-0', settings.immersiveMode ? 'immersive-message-column' : '', messageUsesWideLayout(msg) ? 'flex-1 w-full' : '', msg.isSelf ? 'items-end' : 'items-start']">
+                                <!-- In immersive mode the avatar column is gone, so the floor
+                                     number rides the top edge of the text column instead,
+                                     aligned to the bubble's side (the column's items-start/end
+                                     does the aligning). A quiet marker: it is there for
+                                     reference, not to be read line by line. -->
+                                <span v-if="settings.immersiveMode" class="msg-floor-num msg-floor-num--immersive"
+                                    aria-hidden="true">{{ index + 1 }}</span>
                                 <!-- Name + candidate switcher. The switcher used to sit inside the
                                      action bar, but 7 items at the 44px touch pitch cannot fit a phone
                                      width on one line. It rides the name row's free space instead: the
