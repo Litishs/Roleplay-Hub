@@ -281,6 +281,19 @@ export function useTemplateRenderer(deps) {
             const htmlMatch = trimmed.match(htmlDocPattern);
             const containsHtmlDoc = !!htmlMatch;
 
+            // What may leave the text for the dock is decided on the text as
+            // the model wrote it, before the display regexes ran. A regex can
+            // write a whole page into the log (a card's opening console, a
+            // generated panel): that page is the card author's inline UI and
+            // stays in the log, where it renders exactly as it does without
+            // the dock. Only a document the model itself put there is lifted
+            // (2026-12-16, the maintainer's call — a card whose greeting is a
+            // regex-made page had it leave the log for the dock, behind a
+            // "card only" line).
+            const rawTrimmed = text.trim();
+            const modelWroteDoc = !!skipRegex || htmlDocPattern.test(rawTrimmed);
+            const modelWroteMarkup = !!skipRegex || rawTrimmed.includes('```') || /<[a-zA-Z!/]/.test(rawTrimmed);
+
             // If it looks like a full HTML document, extract and render it in an iframe
             // We check !trimmed.includes('```') to avoid rendering code blocks that the user intended to display as code
             if (containsHtmlDoc && !trimmed.includes('```')) {
@@ -311,8 +324,9 @@ export function useTemplateRenderer(deps) {
                     resultHtml += sanitizeWithControlledSrcdocFrames(marked.parse(preText));
                 }
 
-                // 2. Render Iframe (HTML Card)
-                if (sink) {
+                // 2. Render Iframe (HTML Card). Docked only when the model
+                // wrote the document; a regex-made one stays inline.
+                if (sink && modelWroteDoc) {
                     sink.push(htmlContent);
                 } else {
                 const container = document.createElement('div');
@@ -331,7 +345,7 @@ export function useTemplateRenderer(deps) {
                     resultHtml += sanitizeWithControlledSrcdocFrames(marked.parse(postText));
                 }
 
-                if (sink) return finishDocked(cacheKey, resultHtml, !preText.trim() && !postText.trim(), cacheable);
+                if (sink) return finishDocked(cacheKey, resultHtml, modelWroteDoc && !preText.trim() && !postText.trim(), cacheable);
                 return finalize(cacheKey, resultHtml, cacheable);
             }
 
@@ -402,7 +416,9 @@ export function useTemplateRenderer(deps) {
                         if (isHtmlClass || looksLikeHtml) {
                             const preTag = block.parentElement;
                             if (!preTag || !preTag.parentNode) return;
-                            if (sink) {
+                            // Docked only when the model wrote the block; one a
+                            // regex made stays inline, as without the dock.
+                            if (sink && modelWroteMarkup) {
                                 // Docked: the block leaves the text and becomes a card source.
                                 preTag.parentNode.removeChild(preTag);
                                 sink.push(rawHtml);
@@ -420,7 +436,7 @@ export function useTemplateRenderer(deps) {
                     paragraphs.forEach(p => {
                         const rawHtml = p.textContent || '';
                         if (matchesHtmlBlockStart(rawHtml) && p.parentNode) {
-                            if (sink) {
+                            if (sink && modelWroteMarkup) {
                                 p.parentNode.removeChild(p);
                                 sink.push(rawHtml);
                             } else {

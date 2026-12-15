@@ -40,14 +40,28 @@ test('T1: the card-level preference is a registered character key, used under th
 
 test('T2: the renderer lifts exactly the three model-written document kinds out of the text', () => {
     assert.ok(renderer.includes('const renderMarkdownInternal = (text, role, skipRegex, cacheable, sink)'));
+    // 2026-12-16, the maintainer's call ("不收"): only what the model itself
+    // wrote is lifted. A display regex can write a whole page into the log (a
+    // card's opening console); that page is the card author's inline UI and
+    // stays in the log, rendering exactly as it does without the dock. So
+    // every lift site is gated on the text BEFORE the regex pass.
+    const gateAt = renderer.indexOf('const modelWroteDoc =');
+    const regexAt = renderer.indexOf('processed = skipRegex ? processed : processRegex(');
+    assert.ok(regexAt > 0 && regexAt < gateAt, 'the gate is computed from the raw text, after the regex pass produced `processed`');
+    assert.ok(renderer.includes('const rawTrimmed = text.trim();'));
+    assert.ok(renderer.includes('const modelWroteDoc = !!skipRegex || htmlDocPattern.test(rawTrimmed);'));
+    assert.ok(renderer.includes("const modelWroteMarkup = !!skipRegex || rawTrimmed.includes('```') || /<[a-zA-Z!/]/.test(rawTrimmed);"));
     // a whole HTML document
-    assert.ok(renderer.includes('                if (sink) {\n                    sink.push(htmlContent);'));
+    assert.ok(renderer.includes('                if (sink && modelWroteDoc) {\n                    sink.push(htmlContent);'));
     // a fenced block that is (or looks like) HTML
-    assert.ok(renderer.includes('                                preTag.parentNode.removeChild(preTag);\n                                sink.push(rawHtml);'));
+    assert.ok(renderer.includes('                            if (sink && modelWroteMarkup) {\n                                // Docked: the block leaves the text and becomes a card source.\n                                preTag.parentNode.removeChild(preTag);\n                                sink.push(rawHtml);'));
     // a page that markdown had escaped into a paragraph
-    assert.ok(renderer.includes('                                p.parentNode.removeChild(p);\n                                sink.push(rawHtml);'));
-    // exactly three lift sites
+    assert.ok(renderer.includes('                            if (sink && modelWroteMarkup) {\n                                p.parentNode.removeChild(p);\n                                sink.push(rawHtml);'));
+    // exactly three lift sites, none keyed on the sink alone
     assert.equal((renderer.match(/sink\.push\(/g) || []).length, 3);
+    assert.equal((renderer.match(/if \(sink\) \{\n/g) || []).length, 0);
+    // a regex-made document is the body itself: never flagged as "nothing but a card"
+    assert.ok(renderer.includes('if (sink) return finishDocked(cacheKey, resultHtml, modelWroteDoc && !preText.trim() && !postText.trim(), cacheable);'));
     // the scripted blocks the display-regex pass produces are not docked
     const start = renderer.indexOf('// 3. Detect inline scripts in divs');
     const complex = renderer.slice(start, renderer.indexOf('if (modified) {', start));
