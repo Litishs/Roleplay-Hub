@@ -271,8 +271,15 @@ const countLines = async (path) => {
 // as a fixed bottom bar instead of a floating island: the bar's padding and top
 // hairline, the keyboard lift split off the solid-tier fill, the island's card
 // chrome (border, radius, shadow, ring) removed from the compensation rules.
+// 2026-12-15 (status dock, blank cards): app.mjs 12085 → 12108 (+23 — the frame
+// height report gains a floor: the empty parse report (4px) is refused, so a
+// re-created frame can never be pinned to 4px and throttled out of rendering;
+// and the host asks every card frame for a fresh height when the page is shown
+// again: a hidden page produces no frames, so a card mounted or restored
+// meanwhile may never have reported one). See rich-text-iframe-contract for the
+// shim half and iframe-lifecycle for the pool.
 const BUDGETS = [
-    ['src/modules/app.mjs', 12085],
+    ['src/modules/app.mjs', 12108],
     ['assets/css/styles.css', 6941],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 416],
@@ -294,7 +301,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12085],
+        ['src/modules/app.mjs', 12108],
         ['assets/css/styles.css', 6941],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 416],

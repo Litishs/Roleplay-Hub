@@ -74,6 +74,25 @@ test('host validates every card frame message against a real frame window', asyn
   assert.doesNotMatch(shim, /window\.parent\.triggerSlash/);
   assert.doesNotMatch(shim, /window\.frameElement/);
 
+  // 2026-12-15（状态栏坞关坞缺陷）：宿主重建的帧可以走到 readyState complete
+  // 却不触发 load 事件，只挂在 load 上的量高链永远不跑。shim 必须有不依赖
+  // load 的定时重试。
+  assert.match(shim, /setTimeout\(updateHeight, 60\)/);
+  assert.match(shim, /setTimeout\(updateHeight, 300\)/);
+  assert.match(shim, /setTimeout\(updateHeight, 1200\)/);
+  assert.match(shim, /document\.addEventListener\('visibilitychange', updateHeight\)/);
+  // 同日第二轮（维护者：「卡片在，内容是空的」）：测量本身不再等动画帧——不产帧
+  // 的宿主（隐藏的标签页、被节流的预览面板）里 requestAnimationFrame 一次都不跳，
+  // 等它的上报永远发不出去。updateHeight 先同步量一次，动画帧只补第二遍。
+  assert.match(shim, /function measureHeight\(\) \{[\s\S]*?postToHost\(\{ type: 'height', value: newHeight \}\)/);
+  assert.match(shim, /function updateHeight\(\) \{\s*measureHeight\(\);\s*if \(rafPending\) return;/);
+  // 宿主可以在页面恢复可见时请卡片重量（remeasure），卡片只认这一种宿主消息。
+  assert.match(utils, /export const EXECUTABLE_HOST_CHANNEL = 'rph-executable-host'/);
+  assert.match(shim, /data\.source === \$\{JSON\.stringify\(EXECUTABLE_HOST_CHANNEL\)\} && data\.type === 'remeasure'\) updateHeight\(\)/);
+  assert.match(app, /const remeasureExecutableFrames = \(\) =>/);
+  assert.match(app, /frame\.contentWindow\.postMessage\(\{ source: EXECUTABLE_HOST_CHANNEL, type: 'remeasure' \}, '\*'\)/);
+  assert.match(app, /document\.addEventListener\('visibilitychange', \(\) => \{\s*if \(!document\.hidden\) remeasureExecutableFrames\(\);/);
+
   // 宿主侧：先认通道，再把 event.source 反查回真实在树的卡片 iframe，查不到就丢弃。
   assert.match(app, /data\.source !== EXECUTABLE_FRAME_CHANNEL\) return/);
   assert.match(app, /const findExecutableFrameByWindow = \(sourceWindow\) =>/);
@@ -85,6 +104,11 @@ test('host validates every card frame message against a real frame window', asyn
   assert.match(app, /Math\.min\(EXECUTABLE_FRAME_MAX_HEIGHT, Math\.round\(height\)\)/);
   assert.match(app, /\.slice\(0, EXECUTABLE_FRAME_MAX_SLASH_LENGTH\)/);
   assert.match(app, /if \(frame\.hasAttribute\('data-rph-fixed-height'\)\) return;/);
+
+  // 空报（正文未解析完，恒 4px）不得落地：落地即 4px 死亡螺旋（帧不再渲染、
+  // rAF 停摆、真报永远不发）。24 与坞侧 minFittedCardHeight 同语义。
+  assert.match(app, /const EXECUTABLE_FRAME_MIN_REPORT = 24/);
+  assert.match(app, /if \(height < EXECUTABLE_FRAME_MIN_REPORT\) return;/);
 });
 
 test('the full app context is not published to window in release builds', async () => {

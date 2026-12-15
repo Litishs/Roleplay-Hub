@@ -171,7 +171,7 @@ import { useRegexPipeline } from '../composables/useRegexPipeline.mjs';
 import { useStoryBranching } from '../composables/useStoryBranching.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
-import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizePresetRole, normalizeTavilyExtractUrl, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripActiveToolCallsFromAssistant, stripCodeBlocksForToolDetection, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
+import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizePresetRole, normalizeTavilyExtractUrl, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripActiveToolCallsFromAssistant, stripCodeBlocksForToolDetection, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, trimMemoryText } from './memory-utils.mjs';
 import { buildBalanceRequests, evaluateBalanceGuard, formatBalance, isBalanceStale, parseBalanceResponses, resolveBalanceProfile } from './provider-balance.mjs';
@@ -3847,6 +3847,12 @@ const __app = createApp({
 
         // 角色卡 iframe 上报值的封顶（不可信输入，见 runtime-policy.mjs）。
         const EXECUTABLE_FRAME_MAX_HEIGHT = RPHRuntimePolicy.limits.frameMaxHeight;
+        // 上报值的下限：卡片正文还没解析完时空报（shim 的 +4 兜底，即 4px）。把空报
+        // 当真会引发死亡螺旋——帧被压到 4px 后宿主不再渲染它，rAF 停摆，后续真报
+        // 永远发不出来，卡片就永远不可见（2026-12-15 状态栏坞关坞重建帧实测）。
+        // 忽略空报让帧停在挂载高度上等真报；24 与坞侧 minFittedCardHeight 同语义
+        // （低于它的卡高不可信）。
+        const EXECUTABLE_FRAME_MIN_REPORT = 24;
         const EXECUTABLE_FRAME_MAX_SLASH_LENGTH = RPHRuntimePolicy.limits.frameSlashMaxLength;
 
         // 把 event.source 反查回具体的卡片 iframe。这一步同时也是鉴权：只有当前文档里
@@ -3873,6 +3879,8 @@ const __app = createApp({
                 if (frame.hasAttribute('data-rph-fixed-height')) return;
                 const height = Number(data.value);
                 if (!Number.isFinite(height) || height <= 0) return;
+                // 空报（正文未解析完，恒为 4）不落地：见 EXECUTABLE_FRAME_MIN_REPORT。
+                if (height < EXECUTABLE_FRAME_MIN_REPORT) return;
                 frame.style.height = `${Math.min(EXECUTABLE_FRAME_MAX_HEIGHT, Math.round(height))}px`;
                 return;
             }
@@ -11217,6 +11225,21 @@ const __app = createApp({
             // contentDocument 上挂监听」的整套机制：跨源之后卡片必须主动上报，宿主只需
             // 在 handleExecutableFrameMessage 里校验来源窗口。
             window.addEventListener('message', handleExecutableFrameMessage);
+
+            // 页面从隐藏恢复可见时，请每张卡片重量一次高度。隐藏期间页面不产帧，
+            // 那段时间里挂上或恢复的卡片（后台到账的回复、坞重新架起的卡）自己的
+            // 触发时机可能一个都没跑到，高度就一直是 iframe 的默认值（2026-12-15
+            // 实测：无人注视的预览面板里，坞卡的 height 停在 auto 半小时）。
+            const remeasureExecutableFrames = () => {
+                document.querySelectorAll('iframe.executable-html-frame').forEach((frame) => {
+                    try {
+                        frame.contentWindow.postMessage({ source: EXECUTABLE_HOST_CHANNEL, type: 'remeasure' }, '*');
+                    } catch (_) { /* a frame between documents has nothing to measure */ }
+                });
+            };
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) remeasureExecutableFrames();
+            });
 
             // --- 消息正文里的 data-slash 按钮 ---
             document.addEventListener('click', handleMarkdownSlashClick);
