@@ -723,7 +723,12 @@ test('useTemplateRenderer composable holds the rendering pipeline', () => {
     assert.ok(rendererSource.includes('const messageUsesWideLayout = (msg) => {'), 'owns layout predicates');
     assert.ok(rendererSource.includes('const renderMarkdown = (text, role'), 'owns renderMarkdown');
     assert.ok(rendererSource.includes('const clearRenderCaches = () => {'), 'exposes cache clearing for the app.mjs watcher');
-    assert.ok(rendererSource.includes('return { renderMarkdown, messageUsesWideLayout, clearRenderCaches };'), 'exposes exactly the three consumers need');
+    // 2026-12-13 (status dock): renderMarkdownDocked is the second entry point
+    // over the same pipeline (text minus its standalone HTML documents, plus
+    // those documents as card sources), and the two per-message predicates are
+    // what tells a reply that carries cards from one that does not.
+    assert.ok(rendererSource.includes('const renderMarkdownDocked = (text, role'), 'owns renderMarkdownDocked (status dock)');
+    assert.ok(rendererSource.includes('return { renderMarkdown, renderMarkdownDocked, messageUsesWideLayout, messageUsesHtmlFrame, messageHasUiTemplateBlocks, clearRenderCaches };'), 'exposes exactly the members consumers need');
     // no watchers inside the composable (they stay in app.mjs for now)
     assert.ok(!rendererSource.includes('watch('), 'no watchers');
 });
@@ -731,7 +736,7 @@ test('useTemplateRenderer composable holds the rendering pipeline', () => {
 test('app.mjs wires useTemplateRenderer and keeps the cache-clear watcher', () => {
     assert.ok(app.includes("import { useTemplateRenderer } from '../composables/useTemplateRenderer.mjs';"), 'import');
     assert.equal(app.split('useTemplateRenderer(').length - 1, 1, 'exactly one composable call per setup()');
-    assert.ok(app.includes('const { renderMarkdown, messageUsesWideLayout, clearRenderCaches } = useTemplateRenderer({'), 'destructures at the wiring site');
+    assert.ok(app.includes('const { renderMarkdown, renderMarkdownDocked, messageUsesWideLayout, messageUsesHtmlFrame, messageHasUiTemplateBlocks, clearRenderCaches } = useTemplateRenderer({'), 'destructures at the wiring site');
     // the invalidation watcher stays in app.mjs and calls the returned helper
     assert.ok(app.includes("watch(() => [settings.disableImages, regexScripts.value], () => {\n            clearRenderCaches();\n        }, { deep: true });"));
     // consumers (MessageList etc.) keep reading renderMarkdown/messageUsesWideLayout from ctx

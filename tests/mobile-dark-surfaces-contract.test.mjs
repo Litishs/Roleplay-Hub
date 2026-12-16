@@ -42,7 +42,8 @@ test('every forced-light mobile surface has a dark counterpart', async () => {
         '.msg-name-tag': 'rgb(var(--bg-surface) / 0.7)',
         '.typing-bubble': 'rgb(var(--bg-surface) / 0.88)',
         '.typing-timer-badge': 'rgb(var(--bg-surface) / 0.7)',
-        '.input-island': 'rgb(var(--bg-surface) / 0.9)',
+        // a full-width bar since 2026-12-13: opaque, nothing may scroll through it
+        '.input-island': 'rgb(var(--bg-surface))',
         '.wi-footer': 'rgb(var(--bg-gray-50) / 0.95)',
         '.toast-item': 'rgb(var(--bg-surface) / 0.97)'
     };

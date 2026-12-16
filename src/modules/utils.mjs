@@ -278,6 +278,12 @@ export const isEditableElement = (el) => {
 // app.mjs 的 handleExecutableFrameMessage 校验。
 export const EXECUTABLE_FRAME_CHANNEL = 'rph-executable-frame';
 
+// 宿主 → 卡片方向的消息标识（卡片侧同样由 buildExecutableHtmlDocument 注入，
+// 宿主侧见 app.mjs 的 remeasureExecutableFrames）。目前只有一种消息：remeasure，
+// 让卡片立刻重量一次高度——页面从隐藏恢复可见时宿主会广播它，因为卡片自己的
+// 触发时机（load / resize / visibilitychange）在不产帧的环境里可能一个都没跑。
+export const EXECUTABLE_HOST_CHANNEL = 'rph-executable-host';
+
 // 角色卡 / UI 模板 executable-html iframe 的统一 sandbox（app.mjs 与
 // ui-template-frame.mjs 共用这一份字面量）。刻意不含 allow-same-origin：
 // srcdoc 文档本来会继承父文档的源，配上 allow-scripts 等于完全没有隔离——
@@ -329,37 +335,51 @@ export const buildExecutableHtmlDocument = (rawHtml, options = {}) => {
                     };
 
                     let lastHeight = 0;
-                    let isUpdating = false;
+                    let rafPending = false;
+                    // Measured on the spot. A host that is not producing frames
+                    // (a hidden tab, a throttled preview pane, a frame the host
+                    // stopped rendering) never ticks requestAnimationFrame, and a
+                    // report that waits for one never leaves — the card then sits
+                    // at the frame's default height for good. The frame callback
+                    // only adds a second pass once the card has laid out.
+                    function measureHeight() {
+                        var body = document.body;
+                        var html = document.documentElement;
+                        if (!body || !html) return;
+                        var maxBottom = 0;
+                        for (var i = 0; i < body.children.length; i++) {
+                            var child = body.children[i];
+                            if (child.tagName === 'SCRIPT' || child.tagName === 'STYLE' || child.tagName === 'LINK') continue;
+                            var style = window.getComputedStyle(child);
+                            if (style.position === 'fixed') continue;
+                            var rect = child.getBoundingClientRect();
+                            var itemMax = Math.max(rect.bottom, child.offsetTop + child.offsetHeight);
+                            if (itemMax > maxBottom) maxBottom = itemMax;
+                        }
+                        var bodyStyle = window.getComputedStyle(body);
+                        var marginBottom = parseFloat(bodyStyle.marginBottom) || 0;
+                        var newHeight = Math.max(maxBottom + marginBottom, body.scrollHeight) + 4;
+                        if (Math.abs(newHeight - lastHeight) > 0) {
+                            lastHeight = newHeight;
+                            postToHost({ type: 'height', value: newHeight });
+                        }
+                    }
                     function updateHeight() {
-                        if (isUpdating) return;
-                        isUpdating = true;
+                        measureHeight();
+                        if (rafPending) return;
+                        rafPending = true;
                         requestAnimationFrame(function() {
-                            var body = document.body;
-                            var html = document.documentElement;
-                            if (!body || !html) {
-                                isUpdating = false;
-                                return;
-                            }
-                            var maxBottom = 0;
-                            for (var i = 0; i < body.children.length; i++) {
-                                var child = body.children[i];
-                                if (child.tagName === 'SCRIPT' || child.tagName === 'STYLE' || child.tagName === 'LINK') continue;
-                                var style = window.getComputedStyle(child);
-                                if (style.position === 'fixed') continue;
-                                var rect = child.getBoundingClientRect();
-                                var itemMax = Math.max(rect.bottom, child.offsetTop + child.offsetHeight);
-                                if (itemMax > maxBottom) maxBottom = itemMax;
-                            }
-                            var bodyStyle = window.getComputedStyle(body);
-                            var marginBottom = parseFloat(bodyStyle.marginBottom) || 0;
-                            var newHeight = Math.max(maxBottom + marginBottom, body.scrollHeight) + 4;
-                            if (Math.abs(newHeight - lastHeight) > 0) {
-                                lastHeight = newHeight;
-                                postToHost({ type: 'height', value: newHeight });
-                            }
-                            isUpdating = false;
+                            rafPending = false;
+                            measureHeight();
                         });
                     }
+                    // The host asks for a fresh measurement when it cannot know
+                    // whether this frame's own triggers ran — a page shown again
+                    // after being hidden, for one. Any other message is ignored.
+                    window.addEventListener('message', function(event) {
+                        var data = event.data;
+                        if (data && data.source === ${JSON.stringify(EXECUTABLE_HOST_CHANNEL)} && data.type === 'remeasure') updateHeight();
+                    });
 
                     // 卡片内输入框聚焦时宿主要收起底部聊天输入栏，避免遮挡。父文档收不到
                     // iframe 内的 focus 事件，所以在这里监听后上报。
@@ -385,6 +405,22 @@ export const buildExecutableHtmlDocument = (rawHtml, options = {}) => {
                         setTimeout(updateHeight, 200);
                         setTimeout(updateHeight, 1000);
                     });
+                    // A frame RE-created by the host (the status dock lifting a
+                    // card out and putting it back; a branch switch re-rendering
+                    // the log) can reach readyState complete without ever firing
+                    // its load event — verified on a real browser 2026-12-15:
+                    // the document parses, the shim runs, but the load-gated
+                    // chain never fires, so the host never hears a height and
+                    // the card sits at the iframe default, clipped and blank.
+                    // These timer retries do not depend on the load event; the
+                    // early ones may report the empty parse (~4px, which the
+                    // host ignores), the later ones report the laid-out card.
+                    setTimeout(updateHeight, 60);
+                    setTimeout(updateHeight, 300);
+                    setTimeout(updateHeight, 1200);
+                    // A window measured while occluded (rAF never ticked, the posts
+                    // above never ran) re-measures when it becomes visible again.
+                    document.addEventListener('visibilitychange', updateHeight);
                     window.addEventListener('resize', updateHeight);
                     window.addEventListener('click', function(event) {
                         var slashTarget = event.target && event.target.closest && event.target.closest('[data-slash]');

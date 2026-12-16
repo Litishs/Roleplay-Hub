@@ -33,8 +33,10 @@ export const SCOPED_KEY_FAMILIES = [
     'memory_ledger'
 ];
 
-// Character-level (not chat-scope-level) keys, scoped by character uuid.
-export const CHARACTER_KEYS = ['branches'];
+// Character-level (not chat-scope-level) keys, scoped by character uuid:
+// story branch state, and the card's view preferences (status dock switch).
+// Both are the card's own, so neither splits per chat scope.
+export const CHARACTER_KEYS = ['branches', 'view_prefs'];
 
 // Memory families a chat clear must drop: the chat itself is replaced
 // authoritatively (replaceChat — not a key delete) and the v4-legacy

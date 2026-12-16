@@ -96,6 +96,10 @@ export function useCardOperations(deps) {
         readStoryBranchesForCharacter,
         applyStoryBranchState,
         getCombinedWorldInfo,
+        // status dock: the card-level view preference. Optional so older
+        // fixtures keep working.
+        preloadCardViewPrefs,
+        copyCardViewPrefs,
     } = deps;
 
         const createNewCharacter = () => {
@@ -219,6 +223,9 @@ export function useCardOperations(deps) {
             delete copy.favoriteAt;
             copy.name = `${char.name || '未命名角色'}·副本`;
             characters.value.push(copy);
+            // The copy keeps the source card's view preferences (status dock).
+            // Awaited: the switch below reads the copy's preference.
+            if (copyCardViewPrefs) await copyCardViewPrefs(char.uuid, copy.uuid);
             // Same flow as importCharacter: land in the copy's chat right away.
             await selectCharacter(characters.value.length - 1, true);
         };
@@ -348,6 +355,9 @@ export function useCardOperations(deps) {
             let loadedChatHistory;
             let loadedBranchState;
             let initialBranchScopeId = null;
+            // Status dock: the card's view preference is read alongside the
+            // chat, so the dock state is known before the log renders.
+            const viewPrefsReady = preloadCardViewPrefs ? preloadCardViewPrefs(char) : null;
             try {
                 if (!char.uuid) {
                     char.uuid = generateUUID();
@@ -359,6 +369,7 @@ export function useCardOperations(deps) {
                 loadedBranchState = await readStoryBranchesForCharacter(char);
                 initialBranchScopeId = getStoryBranchScopeId(char.uuid, loadedBranchState.activeBranchId);
                 loadedChatHistory = await loadStoredChatHistory(char, index, initialBranchScopeId);
+                if (viewPrefsReady) await viewPrefsReady;
             } catch (error) {
                 abortEarlyPagePush?.();
                 console.error('Error loading chat history:', error);

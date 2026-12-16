@@ -249,9 +249,50 @@ const countLines = async (path) => {
 // conversation-row hover block aligned to the repo-wide compound query
 // (one comment line in styles.css) and the T1 transitional whitelist
 // emptied for good (the is-active mirror moved to the permanent list).
+// 2026-12-13 (status dock): app.mjs 12037 → 12085 (+48) — wiring only: the
+// composable call and its context spread, the back-button stack entry, the
+// renderer's new members, the panel names written next to uiTemplateBlocks,
+// the two card-operations deps and the log's two render-window loaders. The
+// rules and the orchestration live in
+// modules/status-dock.mjs and composables/useStatusDock.mjs (unbudgeted) and
+// the markup in components/chat/StatusDockSheet.vue (unbudgeted).
+// styles.css 6532 → 6941 (+409) — the status dock sheet (surface, handle,
+// title row, tabs, card area, skeleton, pointer strip), the in-flow spacer that
+// pushes the log, the name-row toggle and its states, the composer's unread
+// dot and the row flash.
+// 2026-12-13 (status dock, review on a real send): styles.css 6941 → 6963
+// (+22) — the title row from three tabs on: the floor chip reduced to its
+// number, the row's and the tabs' tighter padding.
+// 2026-12-16 (status dock polish): styles.css 6963 → 6974 (+11) — the chevron's
+// disabled look on a floor without a card, room for a long tab name beside a
+// short one (and the floor chip giving up its words for it), and the "no card
+// here" line in the card area is gone (such a floor is the bar alone).
+// 2026-12-15 (status dock review): styles.css 6941 → 6963 (+22) — the floor
+// number under each message's avatar, plus its immersive-mode placement on
+// the bubble's top edge (the maintainer's call; the count agrees with the
+// dock's floor chip).
+// 2026-12-14 (status dock review): styles.css 6989 → 6941 (-48) — the name-row
+// dock toggle is gone (the composer's tool-strip entry is the one control now),
+// and the bar's bottom padding grows to 0.875rem: 6px read as the safe area
+// gone on a 3-button-nav phone (device finding), the island had left ~18px.
+// 2026-12-13 (status dock review): styles.css 6963 → 6989 (+26) — the composer
+// as a fixed bottom bar instead of a floating island: the bar's padding and top
+// hairline, the keyboard lift split off the solid-tier fill, the island's card
+// chrome (border, radius, shadow, ring) removed from the compensation rules.
+// 2026-12-15 (status dock off path): app.mjs 12085 → 12086 (+1 — showToast joins
+// toasts in the context return, so the composer's components can raise toasts;
+// the entry's long-press off path confirms with one).
+// 2026-12-15 (undock card heights): app.mjs 12086 → 12093 (+7 — the frame height
+// report gains a floor: the empty parse report (4px) is refused, so a re-created
+// frame can never be pinned to 4px and throttled out of rendering; see
+// rich-text-iframe-contract for the shim half of the fix).
+// 2026-12-15 (blank cards): app.mjs 12093 → 12108 (+15 — the host asks every
+// card frame for a fresh height when the page is shown again: a hidden page
+// produces no frames, so a card mounted or restored meanwhile may never have
+// reported one).
 const BUDGETS = [
-    ['src/modules/app.mjs', 12037],
-    ['assets/css/styles.css', 6532],
+    ['src/modules/app.mjs', 12108],
+    ['assets/css/styles.css', 6974],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 416],
 ];
@@ -272,8 +313,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12037],
-        ['assets/css/styles.css', 6532],
+        ['src/modules/app.mjs', 12108],
+        ['assets/css/styles.css', 6974],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 416],
     ]);

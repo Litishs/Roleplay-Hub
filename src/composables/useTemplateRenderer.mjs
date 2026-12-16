@@ -7,6 +7,10 @@
 // messageUsesWideLayout) and renderMarkdown itself (regex display pass, controlled
 // srcdoc frame rebuilding, DOMPurify sanitization, marked parsing).
 //
+// renderMarkdownDocked is the second entry point over the same pipeline: it
+// returns the text with its standalone HTML documents lifted out as card
+// sources, for the status dock (modules/status-dock.mjs).
+//
 // Pattern contract (locked by tests/composables-contract.test.mjs):
 // - deps-injecting logic factory: app.mjs passes the collaborators (processRegex,
 //   createExecutableHtmlIframe, isMessageThinkingOrRunning, settings, regexScripts,
@@ -132,23 +136,56 @@ export function useTemplateRenderer(deps) {
             && activeUiTemplates.value.length > 0
         );
 
+        // While the status dock shows a message's cards they are no longer inside
+        // the bubble, so they must not widen it. deps.statusDockActive is a
+        // getter: the renderer is built before the dock state exists.
         const messageUsesWideLayout = (msg) => {
             if (!msg) return false;
+            const cardsDocked = !!(deps.statusDockActive && deps.statusDockActive());
             return !!(
                 msg.reasoning
                 || parseCot(msg.content || '', !isMessageThinkingOrRunning(msg)).cot
                 || (Array.isArray(msg.toolCalls) && msg.toolCalls.length > 0)
                 || msg.isEditing_Message
-                || messageUsesHtmlFrame(msg)
-                || messageHasUiTemplateBlocks(msg)
-                || messageHasPendingUiTemplate(msg)
+                || (!cardsDocked && (
+                    messageUsesHtmlFrame(msg)
+                    || messageHasUiTemplateBlocks(msg)
+                    || messageHasPendingUiTemplate(msg)
+                ))
             );
         };
 
-        const renderMarkdown = (text, role = 'assistant', skipRegex = false, cacheable = true) => {
-            if (!text) return '';
+        /* Two entry points over one pipeline (status dock):
+         *   renderMarkdown(text, ...)       -> string, cards inline (unchanged).
+         *   renderMarkdownDocked(text, ...) -> { html, cards, blank }. The HTML the
+         *     model wrote as a standalone document (a whole page, a ```html block,
+         *     a page that markdown had escaped) is lifted out of the text and
+         *     returned as card sources instead of becoming an iframe in place;
+         *     the rest renders exactly like the text around that card did.
+         * Both share one cache key per input, so a message read by the log and by
+         * the dock is parsed once. An entry is either the inline string or the
+         * docked object; a caller needing the other shape re-renders.
+         * What stays inline in both modes: HTML the model wrote as part of its
+         * prose (raw widgets, <iframe srcdoc> tags) and the scripted blocks the
+         * display-regex pass produces. Only unambiguous "this is a document"
+         * output is docked. */
+        const dockedEmpty = () => ({ html: '', cards: [], blank: false });
+        const bodyHasVisibleContent = (body) => {
+            if (!body) return false;
+            const probe = body.cloneNode(true);
+            probe.querySelectorAll('style, script').forEach((node) => node.remove());
+            return !!(probe.textContent || '').trim()
+                || !!probe.querySelector('img, video, audio, picture, svg, canvas, iframe, hr, table, input, button');
+        };
+
+        const renderMarkdownInternal = (text, role, skipRegex, cacheable, sink) => {
+            if (!text) return sink ? dockedEmpty() : '';
             const cacheKey = `${role}_${skipRegex}_${text}`;
-            if (cacheable && renderMarkdownCache.has(cacheKey)) return renderMarkdownCache.get(cacheKey);
+            if (cacheable && renderMarkdownCache.has(cacheKey)) {
+                const cached = renderMarkdownCache.get(cacheKey);
+                // One key, two shapes: the inline string and the docked object.
+                if (sink ? (cached && typeof cached === 'object') : typeof cached === 'string') return cached;
+            }
 
             let processed = text;
             // [M12] markers are square brackets, which display regexes like to
@@ -167,6 +204,11 @@ export function useTemplateRenderer(deps) {
             const finalize = (key, html, cacheableFlag) => {
                 const decorated = role === 'assistant' ? decorateMemoryCitationsHtml(html) : html;
                 return cacheRenderedMarkdown(key, decorated, cacheableFlag);
+            };
+            // Docked twin of finalize: the text without its cards, plus the cards.
+            const finishDocked = (key, html, blank, cacheableFlag) => {
+                const decorated = role === 'assistant' ? decorateMemoryCitationsHtml(html) : html;
+                return cacheRenderedMarkdown(key, { html: decorated, cards: sink.slice(), blank }, cacheableFlag);
             };
             const createIframe = (rawHtml, options = {}) => createExecutableHtmlIframe(
                 rawHtml,
@@ -239,6 +281,19 @@ export function useTemplateRenderer(deps) {
             const htmlMatch = trimmed.match(htmlDocPattern);
             const containsHtmlDoc = !!htmlMatch;
 
+            // What may leave the text for the dock is decided on the text as
+            // the model wrote it, before the display regexes ran. A regex can
+            // write a whole page into the log (a card's opening console, a
+            // generated panel): that page is the card author's inline UI and
+            // stays in the log, where it renders exactly as it does without
+            // the dock. Only a document the model itself put there is lifted
+            // (2026-12-16, the maintainer's call — a card whose greeting is a
+            // regex-made page had it leave the log for the dock, behind a
+            // "card only" line).
+            const rawTrimmed = text.trim();
+            const modelWroteDoc = !!skipRegex || htmlDocPattern.test(rawTrimmed);
+            const modelWroteMarkup = !!skipRegex || rawTrimmed.includes('```') || /<[a-zA-Z!/]/.test(rawTrimmed);
+
             // If it looks like a full HTML document, extract and render it in an iframe
             // We check !trimmed.includes('```') to avoid rendering code blocks that the user intended to display as code
             if (containsHtmlDoc && !trimmed.includes('```')) {
@@ -269,7 +324,11 @@ export function useTemplateRenderer(deps) {
                     resultHtml += sanitizeWithControlledSrcdocFrames(marked.parse(preText));
                 }
 
-                // 2. Render Iframe (HTML Card)
+                // 2. Render Iframe (HTML Card). Docked only when the model
+                // wrote the document; a regex-made one stays inline.
+                if (sink && modelWroteDoc) {
+                    sink.push(htmlContent);
+                } else {
                 const container = document.createElement('div');
                 container.className = 'html-card-container';
                 // Remove bottom margin to align with bubble bottom
@@ -279,12 +338,14 @@ export function useTemplateRenderer(deps) {
                 container.style.marginBottom = '-1px'; // Slight pull to cover border if any
                 container.appendChild(createIframe(htmlContent));
                 resultHtml += container.outerHTML;
+                }
 
                 // 3. Render Post-text (Markdown)
                 if (postText.trim()) {
                     resultHtml += sanitizeWithControlledSrcdocFrames(marked.parse(postText));
                 }
 
+                if (sink) return finishDocked(cacheKey, resultHtml, modelWroteDoc && !preText.trim() && !postText.trim(), cacheable);
                 return finalize(cacheKey, resultHtml, cacheable);
             }
 
@@ -296,6 +357,14 @@ export function useTemplateRenderer(deps) {
             if (startsWithBlockHtml && !trimmed.includes('```')) {
                 // Directly sanitize and return, skipping Markdown parsing
                 const result = sanitizeWithControlledSrcdocFrames(processed);
+                // The docked twin of this path. Inline markup carries no document
+                // to lift (a whole page was caught above), so it is the body
+                // itself. Returning the inline string to the docked caller too
+                // made the log read every such reply as "nothing but a card":
+                // with the status dock on, all prose a display regex wraps in
+                // block markup vanished from the log (2026-12-15, maintainer's
+                // card with 39 display regexes; error replies went the same way).
+                if (sink) return finishDocked(cacheKey, result, false, cacheable);
                 return finalize(cacheKey, result, cacheable);
             }
 
@@ -345,12 +414,18 @@ export function useTemplateRenderer(deps) {
                         const looksLikeHtml = matchesHtmlBlockStart(rawHtml);
 
                         if (isHtmlClass || looksLikeHtml) {
-                            const iframe = createIframe(rawHtml);
                             const preTag = block.parentElement;
-                            if (preTag && preTag.parentNode) {
-                                preTag.parentNode.replaceChild(iframe, preTag);
-                                modified = true;
+                            if (!preTag || !preTag.parentNode) return;
+                            // Docked only when the model wrote the block; one a
+                            // regex made stays inline, as without the dock.
+                            if (sink && modelWroteMarkup) {
+                                // Docked: the block leaves the text and becomes a card source.
+                                preTag.parentNode.removeChild(preTag);
+                                sink.push(rawHtml);
+                            } else {
+                                preTag.parentNode.replaceChild(createIframe(rawHtml), preTag);
                             }
+                            modified = true;
                         }
                     });
                 }
@@ -360,12 +435,14 @@ export function useTemplateRenderer(deps) {
                 if (paragraphs.length > 0) {
                     paragraphs.forEach(p => {
                         const rawHtml = p.textContent || '';
-                        if (matchesHtmlBlockStart(rawHtml)) {
-                            const iframe = createIframe(rawHtml);
-                            if (p.parentNode) {
-                                p.parentNode.replaceChild(iframe, p);
-                                modified = true;
+                        if (matchesHtmlBlockStart(rawHtml) && p.parentNode) {
+                            if (sink && modelWroteMarkup) {
+                                p.parentNode.removeChild(p);
+                                sink.push(rawHtml);
+                            } else {
+                                p.parentNode.replaceChild(createIframe(rawHtml), p);
                             }
+                            modified = true;
                         }
                     });
                 }
@@ -387,14 +464,25 @@ export function useTemplateRenderer(deps) {
 
                 if (modified) {
                     const result = doc.body.innerHTML;
+                    // Docked: a body that showed nothing but its cards is flagged blank.
+                    if (sink) return finishDocked(cacheKey, result, !bodyHasVisibleContent(doc.body), cacheable);
                     return finalize(cacheKey, result, cacheable);
                 }
             } catch (e) {
                 console.error('Error rendering HTML preview:', e);
             }
 
+            if (sink) return finishDocked(cacheKey, html, false, cacheable);
             return finalize(cacheKey, html, cacheable);
         };
 
-    return { renderMarkdown, messageUsesWideLayout, clearRenderCaches };
+        const renderMarkdown = (text, role = 'assistant', skipRegex = false, cacheable = true) =>
+            renderMarkdownInternal(text, role, skipRegex, cacheable, null);
+
+        const renderMarkdownDocked = (text, role = 'assistant', skipRegex = false, cacheable = true) => {
+            const cards = [];
+            return renderMarkdownInternal(text, role, skipRegex, cacheable, cards);
+        };
+
+    return { renderMarkdown, renderMarkdownDocked, messageUsesWideLayout, messageUsesHtmlFrame, messageHasUiTemplateBlocks, clearRenderCaches };
 }

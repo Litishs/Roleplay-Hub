@@ -122,6 +122,7 @@ import CharacterInfo from '../components/chat/CharacterInfo.vue';
 import MessageList from '../components/chat/MessageList.vue';
 import MessageInput from '../components/chat/MessageInput.vue';
 import ConversationList from '../components/chat/ConversationList.vue';
+import StatusDockSheet from '../components/chat/StatusDockSheet.vue';
 
 // Phase 4.2 build optimization: view panels only render behind
 // `v-if="currentView === ..."` (index.html), so they are async components and
@@ -159,6 +160,7 @@ import { useApiConfig } from '../composables/useApiConfig.mjs';
 import { useChatState } from '../composables/useChatState.mjs';
 import { useMessageSender } from '../composables/useMessageSender.mjs';
 import { useTemplateRenderer } from '../composables/useTemplateRenderer.mjs';
+import { useStatusDock } from '../composables/useStatusDock.mjs';
 import { useCardOperations } from '../composables/useCardOperations.mjs';
 import { useUiTemplatePipeline } from '../composables/useUiTemplatePipeline.mjs';
 import { useActiveToolPipeline } from '../composables/useActiveToolPipeline.mjs';
@@ -169,7 +171,7 @@ import { useRegexPipeline } from '../composables/useRegexPipeline.mjs';
 import { useStoryBranching } from '../composables/useStoryBranching.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
-import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizePresetRole, normalizeTavilyExtractUrl, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripActiveToolCallsFromAssistant, stripCodeBlocksForToolDetection, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
+import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizePresetRole, normalizeTavilyExtractUrl, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripActiveToolCallsFromAssistant, stripCodeBlocksForToolDetection, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, trimMemoryText } from './memory-utils.mjs';
 import { buildBalanceRequests, evaluateBalanceGuard, formatBalance, isBalanceStale, parseBalanceResponses, resolveBalanceProfile } from './provider-balance.mjs';
@@ -180,7 +182,7 @@ const __app = createApp({
         CharacterPanel: AsyncCharacterPanel, GeneratorPanel: AsyncGeneratorPanel, SquarePanel: AsyncSquarePanel, NovelPanel: AsyncNovelPanel, SettingsPanel: AsyncSettingsPanel, PluginsPanel: AsyncPluginsPanel, PresetsPanel: AsyncPresetsPanel, UiTemplatePanel: AsyncUiTemplatePanel, RegexPanel: AsyncRegexPanel, ToolsPanel: AsyncToolsPanel, UsageStatsPanel: AsyncUsageStatsPanel, ApiConfigPage: AsyncApiConfigPage, MemoryPanel: AsyncMemoryPanel, AboutPanel: AsyncAboutPanel, WorldInfoPanel,
         UiTemplatePending, EmbeddedViewContent, GenerationTimer, SettingsPageHeader,
         SideNav, BottomTabBar, WorkshopHubPanel, ExtensionsHubPanel, ToastNotification, ConfirmDialog, ModalDialog,
-        CharacterInfo, MessageList, MessageInput, ConversationList,
+        CharacterInfo, MessageList, MessageInput, ConversationList, StatusDockSheet,
         CustomSelect: RPHubCustomSelect,
         UiTemplateFrame: UiTemplateFrame,
         'settings-page-header': SettingsPageHeader,
@@ -194,6 +196,7 @@ const __app = createApp({
         'character-info': CharacterInfo,
         'message-list': MessageList,
         'message-input': MessageInput,
+        'status-dock-sheet': StatusDockSheet,
         'conversation-list': ConversationList,
         'side-nav': SideNav,
         'bottom-tab-bar': BottomTabBar,
@@ -3844,6 +3847,12 @@ const __app = createApp({
 
         // 角色卡 iframe 上报值的封顶（不可信输入，见 runtime-policy.mjs）。
         const EXECUTABLE_FRAME_MAX_HEIGHT = RPHRuntimePolicy.limits.frameMaxHeight;
+        // 上报值的下限：卡片正文还没解析完时空报（shim 的 +4 兜底，即 4px）。把空报
+        // 当真会引发死亡螺旋——帧被压到 4px 后宿主不再渲染它，rAF 停摆，后续真报
+        // 永远发不出来，卡片就永远不可见（2026-12-15 状态栏坞关坞重建帧实测）。
+        // 忽略空报让帧停在挂载高度上等真报；24 与坞侧 minFittedCardHeight 同语义
+        // （低于它的卡高不可信）。
+        const EXECUTABLE_FRAME_MIN_REPORT = 24;
         const EXECUTABLE_FRAME_MAX_SLASH_LENGTH = RPHRuntimePolicy.limits.frameSlashMaxLength;
 
         // 把 event.source 反查回具体的卡片 iframe。这一步同时也是鉴权：只有当前文档里
@@ -3870,6 +3879,8 @@ const __app = createApp({
                 if (frame.hasAttribute('data-rph-fixed-height')) return;
                 const height = Number(data.value);
                 if (!Number.isFinite(height) || height <= 0) return;
+                // 空报（正文未解析完，恒为 4）不落地：见 EXECUTABLE_FRAME_MIN_REPORT。
+                if (height < EXECUTABLE_FRAME_MIN_REPORT) return;
                 frame.style.height = `${Math.min(EXECUTABLE_FRAME_MAX_HEIGHT, Math.round(height))}px`;
                 return;
             }
@@ -4084,17 +4095,22 @@ const __app = createApp({
                 ? chatHistory.value.find(msg => msg && msg.role === 'assistant' && msg.id === targetMessageId)
                 : getLastAssistantMessage();
             if (!targetMessage) return false;
-            const top = activeUiTemplates.value
-                .filter(template => template.placement === 'top' && !excludeTemplateIds.has(template.id))
-                .map(renderUiTemplateHtml)
-                .filter(Boolean);
-            const bottom = activeUiTemplates.value
-                .filter(template => template.placement === 'bottom' && !excludeTemplateIds.has(template.id))
-                .map(renderUiTemplateHtml)
-                .filter(Boolean);
+            // Each panel keeps its template name next to its markup (same index),
+            // so the status dock can label it; older histories without the names
+            // fall back to a positional label.
+            const panels = (placement) => activeUiTemplates.value
+                .filter(template => template.placement === placement && !excludeTemplateIds.has(template.id))
+                .map(template => ({ html: renderUiTemplateHtml(template), name: template.name || '' }))
+                .filter(panel => panel.html);
+            const topPanels = panels('top');
+            const bottomPanels = panels('bottom');
+            const top = topPanels.map(panel => panel.html);
+            const bottom = bottomPanels.map(panel => panel.html);
             targetMessage.uiTemplateBlocks = {
                 top,
                 bottom,
+                topNames: topPanels.map(panel => panel.name),
+                bottomNames: bottomPanels.map(panel => panel.name),
                 updatedAt: Date.now()
             };
             return top.length > 0 || bottom.length > 0;
@@ -8863,19 +8879,50 @@ const __app = createApp({
 
         // Markdown/template rendering lives in useTemplateRenderer (Phase 2.2);
         // called here because isMessageThinkingOrRunning (above) is one of its deps.
-        const { renderMarkdown, messageUsesWideLayout, clearRenderCaches } = useTemplateRenderer({
+        const { renderMarkdown, renderMarkdownDocked, messageUsesWideLayout, messageUsesHtmlFrame, messageHasUiTemplateBlocks, clearRenderCaches } = useTemplateRenderer({
             processRegex,
             createExecutableHtmlIframe,
             isMessageThinkingOrRunning,
             settings,
             regexScripts,
             uiTemplateUpdateStatus,
-            activeUiTemplates
+            activeUiTemplates,
+            // A getter: the dock state is built right below, after the renderer.
+            statusDockActive: () => statusDock.statusDockEnabled.value
         });
 
         watch(() => [settings.disableImages, regexScripts.value], () => {
             clearRenderCaches();
         }, { deep: true });
+
+        // Status dock (composables/useStatusDock.mjs): the per-card home for the
+        // cards a reply carries. Its members are spread into the setup context
+        // further down, so the log, the composer and the sheet read them from
+        // inject("appContext"). getMainText closes over the two helpers declared
+        // near the end of setup, which is fine: it only runs at render time.
+        const statusDock = useStatusDock({
+            chatHistory,
+            currentCharacter,
+            activeStoryBranchId,
+            chatContainer,
+            isGenerating,
+            isRemoteGenerating,
+            isReceiving,
+            isMessageThinkingOrRunning,
+            uiTemplateUpdateStatus,
+            activeUiTemplates,
+            isMobileKeyboardOpen,
+            isExternalInputFocused,
+            renderMarkdownDocked,
+            messageUsesHtmlFrame,
+            messageHasUiTemplateBlocks,
+            createExecutableHtmlIframe,
+            getScopedStoredValue,
+            setScopedStoredValue,
+            loadEarlierChatMessages,
+            loadLaterChatMessages,
+            getMainText: (msg) => processMainContent(parseMessageCot(msg).main, false).text
+        });
 
         const isThinkingSummaryOpen = (message) => {
             if (message?.isSummaryOpen !== undefined) return message.isSummaryOpen !== false;
@@ -10278,6 +10325,10 @@ const __app = createApp({
             readStoryBranchesForCharacter,
             applyStoryBranchState,
             getCombinedWorldInfo,
+            // status dock: the card-level view preference is read ahead of a
+            // switch and copied when a card is duplicated
+            preloadCardViewPrefs: statusDock.preloadCardViewPrefs,
+            copyCardViewPrefs: statusDock.copyCardViewPrefs,
         });
 
         // Import/export pipeline lives in useDataIO (Phase 2.2); called here after
@@ -10655,6 +10706,8 @@ const __app = createApp({
                 // own cancel/close buttons.
                 const backOverlayStack = [
                     [() => showConfirmModal.value, () => { showConfirmModal.value = false; }],
+                    // The status dock is not a modal: one press closes it outright.
+                    [() => statusDock.statusDockOpen.value, () => statusDock.closeStatusDockSheet()],
                     [() => showStoryBranchNameEditor.value, () => { showStoryBranchNameEditor.value = false; }],
                     [() => showStoryBranchModal.value, () => { showStoryBranchModal.value = false; }],
                     [() => showContextViewerModal.value, () => { showContextViewerModal.value = false; }],
@@ -11173,6 +11226,21 @@ const __app = createApp({
             // 在 handleExecutableFrameMessage 里校验来源窗口。
             window.addEventListener('message', handleExecutableFrameMessage);
 
+            // 页面从隐藏恢复可见时，请每张卡片重量一次高度。隐藏期间页面不产帧，
+            // 那段时间里挂上或恢复的卡片（后台到账的回复、坞重新架起的卡）自己的
+            // 触发时机可能一个都没跑到，高度就一直是 iframe 的默认值（2026-12-15
+            // 实测：无人注视的预览面板里，坞卡的 height 停在 auto 半小时）。
+            const remeasureExecutableFrames = () => {
+                document.querySelectorAll('iframe.executable-html-frame').forEach((frame) => {
+                    try {
+                        frame.contentWindow.postMessage({ source: EXECUTABLE_HOST_CHANNEL, type: 'remeasure' }, '*');
+                    } catch (_) { /* a frame between documents has nothing to measure */ }
+                });
+            };
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) remeasureExecutableFrames();
+            });
+
             // --- 消息正文里的 data-slash 按钮 ---
             document.addEventListener('click', handleMarkdownSlashClick);
             // --- 消息正文里的 [M12] 记忆引用角标 ---
@@ -11372,6 +11440,9 @@ const __app = createApp({
         };
 
         const __ctx = {
+            // Status dock members (useStatusDock above), read by the log, the
+            // composer and the sheet through inject("appContext").
+            ...statusDock,
             switchProfile, createNewProfile, deleteProfile, userProfiles, activeProfileId, showProfileDropdown,
             backupInProgress, exportNativeBackup, restoreNativeBackup,
             mediaSweepInProgress, sweepUnusedMediaFromSettings, RPHStorageIsNative,
@@ -11398,7 +11469,7 @@ const __app = createApp({
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,
             getToolCallModeText, hasThinkingOrTools, isMessageThinkingOrRunning, isThinkingSummaryOpen, toggleThinkingSummary, markThinkingSummaryDetailOpened, getTimelineSteps,
             chatRoundStats, conversationBodyLength, summaryCompressedBodyLength,
-            editingCharacter, editingPreset, editingUiTemplate, toasts, chatContainer, isChatFullscreen, isMobileKeyboardOpen, isExternalInputFocused, inputBox, messageElements,
+            editingCharacter, editingPreset, editingUiTemplate, toasts, showToast, chatContainer, isChatFullscreen, isMobileKeyboardOpen, isExternalInputFocused, inputBox, messageElements,
             isGeneratorLoading, generatorUrl, onGeneratorLoad, // Generator exports
             isSquareLoading, squareUrl, onSquareLoad, openSquareExternally, // Square exports
             isNovelLoading, novelUrl, onNovelLoad, // Novel exports
@@ -11752,7 +11823,7 @@ const __app = createApp({
             createPreset, editPreset, savePreset, deletePreset,
             presetGroups, setActivePresetGroup, createPresetGroup,
             exportPresetsSelection, importPresetGroups, confirmAction,
-            renderMarkdown, messageUsesWideLayout, parseCot, parseMessageCot, closeCharacterEditor: () => showCharacterEditor.value = false,
+            renderMarkdown, messageUsesWideLayout, parseCot, renderMarkdownDocked, parseMessageCot, closeCharacterEditor: () => showCharacterEditor.value = false,
             pluginRegistry, setPluginEnabled, setPluginSetting,
             openExportModal, toggleExportSelection, selectAllExportItems, deselectAllExportItems, confirmExport,
             // Regex Methods
