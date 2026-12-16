@@ -19,6 +19,7 @@
 // Contract locks: tests/composables-contract.test.mjs.
 
 import { generateUUID } from '../modules/utils.mjs';
+import { migrateDetailLevel } from '../modules/memory-detail-levels.mjs';
 
 export function useDataLoader(deps) {
     const {
@@ -401,6 +402,10 @@ export function useDataLoader(deps) {
                 // Load Memory Settings
                 if (savedMemorySettings) Object.assign(memorySettings, savedMemorySettings);
                 normalizeMemorySettings();
+                // M5-C1: one-time, idempotent tier migration — a legacy blob
+                // (no version marker) snaps onto the nearest tier and writes
+                // the marker; already-migrated blobs pass through untouched.
+                migrateDetailLevel(memorySettings);
 
                 if (Array.isArray(savedTokenUsageHistory)) {
                     tokenUsageHistory.value = savedTokenUsageHistory

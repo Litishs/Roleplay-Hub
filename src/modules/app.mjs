@@ -70,6 +70,7 @@ import * as RPHMemorySummary from './memory-summary.mjs';
 import * as RPHMemoryProfile from './memory-profile.mjs';
 import { MIGRATION_NOTICE_KEY, adoptionStats, formatMigrationStatus, hasLegacyContent, scopeMigrationStatus } from './memory-migration.mjs';
 import { VIEW_DEFAULTS, buildMemoryRecall, buildMemoryView } from './memory-view.mjs';
+import { DETAIL_TIER_IDS, DETAIL_TIER_LABELS, applyDetailTier } from './memory-detail-levels.mjs';
 import { buildMemoryCitationItems, stripMemoryCitations } from './memory-citation.mjs';
 import { getToastIcon } from './toast-icons.mjs';
 import { initGlassLens } from './glass-lens.mjs';
@@ -11409,31 +11410,20 @@ const __app = createApp({
         };
 
         const activeKeepFloors = computed(() => memorySettings.keepFloors);
+        // M5-C1: the detail-tier selector writes through to the raw values;
+        // the panel renders the three-way choice and read-only derived rows.
+        const applyMemoryDetailTier = (tierId) => applyDetailTier(memorySettings, tierId);
+        const memoryDetailTierOptions = DETAIL_TIER_IDS.map(id => ({
+            id,
+            name: DETAIL_TIER_LABELS[id].name,
+            description: DETAIL_TIER_LABELS[id].description
+        }));
         const keepFloorsSliderMin = computed(() => MEMORY_KEEP_FLOORS_MIN);
         const keepFloorsSliderMax = computed(() => MEMORY_KEEP_FLOORS_MAX);
-        const keepFloorsSlider = computed({
-            get: () => activeKeepFloors.value,
-            set: (value) => {
-                memorySettings.keepFloors = normalizeKeepFloors(
-                    value,
-                    MEMORY_KEEP_FLOORS_MIN,
-                    MEMORY_KEEP_FLOORS_MAX,
-                    MEMORY_KEEP_FLOORS_DEFAULT
-                );
-            }
-        });
-        const summaryBatchSizeSlider = computed({
-            get: () => memorySettings.summaryBatchSize,
-            set: (value) => {
-                memorySettings.summaryBatchSize = normalizeKeepFloors(
-                    value,
-                    SUMMARY_BATCH_SIZE_MIN,
-                    SUMMARY_BATCH_SIZE_MAX,
-                    SUMMARY_BATCH_SIZE_DEFAULT
-                );
-            }
-        });
-                const tokenUsageTimeRanges = {
+        // M5-C1: the keepFloors / summaryBatchSize slider computeds are gone —
+        // the panel's detail-tier selector writes through via applyDetailTier,
+        // and the derived values render read-only in the advanced fold.
+        const tokenUsageTimeRanges = {
             '24h': 24 * 60 * 60 * 1000,
             '7d': 7 * 24 * 60 * 60 * 1000,
             '30d': 30 * 24 * 60 * 60 * 1000
@@ -11539,7 +11529,8 @@ const __app = createApp({
             diagnosticsFailureRecords, diagnosticsSeverityDotClass, diagnosticsResultLabel, formatDiagnosticsTime, copyDiagnosticsSummary,
             dismissToast, buildDiagnosticsToastAction,
             memoryGraphView, setMemoryGraphView,
-            activeKeepFloors, keepFloorsSlider, keepFloorsSliderMin, keepFloorsSliderMax, summaryBatchSizeSlider,
+            activeKeepFloors, keepFloorsSliderMin, keepFloorsSliderMax,
+            applyMemoryDetailTier, memoryDetailTierOptions,
             // 滑块值映射：4-10 为变量分析消息层数。
             uiTemplateAnalysisDepthSlider: computed({
                 get: () => Math.max(4, Math.min(10, Number(settings.uiTemplateAnalysisDepth) || 4)),

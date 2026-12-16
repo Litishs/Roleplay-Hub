@@ -99,10 +99,89 @@
                                 滚动记忆引擎：原文是唯一真相源，窗口内直接读取原文；窗口外由滚动摘要（长期 + 短期）+ 信息卡（角色状态 / 未决伏笔）+ 手动记忆覆盖，旧对话可经记忆目录按需取回。
                             </div>
                         </div>
-                        <!-- Expandable Settings -->
+                        <!-- Expandable Settings (M5-C1: three main items —
+                             detail tier / context window — plus an advanced
+                             fold for provider, model and the derived raw
+                             values; ruling 3 keeps provider/model editable) -->
                         <div v-if="memorySettings.enabled"
                             class="space-y-3 pt-3 border-t border-gray-100 animate-fade-in">
-                            <div class="space-y-3">
+                            <!-- C1 main: the detail tier. Writes through to
+                                 keepFloors / summaryBatchSize / skeletonWindowTurns;
+                                 the raw values stay the single source of truth. -->
+                            <div class="relative bg-gray-50/60 p-3 rounded-xl border border-gray-100">
+                                <div class="flex justify-between items-center mb-2">
+                                    <div class="relative flex items-center">
+                                        <label class="text-xs font-medium text-gray-500">详细程度</label>
+                                        <button type="button"
+                                            @click.stop="settingsHelpTopic = settingsHelpTopic === 'detailTier' ? '' : 'detailTier'"
+                                            class="settings-help-trigger"
+                                            :class="{ 'is-open': settingsHelpTopic === 'detailTier' }"
+                                            :aria-expanded="settingsHelpTopic === 'detailTier'"
+                                            aria-label="查看详细程度说明">
+                                            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                    d="M9.1 9a3 3 0 115.8 1.1c-.6 1.1-1.9 1.3-2.5 2.2-.3.4-.4.8-.4 1.2M12 17h.01"></path>
+                                            </svg>
+                                        </button>
+                                        <div v-if="settingsHelpTopic === 'detailTier'" class="settings-help-popover is-above">
+                                            <span class="settings-help-popover-content">控制逐字保留的轮数、总结批次与梗概窗长度。切换立即生效并写入该档位的推荐值；窗口外的旧对话始终由滚动摘要覆盖，可经记忆目录取回。</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <button v-for="tier in memoryDetailTierOptions" :key="tier.id" type="button"
+                                        @click="applyMemoryDetailTier(tier.id)"
+                                        :class="memorySettings.detailLevel === tier.id
+                                            ? 'bg-primary-600 text-white border-primary-600'
+                                            : 'bg-white text-gray-600 border-gray-200'"
+                                        class="px-2 py-2 rounded-lg border text-xs font-bold transition-all active:scale-95">
+                                        {{ tier.name }}
+                                    </button>
+                                </div>
+                                <div class="text-[10px] text-gray-400 mt-2">{{ currentDetailTierDescription }}</div>
+                            </div>
+                            <!-- C1 main: the context token budget (moved up from
+                                 the compression block; D1 adds the auto badge). -->
+                            <div class="relative bg-gray-50/60 p-3 rounded-xl border border-gray-100">
+                                <div class="flex justify-between items-center mb-2">
+                                    <div class="relative flex items-center">
+                                        <label class="text-xs font-medium text-gray-500">上下文 Token 预算</label>
+                                        <button type="button"
+                                            @click.stop="settingsHelpTopic = settingsHelpTopic === 'contextBudget' ? '' : 'contextBudget'"
+                                            class="settings-help-trigger"
+                                            :class="{ 'is-open': settingsHelpTopic === 'contextBudget' }"
+                                            :aria-expanded="settingsHelpTopic === 'contextBudget'"
+                                            aria-label="查看上下文预算说明">
+                                            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                    d="M9.1 9a3 3 0 115.8 1.1c-.6 1.1-1.9 1.3-2.5 2.2-.3.4-.4.8-.4 1.2M12 17h.01"></path>
+                                            </svg>
+                                        </button>
+                                        <div v-if="settingsHelpTopic === 'contextBudget'" class="settings-help-popover is-above">
+                                            <span class="settings-help-popover-content">给每轮注入模型的上下文设一个 token 上限（不含输出）。超预算时按顺序收缩：先减自动召回条目，再压缩历史楼层（至少保留 6 楼现场窗口），保证对话质量优先。0 表示不限制。</span>
+                                        </div>
+                                    </div>
+                                    <span
+                                        class="text-xs font-mono text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-100">{{
+                                        settings.contextTokenBudget > 0 ? Number(settings.contextTokenBudget).toLocaleString() + ' tok' : '不限'
+                                        }}</span>
+                                </div>
+                                <input type="range" v-model.number="settings.contextTokenBudget" min="0" max="64000" step="1000"
+                                    class="w-full touch-range cursor-pointer">
+                            </div>
+                            <!-- Advanced fold: provider / model / derived raw
+                                 values / compaction / profile staleness. -->
+                            <button type="button"
+                                @click="showAdvancedMemorySettings = !showAdvancedMemorySettings; settingsHelpTopic = ''"
+                                class="w-full flex items-center justify-between bg-gray-50/60 px-3 py-2.5 rounded-xl border border-gray-100 transition-all active:scale-[0.99]">
+                                <span class="text-xs font-bold text-gray-500">高级设置</span>
+                                <svg class="w-4 h-4 text-gray-400 transition-transform duration-300"
+                                    :class="{ 'rotate-180': showAdvancedMemorySettings }"
+                                    fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                </svg>
+                            </button>
+                            <div v-if="showAdvancedMemorySettings" class="space-y-3">
                                 <div class="bg-gray-50/60 p-3 rounded-xl border border-gray-100">
                                     <label class="text-xs font-medium text-gray-500">记忆供应商（滚动总结）</label>
                                     <custom-select v-model="memorySettings.memoryProviderId" :options="memoryProviderSelectOptions"
@@ -118,61 +197,25 @@
                                     </button>
                                     <div class="text-[10px] text-gray-400 mt-1.5">滚动总结与固定信息卡刷新使用的模型；由记忆供应商提供。</div>
                                 </div>
-                            </div>
-                            <!-- Context Compression Settings -->
-                            <div class="pt-3 border-t border-gray-100 mt-1">
-                                <div class="relative bg-gray-50/60 p-3 rounded-xl border border-gray-100">
-                                    <div class="flex justify-between items-center mb-2">
-                                        <div class="relative flex items-center">
-                                            <label class="text-xs font-medium text-gray-500">保留最近楼层</label>
-                                            <button type="button"
-                                                @click.stop="settingsHelpTopic = settingsHelpTopic === 'keepFloors' ? '' : 'keepFloors'"
-                                                class="settings-help-trigger"
-                                                :class="{ 'is-open': settingsHelpTopic === 'keepFloors' }"
-                                                :aria-expanded="settingsHelpTopic === 'keepFloors'"
-                                                aria-label="查看保留最近楼层说明">
-                                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                        d="M9.1 9a3 3 0 115.8 1.1c-.6 1.1-1.9 1.3-2.5 2.2-.3.4-.4.8-.4 1.2M12 17h.01"></path>
-                                                </svg>
-                                            </button>
-                                            <div v-if="settingsHelpTopic === 'keepFloors'" class="settings-help-popover is-above">
-                                                <span class="settings-help-popover-content">决定最近多少轮原文保留在上下文中（8–40 轮），更早的轮次会由滚动摘要覆盖，可经记忆目录按需取回。数值越大，保留的原文越多、上下文占用也越高。</span>
-                                            </div>
+                                <!-- C1: the raw scheduling values are tier-derived
+                                     now — read-only display, no sliders. -->
+                                <div class="bg-gray-50/60 p-3 rounded-xl border border-gray-100">
+                                    <label class="text-xs font-medium text-gray-500">当前档位参数（由详细程度决定）</label>
+                                    <div class="grid grid-cols-3 gap-2 mt-2 text-center">
+                                        <div class="bg-white/80 border border-gray-200 rounded-lg py-2">
+                                            <div class="text-sm font-mono text-primary-600">{{ memorySettings.keepFloors }} 楼</div>
+                                            <div class="text-[10px] text-gray-400 mt-0.5">逐字保留</div>
                                         </div>
-                                        <span
-                                            class="text-xs font-mono text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-100">{{
-                                            activeKeepFloors + ' 楼'
-                                            }}</span>
-                                    </div>
-                                    <input type="range" v-model.number="keepFloorsSlider" :min="keepFloorsSliderMin" :max="keepFloorsSliderMax" step="2"
-                                        class="w-full touch-range cursor-pointer">
-                                </div>
-                                <div class="relative bg-gray-50/60 p-3 rounded-xl border border-gray-100 mt-2">
-                                    <div class="flex justify-between items-center mb-2">
-                                        <div class="relative flex items-center">
-                                            <label class="text-xs font-medium text-gray-500">总结批次大小</label>
-                                            <button type="button"
-                                                @click.stop="settingsHelpTopic = settingsHelpTopic === 'summaryBatch' ? '' : 'summaryBatch'"
-                                                class="settings-help-trigger"
-                                                :class="{ 'is-open': settingsHelpTopic === 'summaryBatch' }"
-                                                :aria-expanded="settingsHelpTopic === 'summaryBatch'"
-                                                aria-label="查看总结批次大小说明">
-                                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                        d="M9.1 9a3 3 0 115.8 1.1c-.6 1.1-1.9 1.3-2.5 2.2-.3.4-.4.8-.4 1.2M12 17h.01"></path>
-                                                </svg>
-                                            </button>
-                                            <div v-if="settingsHelpTopic === 'summaryBatch'" class="settings-help-popover is-above">
-                                                <span class="settings-help-popover-content">每攒满多少轮窗口外的旧对话就总结一批（4–24 轮）。数值越小总结越频繁、摘要更新越及时，但 API 调用成本越高；数值越大越省，单批内容也越多。</span>
-                                            </div>
+                                        <div class="bg-white/80 border border-gray-200 rounded-lg py-2">
+                                            <div class="text-sm font-mono text-primary-600">{{ memorySettings.summaryBatchSize }} 轮</div>
+                                            <div class="text-[10px] text-gray-400 mt-0.5">总结批次</div>
                                         </div>
-                                        <span class="text-xs font-mono text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-100">
-                                            {{ memorySettings.summaryBatchSize }} 轮/批
-                                        </span>
+                                        <div class="bg-white/80 border border-gray-200 rounded-lg py-2">
+                                            <div class="text-sm font-mono text-primary-600">{{ memorySettings.skeletonWindowTurns }} 轮</div>
+                                            <div class="text-[10px] text-gray-400 mt-0.5">梗概窗</div>
+                                        </div>
                                     </div>
-                                    <input type="range" v-model.number="summaryBatchSizeSlider" min="4" max="24" step="2"
-                                        class="w-full touch-range cursor-pointer">
+                                    <div class="text-[10px] text-gray-400 mt-1.5">逐字窗外的轮次由滚动摘要与逐轮梗概覆盖；梗概窗越短，注入越省。</div>
                                 </div>
                                 <!-- v6 L5: hierarchical compaction (design doc §9.1).
                                          Off = flat ledger; the manual button above
@@ -252,33 +295,6 @@
                                             class="text-xs font-mono text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-100">{{ memorySettings.profileStaleAfter }} 轮</span>
                                     </div>
                                     <input type="range" v-model.number="memorySettings.profileStaleAfter" min="10" max="100" step="5"
-                                        class="w-full touch-range cursor-pointer">
-                                </div>
-                                <div class="relative bg-gray-50/60 p-3 rounded-xl border border-gray-100 mt-2">
-                                    <div class="flex justify-between items-center mb-2">
-                                        <div class="relative flex items-center">
-                                            <label class="text-xs font-medium text-gray-500">上下文 Token 预算</label>
-                                            <button type="button"
-                                                @click.stop="settingsHelpTopic = settingsHelpTopic === 'contextBudget' ? '' : 'contextBudget'"
-                                                class="settings-help-trigger"
-                                                :class="{ 'is-open': settingsHelpTopic === 'contextBudget' }"
-                                                :aria-expanded="settingsHelpTopic === 'contextBudget'"
-                                                aria-label="查看上下文预算说明">
-                                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                        d="M9.1 9a3 3 0 115.8 1.1c-.6 1.1-1.9 1.3-2.5 2.2-.3.4-.4.8-.4 1.2M12 17h.01"></path>
-                                                </svg>
-                                            </button>
-                                            <div v-if="settingsHelpTopic === 'contextBudget'" class="settings-help-popover is-above">
-                                                <span class="settings-help-popover-content">给每轮注入模型的上下文设一个 token 上限（不含输出）。超预算时按顺序收缩：先减自动召回条目，再压缩历史楼层（至少保留 6 楼现场窗口），保证对话质量优先。0 表示不限制。</span>
-                                            </div>
-                                        </div>
-                                        <span
-                                            class="text-xs font-mono text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-100">{{
-                                            settings.contextTokenBudget > 0 ? Number(settings.contextTokenBudget).toLocaleString() + ' tok' : '不限'
-                                            }}</span>
-                                    </div>
-                                    <input type="range" v-model.number="settings.contextTokenBudget" min="0" max="64000" step="1000"
                                         class="w-full touch-range cursor-pointer">
                                 </div>
                             </div>
@@ -854,6 +870,15 @@ export default {
     // 原生 <select> 在 Android 上唤起系统选择弹窗，与全应用风格脱节
     // （2026-12-06 真机反馈）——统一走 CustomSelect。ctx 的供应商选项是
     // {id,name} 形状，换算成 {value,label}；事实卡状态是固定两值。
+    // M5-C1: the advanced fold is panel-local state; the tier description
+    // mirrors the selected row of the app-provided tier options.
+    const showAdvancedMemorySettings = ref(false);
+    const currentDetailTierDescription = computed(() => {
+      const options = ctx.memoryDetailTierOptions || [];
+      const hit = options.find(tier => tier.id === ctx.memorySettings?.detailLevel);
+      return (hit || options[1] || {}).description || '';
+    });
+
     const memoryProviderSelectOptions = computed(() =>
       (ctx.memoryProviderSelectOptions?.value || ctx.memoryProviderSelectOptions || [])
         .map(p => ({ value: p.id, label: p.name })));
@@ -871,6 +896,8 @@ export default {
       factDraft,
       memoryProviderSelectOptions,
       factStatusOptions,
+      showAdvancedMemorySettings,
+      currentDetailTierDescription,
       memoryBudgetRows,
       migrationPercent,
       foldedSourcesOpen,

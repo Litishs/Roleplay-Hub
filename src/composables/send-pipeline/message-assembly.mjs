@@ -286,9 +286,15 @@ export function buildBaseMessages({
             // is frozen between digest landings, so the block stays
             // byte-identical within a batch (prefix-cache friendly) and only
             // re-computes on a landing, together with the rest of the regroup.
+            // M5-C1: the recency window is tier-driven via
+            // memorySettings.skeletonWindowTurns; callers that predate the
+            // tiers (evaluation harnesses) fall back to the historical 30.
             const coveredRangesNow = typeof getCoveredTurnRanges === 'function' ? (getCoveredTurnRanges() || []) : [];
             const coveredUpper = coveredRangesNow.reduce((upper, range) => Math.max(upper, range.toTurn), 0);
-            const skeletonCut = coveredUpper - SKELETON_WINDOW_TURNS;
+            const skeletonWindowTurns = Number(memorySettings.skeletonWindowTurns) > 0
+                ? Math.floor(Number(memorySettings.skeletonWindowTurns))
+                : SKELETON_WINDOW_TURNS;
+            const skeletonCut = coveredUpper - skeletonWindowTurns;
             skeletonText = buildSkeletonBlock({
                 turns: [...skeletonTurnTexts.entries()]
                     .filter(([turn]) => turn > skeletonCut)

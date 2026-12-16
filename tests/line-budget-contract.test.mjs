@@ -323,8 +323,12 @@ const countLines = async (path) => {
 // (steward's net +49 on top), useMessageSender.mjs 878 → 883 (steward's net
 // +5), WorldInfoPanel.vue 416 → 445 (+29); styles.css unchanged at 6974 —
 // the steward never touched it.
+// 2026-12-17 (M5-C1 detail tiers): app.mjs 12157 → 12148 (−9) — the tier
+// wiring (import, applyMemoryDetailTier, tier options, loader migration hook)
+// landed while the two raw slider computeds (keepFloors / summaryBatchSize)
+// left; the panel's detail-tier selector writes through via the module.
 const BUDGETS = [
-    ['src/modules/app.mjs', 12157],
+    ['src/modules/app.mjs', 12148],
     ['assets/css/styles.css', 6974],
     ['src/composables/useMessageSender.mjs', 883],
     ['src/components/views/WorldInfoPanel.vue', 445],
@@ -346,7 +350,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12157],
+        ['src/modules/app.mjs', 12148],
         ['assets/css/styles.css', 6974],
         ['src/composables/useMessageSender.mjs', 883],
         ['src/components/views/WorldInfoPanel.vue', 445],
