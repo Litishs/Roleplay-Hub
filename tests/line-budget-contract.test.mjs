@@ -331,10 +331,17 @@ const countLines = async (path) => {
 // fetch-site window sweep, the settingsState destructure addition and the
 // three budget-row computeds are wiring only; the logic lives in
 // model-context-window.mjs (unbudgeted).
+// 2026-12-17 (M5-D2 cache adaptive): app.mjs 12163 → 12209 (+46) — the
+// recordApiUsage hook (streak fold + downgrade + restore toast), the module
+// import block and the panel's streak computed are wiring; the logic lives
+// in cache-adaptive-tier.mjs (unbudgeted).
+// 2026-12-17 (M5-D2 provider meta): useMessageSender.mjs 883 → 886 (+3) — the
+// chat usage record gains the serving provider id (the streak's key); one
+// comment line plus one field line plus wrap.
 const BUDGETS = [
-    ['src/modules/app.mjs', 12163],
+    ['src/modules/app.mjs', 12209],
     ['assets/css/styles.css', 6974],
-    ['src/composables/useMessageSender.mjs', 883],
+    ['src/composables/useMessageSender.mjs', 886],
     ['src/components/views/WorldInfoPanel.vue', 445],
 ];
 
@@ -354,9 +361,9 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12163],
+        ['src/modules/app.mjs', 12209],
         ['assets/css/styles.css', 6974],
-        ['src/composables/useMessageSender.mjs', 883],
+        ['src/composables/useMessageSender.mjs', 886],
         ['src/components/views/WorldInfoPanel.vue', 445],
     ]);
 });

@@ -224,6 +224,37 @@
                                     </div>
                                     <div class="text-[10px] text-gray-400 mt-1.5">逐字窗外的轮次由滚动摘要与逐轮梗概覆盖；梗概窗越短，注入越省。</div>
                                 </div>
+                                <!-- M5-D2: cache-adaptive downgrade. Default on
+                                     (ruling 4); providers that do not report
+                                     usage numbers never trigger it. -->
+                                <div class="bg-gray-50/60 p-3 rounded-xl border border-gray-100">
+                                    <div class="flex items-center justify-between">
+                                        <div class="relative flex items-center flex-wrap gap-1.5">
+                                            <label class="text-xs font-medium text-gray-500">缓存自适应降档</label>
+                                            <button type="button"
+                                                @click.stop="settingsHelpTopic = settingsHelpTopic === 'cacheAdaptive' ? '' : 'cacheAdaptive'"
+                                                class="settings-help-trigger"
+                                                :class="{ 'is-open': settingsHelpTopic === 'cacheAdaptive' }"
+                                                :aria-expanded="settingsHelpTopic === 'cacheAdaptive'"
+                                                aria-label="查看缓存自适应说明">
+                                                <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                        d="M9.1 9a3 3 0 115.8 1.1c-.6 1.1-1.9 1.3-2.5 2.2-.3.4-.4.8-.4 1.2M12 17h.01"></path>
+                                                </svg>
+                                            </button>
+                                            <span v-if="cacheAdaptiveStreak > 0"
+                                                class="text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-100">连续 {{ cacheAdaptiveStreak }} 次未命中</span>
+                                            <div v-if="settingsHelpTopic === 'cacheAdaptive'" class="settings-help-popover is-above">
+                                                <span class="settings-help-popover-content">供应商报告的缓存命中连续 3 次为 0 时，说明长上下文没有缓存价折扣，自动把详细程度降一档并通知（可在通知里一键改回）。不返回用量数字的供应商永远不会触发。</span>
+                                            </div>
+                                        </div>
+                                        <label class="relative inline-flex items-center cursor-pointer">
+                                            <input type="checkbox" v-model="settings.cacheAdaptiveState.enabled" class="settings-toggle-input sr-only">
+                                            <div class="settings-toggle settings-toggle--compact"></div>
+                                        </label>
+                                    </div>
+                                    <div class="text-[10px] text-gray-400 mt-1.5">详细程度当前为「{{ (memoryDetailTierOptions.find(t => t.id === memorySettings.detailLevel) || {}).name }}」档；降档在发送时自动发生并弹出通知。</div>
+                                </div>
                                 <!-- v6 L5: hierarchical compaction (design doc §9.1).
                                          Off = flat ledger; the manual button above
                                          still works for one explicit sweep. -->

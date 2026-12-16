@@ -107,6 +107,10 @@ export function useSettingsState() {
         // what each provider's /models payload reported ("providerId|model").
         contextTokenBudgetManual: false,
         modelContextWindows: {},
+        // M5-D2: per-provider zero-hit streaks drive the auto tier downgrade
+        // (ruling 4: enabled by default; providers without usage numbers
+        // never trigger).
+        cacheAdaptiveState: { streakByProvider: {}, lastNoticeAt: 0, enabled: true },
         maxOutputTokens: CHAT_PARAMS_CARD_DEFAULTS.maxOutputTokens,
         worldInfoTokenBudget: 4000,     // 世界书 token 预算（0=不限）
         chatProviderId: '',             // 聊天供应商，空=回退设置页当前浏览的供应商
