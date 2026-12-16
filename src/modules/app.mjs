@@ -71,6 +71,7 @@ import * as RPHMemoryProfile from './memory-profile.mjs';
 import { MIGRATION_NOTICE_KEY, adoptionStats, formatMigrationStatus, hasLegacyContent, scopeMigrationStatus } from './memory-migration.mjs';
 import { VIEW_DEFAULTS, buildMemoryRecall, buildMemoryView } from './memory-view.mjs';
 import { DETAIL_TIER_IDS, DETAIL_TIER_LABELS, applyDetailTier } from './memory-detail-levels.mjs';
+import { recordModelWindows } from './model-context-window.mjs';
 import { buildMemoryCitationItems, stripMemoryCitations } from './memory-citation.mjs';
 import { getToastIcon } from './toast-icons.mjs';
 import { initGlassLens } from './glass-lens.mjs';
@@ -1116,6 +1117,7 @@ const __app = createApp({
             DEFAULT_API_PROVIDER_ID,
             settings,
             getContextTokenBudget,
+            isContextBudgetAuto,
             getMaxOutputTokens,
             getWorldInfoTokenBudget
         } = settingsState;
@@ -1464,6 +1466,12 @@ const __app = createApp({
                 availableModels.value = data.data || [];
                 providerModels[resolvedId] = data.data || [];
                 _modelListProviderId = resolvedId;
+                // M5-D1: sweep window metadata into the settings cache so the
+                // context budget can derive per model (manual override wins).
+                if (!settings.modelContextWindows || typeof settings.modelContextWindows !== 'object') {
+                    settings.modelContextWindows = {};
+                }
+                recordModelWindows(settings.modelContextWindows, resolvedId, data.data || []);
                 if (isManual) showToast(`成功获取 ${availableModels.value.length} 个模型`, 'success');
             } catch (error) {
                 console.error(error);
@@ -11418,6 +11426,12 @@ const __app = createApp({
             name: DETAIL_TIER_LABELS[id].name,
             description: DETAIL_TIER_LABELS[id].description
         }));
+        // M5-D1: the budget row shows the EFFECTIVE value (inferred when the
+        // provider reported a window and the user has not overridden) with an
+        // 「自动」 badge; dragging the slider flips the manual flag.
+        const effectiveContextTokenBudget = computed(() => getContextTokenBudget());
+        const contextBudgetIsAuto = computed(() => isContextBudgetAuto());
+        const markContextBudgetManual = () => { settings.contextTokenBudgetManual = true; };
         const keepFloorsSliderMin = computed(() => MEMORY_KEEP_FLOORS_MIN);
         const keepFloorsSliderMax = computed(() => MEMORY_KEEP_FLOORS_MAX);
         // M5-C1: the keepFloors / summaryBatchSize slider computeds are gone —
@@ -11531,6 +11545,7 @@ const __app = createApp({
             memoryGraphView, setMemoryGraphView,
             activeKeepFloors, keepFloorsSliderMin, keepFloorsSliderMax,
             applyMemoryDetailTier, memoryDetailTierOptions,
+            effectiveContextTokenBudget, contextBudgetIsAuto, markContextBudgetManual,
             // 滑块值映射：4-10 为变量分析消息层数。
             uiTemplateAnalysisDepthSlider: computed({
                 get: () => Math.max(4, Math.min(10, Number(settings.uiTemplateAnalysisDepth) || 4)),

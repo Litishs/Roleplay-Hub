@@ -22,6 +22,7 @@
 
 import { ref, reactive, computed } from 'vue';
 import { RPHRuntimePolicy } from '../modules/runtime-policy.mjs';
+import { resolveAutoContextBudget } from '../modules/model-context-window.mjs';
 
 // ApiConfig 两张设置卡（聊天参数 / 生图设置）的「恢复默认」按钮与 settings
 // 初始值共用的默认值单一来源。冻结防止意外写入污染默认值。
@@ -101,6 +102,11 @@ export function useSettingsState() {
         model: DEFAULT_API_CONFIG.qualityModel,
         contextSize: MAX_CONTEXT_SIZE,
         contextTokenBudget: CONTEXT_TOKEN_BUDGET_DEFAULT,
+        // M5-D1: model-window auto budget. The manual flag flips on when the
+        // user drags the budget slider (exiting auto mode); the cache records
+        // what each provider's /models payload reported ("providerId|model").
+        contextTokenBudgetManual: false,
+        modelContextWindows: {},
         maxOutputTokens: CHAT_PARAMS_CARD_DEFAULTS.maxOutputTokens,
         worldInfoTokenBudget: 4000,     // 世界书 token 预算（0=不限）
         chatProviderId: '',             // 聊天供应商，空=回退设置页当前浏览的供应商
@@ -186,6 +192,16 @@ export function useSettingsState() {
 
     // --- Token budget getters (pure reads of settings) ---
     const getContextTokenBudget = () => {
+        // M5-D1: the budget priority is manual slider > model-window
+        // inference > stored value. Auto mode (no manual override) derives
+        // from what the provider's /models payload reported; a miss or a
+        // 0-budget stored value falls through to the existing clamp (0 stays
+        // "unlimited" for providers without window metadata).
+        if (settings.contextTokenBudgetManual !== true) {
+            const chatProviderId = String(settings.chatProviderId || settings.apiProviderId || '');
+            const derived = resolveAutoContextBudget(settings.modelContextWindows, chatProviderId, settings.model);
+            if (derived > 0) return derived;
+        }
         const budget = Number(settings.contextTokenBudget);
         return Number.isFinite(budget) && budget > 0
             ? Math.max(CONTEXT_TOKEN_BUDGET_MIN, Math.min(CONTEXT_TOKEN_BUDGET_MAX, Math.round(budget)))
@@ -194,6 +210,14 @@ export function useSettingsState() {
     const getMaxOutputTokens = () => {
         const value = Number(settings.maxOutputTokens);
         return Number.isFinite(value) ? Math.max(256, Math.min(8192, Math.round(value))) : 4096;
+    };
+    // M5-D1: true when the effective budget currently comes from the
+    // model-window inference rather than the manual slider (drives the UI's
+    // 「自动」 badge).
+    const isContextBudgetAuto = () => {
+        if (settings.contextTokenBudgetManual === true) return false;
+        const chatProviderId = String(settings.chatProviderId || settings.apiProviderId || '');
+        return resolveAutoContextBudget(settings.modelContextWindows, chatProviderId, settings.model) > 0;
     };
     const getWorldInfoTokenBudget = () => {
         const value = Number(settings.worldInfoTokenBudget);
@@ -277,6 +301,7 @@ export function useSettingsState() {
         DEFAULT_API_CONFIG,
         settings,
         getContextTokenBudget,
+        isContextBudgetAuto,
         getMaxOutputTokens,
         getWorldInfoTokenBudget,
         normalizeFontFamily,

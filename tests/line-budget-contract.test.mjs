@@ -327,8 +327,12 @@ const countLines = async (path) => {
 // wiring (import, applyMemoryDetailTier, tier options, loader migration hook)
 // landed while the two raw slider computeds (keepFloors / summaryBatchSize)
 // left; the panel's detail-tier selector writes through via the module.
+// 2026-12-17 (M5-D1 window inference): app.mjs 12148 → 12163 (+15) — the
+// fetch-site window sweep, the settingsState destructure addition and the
+// three budget-row computeds are wiring only; the logic lives in
+// model-context-window.mjs (unbudgeted).
 const BUDGETS = [
-    ['src/modules/app.mjs', 12148],
+    ['src/modules/app.mjs', 12163],
     ['assets/css/styles.css', 6974],
     ['src/composables/useMessageSender.mjs', 883],
     ['src/components/views/WorldInfoPanel.vue', 445],
@@ -350,7 +354,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12148],
+        ['src/modules/app.mjs', 12163],
         ['assets/css/styles.css', 6974],
         ['src/composables/useMessageSender.mjs', 883],
         ['src/components/views/WorldInfoPanel.vue', 445],
