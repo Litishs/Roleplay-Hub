@@ -94,9 +94,9 @@
                                     </button>
                                 </div>
                             </div>
-                            <div class="mt-2 flex items-end gap-1 font-mono leading-none">
+                            <div class="mt-2 flex flex-wrap items-end gap-x-1 gap-y-0.5 font-mono leading-none">
                                 <span class="text-lg font-bold text-gray-800">{{ formatTokenAggregate(tokenUsageStats.inputTokens, tokenUsageStats.inputTokensReports) }}</span>
-                                <span class="inline-flex items-center gap-0.5 text-base font-normal text-gray-400">
+                                <span class="inline-flex items-center gap-0.5 whitespace-nowrap text-base font-normal text-gray-400">
                                     <svg class="h-4 w-4 flex-none" fill="none" stroke="currentColor" aria-hidden="true"><use href="#icon-arrow-down"></use></svg>
                                     {{ formatTokenAggregate(tokenUsageStats.cacheReadTokens, tokenUsageStats.cacheReadTokensReports) }}
                                 </span>

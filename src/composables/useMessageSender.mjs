@@ -84,6 +84,8 @@ export function useMessageSender(deps) {
         extractMemoryFromChat,
         buildMemoryContextForPrompt,
         getLastMemoryRecallStats,
+        // Steward A2: completed-digest coverage for covered-first eviction
+        getCoveredTurnRanges,
         // UI template pipeline
         updateUiTemplatesFromChat,
         stripUiTemplateContextInjection,
@@ -306,11 +308,12 @@ export function useMessageSender(deps) {
                 entries: worldInfo.value.filter(e => e.enabled !== false),
                 worldInfoSettings,
                 postprocessedChatContents,
+                stickyHistory: chatHistory.value,
                 getWorldInfoTokenBudget,
                 estimateTokens,
                 requestDiagnostic
             });
-            const { budgetedEntries, wiGroups } = worldInfoStage;
+            const { budgetedEntries, droppedEntries, wiGroups } = worldInfoStage;
 
             // Construct Prompt Parts
             // Message assembly stage: prompt parts + base message list.
@@ -328,8 +331,9 @@ export function useMessageSender(deps) {
                 buildUiTemplateContextSystemPrompt,
                 memorySettings,
                 memorySummaries,
-                buildMemoryContextForPrompt,
-                buildConversationTurnSnapshot,
+            buildMemoryContextForPrompt,
+            buildConversationTurnSnapshot,
+            getCoveredTurnRanges,
                 getContextTokenBudget,
                 estimateMessagesTokens,
                 estimateTokens,
@@ -383,6 +387,7 @@ export function useMessageSender(deps) {
             const buildContextViewerSnapshot = () => buildContextViewerSnapshotStage({
                 messages,
                 budgetedEntries,
+                droppedEntries,
                 floorInfo,
                 getWorldInfoTriggerText,
                 isRoleMemoryContextContent,

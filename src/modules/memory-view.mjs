@@ -17,9 +17,14 @@ import { extractVectorQueryTerms } from './memory-utils.mjs';
 import { PIN_ENABLED_LIMIT } from './memory-ledger.mjs';
 
 export const VIEW_DEFAULTS = Object.freeze({
-    longBudget: 600,
-    shortBudget: 1000,
-    tocBudget: 300,
+    // Steward M2: cache-priced re-estimation. These blocks change only when a
+    // digest lands (every 8–16 turns), so their marginal cost is the cheap
+    // cache-read price between landings; the skeleton layer (story-skeleton
+    // module) now carries the recent 30 turns per-turn, leaving long to the
+    // compacted older batches and toc to the directory proper.
+    longBudget: 1200,
+    shortBudget: 1600,
+    tocBudget: 600,
     cardBudget: 800,
     shortDigestCount: 4
 });
@@ -107,20 +112,40 @@ export const buildMemoryView = (ledger, liveTurnIndex, settings = {}) => {
     const shortItems = shortPool.slice(Math.max(0, shortPool.length - shortCount));
     const shortIds = new Set(shortItems.map(item => item.entry.id));
     const longItems = digests.filter(item => !shortIds.has(item.entry.id));
-    const longText = truncateToBudget(longItems.map(item => item.text).join('\n\n'), config.longBudget);
+    // Steward M2 (G1): the long budget keeps the NEWEST long items and the
+    // oldest yield first. The old story-order join + tail truncation kept the
+    // OLDEST text and silently dropped the newest batches — the exact
+    // middle-gap the probe bench measured (20 batches: long held 1–6, the
+    // newest were nowhere).
+    const keptLongItems = [];
+    let keptLongTokens = 0;
+    const longJoinTokens = estimateTokens('\n\n');
+    for (let i = longItems.length - 1; i >= 0; i--) {
+        const cost = estimateTokens(longItems[i].text) + (keptLongItems.length > 0 ? longJoinTokens : 0);
+        if (keptLongItems.length > 0 && keptLongTokens + cost > config.longBudget) break;
+        keptLongTokens += cost;
+        keptLongItems.push(longItems[i]);
+    }
+    keptLongItems.reverse();
+    const longText = truncateToBudget(keptLongItems.map(item => item.text).join('\n\n'), config.longBudget);
     const shortText = truncateToBudget(
         shortItems.map(item => item.text).join('\n\n'),
         config.shortBudget
     );
 
-    const toc = [];
+    // Steward M2 (G1): the toc fills from the NEWEST batch backwards; older
+    // rows that no longer fit yield. Whatever then remains unrepresented in
+    // any block (a contiguous oldest prefix) compresses into one overflow
+    // line the injector renders ("更早：第 a–b 轮，共 k 批").
+    const keptTocItems = [];
     let tocTokens = 0;
-    for (const item of digests) {
+    for (let i = digests.length - 1; i >= 0; i--) {
+        const item = digests[i];
         const summary = item.text.length > 120 ? `${item.text.slice(0, 119).trimEnd()}…` : item.text;
         const tokens = estimateTokens(summary);
-        if (tocTokens + tokens > config.tocBudget) break;
+        if (keptTocItems.length > 0 && tocTokens + tokens > config.tocBudget) break;
         tocTokens += tokens;
-        toc.push({
+        keptTocItems.push({
             label: formatTurnLabel(item.fromTurn, item.toTurn),
             entryId: item.entry.id,
             ref: Number(item.entry.ref) || 0,
@@ -129,6 +154,23 @@ export const buildMemoryView = (ledger, liveTurnIndex, settings = {}) => {
             tokens
         });
     }
+    keptTocItems.reverse();
+    const toc = keptTocItems;
+
+    const representedIds = new Set([
+        ...keptLongItems.map(item => item.entry.id),
+        ...keptTocItems.map(item => item.entryId),
+        ...shortItems.map(item => item.entry.id)
+    ]);
+    let overflowCount = 0;
+    while (overflowCount < digests.length && !representedIds.has(digests[overflowCount].entry.id)) overflowCount += 1;
+    const tocOverflow = overflowCount > 0
+        ? {
+            fromTurn: digests[0].fromTurn,
+            toTurn: digests[overflowCount - 1].toTurn,
+            count: overflowCount
+        }
+        : null;
 
     // Projection consumed by the unchanged MemoryPanel (batch chips and the
     // story timeline read fromTurn/toTurn/status).
@@ -244,6 +286,7 @@ export const buildMemoryView = (ledger, liveTurnIndex, settings = {}) => {
         short: shortText,
         card,
         toc,
+        tocOverflow,
         batches,
         tokens: {
             long: estimateTokens(longText),

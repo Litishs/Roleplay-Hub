@@ -81,6 +81,7 @@ import {
     resolveBackgroundUrl
 } from './page-background.mjs';
 import { createMemoryReconciler } from './memory-reconcile.mjs';
+import { createMemoryReconcileReporter } from './memory-failure-report.mjs';
 import {
     COMPACT_FANOUT,
     COMPACT_FANOUT_MAX,
@@ -101,6 +102,7 @@ import {
     normalizeLedger,
     normalizePinText,
     projectEntryTurns,
+    projectCoveredRanges,
     propagateStaleUpward,
     validatePinText
 } from './memory-ledger.mjs';
@@ -7505,6 +7507,21 @@ const __app = createApp({
             return {
                 turns,
                 turnCount: snapshot.turns.length,
+                // Steward A1: the retention window is counted in floors while
+                // the digest scheduler thinks in turns — report how many whole
+                // turns sit outside the keepFloors window (same removable rule
+                // as the assembler: every floor below the cut).
+                floorCount: Array.isArray(snapshot.messages) ? snapshot.messages.length : 0,
+                windowTurns: (() => {
+                    const keepFloors = Number(memorySettings.keepFloors) || 0;
+                    const candidateCount = Math.max(0, (Array.isArray(snapshot.messages) ? snapshot.messages.length : 0) - keepFloors);
+                    let count = 0;
+                    snapshot.turns.forEach(turnInfo => {
+                        const indexes = Array.isArray(turnInfo.messageIndexes) ? turnInfo.messageIndexes : [];
+                        if (indexes.length > 0 && indexes.every(index => index < candidateCount)) count += 1;
+                    });
+                    return count;
+                })(),
                 liveIndex,
                 liveTurnIndex,
                 turnCovers
@@ -7630,11 +7647,19 @@ const __app = createApp({
         // batch cannot contaminate later batches (v6 §6.3 / §9.2).
         // One memory-provider chat call shared by batch digests and compaction
         // folds: same provider, model, timeout and error mapping.
-        const callMemoryModel = async (messages, signal, temperature) => {
-            const model = String(memorySettings.classicModel || '').trim();
+        // Steward A3: calls land in the usage journal (type 'memory') so the
+        // 记忆系统 tab reflects the v6 pipeline; callers pass a zero-plaintext
+        // detail (turn ranges / fold level only, never prompt text).
+        const callMemoryModel = async (messages, signal, temperature, usageMeta = null) => {
+            // 2026-12-11 (context audit P0-1, maintainer ruling): an empty
+            // memory model now follows the chat model, matching the MemoryPanel
+            // copy ("未选择（跟随聊天模型）") instead of throwing every turn.
+            // syncChatModelFromPresets resolves exactly what a chat request
+            // would use, so the memory call rides the same model.
+            const model = String(memorySettings.classicModel || '').trim() || String(syncChatModelFromPresets() || '').trim();
             const memoryProvider = getMemoryProvider();
             if (!memoryProvider.apiUrl || !memoryProvider.apiKey) throw new Error('请先配置记忆供应商的 API 地址和 Key');
-            if (!model) throw new Error('请先选择记忆模型');
+            if (!model) throw new Error('请先选择记忆模型或在设置中选择聊天模型');
             if (!(await confirmBalanceAllowsRequest(memoryProvider.providerId, '记忆供应商'))) {
                 throw new Error('已取消：记忆供应商余额低于阈值');
             }
@@ -7658,6 +7683,13 @@ const __app = createApp({
                 try { payload = JSON.parse(rawText); } catch (_) { }
                 throw new Error(extractApiErrorMessage(payload, response.status) || `API Error: ${response.status}`);
             }
+            if (usageMeta) {
+                recordApiUsage(extractApiUsageFromText(rawText), {
+                    type: 'memory',
+                    model,
+                    detail: String(usageMeta.detail || '')
+                });
+            }
             return getClassicSummaryResponseContent(rawText);
         };
 
@@ -7673,7 +7705,7 @@ const __app = createApp({
                 characterName: currentCharacter.value?.name || '角色',
                 userRoleName: user.name || '用户'
             });
-            const content = await callMemoryModel(messages, signal, 0.2);
+            const content = await callMemoryModel(messages, signal, 0.2, { detail: `摘要 第${batch.fromTurn}–${batch.toTurn} 轮` });
             const parsed = lib.parseDigestJson(content);
             if (!parsed.digest) throw new Error('记忆模型没有返回有效摘要');
             return parsed;
@@ -7692,7 +7724,7 @@ const __app = createApp({
                 characterName: currentCharacter.value?.name || '角色',
                 userRoleName: user.name || '用户'
             });
-            const content = await callMemoryModel(messages, signal, 0.3);
+            const content = await callMemoryModel(messages, signal, 0.3, { detail: `压实 L${Number(group?.level) || 1}` });
             const parsed = lib.parseDigestJson(content);
             if (!parsed.digest) throw new Error('记忆模型没有返回有效压实摘要');
             return parsed;
@@ -7748,7 +7780,9 @@ const __app = createApp({
             memorySettings,
             showToast,
             buildConversationTurnSnapshot,
-            reconcileMemory: memoryReconciler.reconcile
+            reconcileMemory: memoryReconciler.reconcile,
+            // P0-3: throttled toast + journal for silent reconcile failures.
+            reportReconcileResult: createMemoryReconcileReporter({ showToast })
         });
         const abortRollingSummary = () => {
             if (_summaryAbortController) {
@@ -9214,6 +9248,9 @@ const __app = createApp({
             buildMemoryContextForPrompt,
             getLastMemoryRecallStats,
             getRetainedRecentMemoryTurns,
+            // Steward A2: the same ledger/live projection the reconcile
+            // schedules against — covered turns may leave the verbatim window.
+            getCoveredTurnRanges: () => projectCoveredRanges(memoryLedger.value, buildLiveTurnIndex()),
             // UI template pipeline
             updateUiTemplatesFromChat,
             stripUiTemplateContextInjection,
@@ -10081,7 +10118,17 @@ const __app = createApp({
             let keys = mergedEntry.keys || mergedEntry.key || [];
             if (typeof keys === 'string') {
                 keys = keys.split(/[,，]/).map(k => k.trim()).filter(Boolean);
-            } else if (!Array.isArray(keys)) {
+            } else if (Array.isArray(keys)) {
+                // Context audit P0-4 (2026-12-11): ST "selective" exports carry
+                // key groups as arrays of arrays. We have no AND semantics, so
+                // flatten one level into OR triggers — the previous behavior
+                // kept the nested array, String(['a','b']) became "a,b" and
+                // the entry could never match anything.
+                keys = keys
+                    .flatMap(k => (Array.isArray(k) ? k : [k]))
+                    .map(k => String(k || '').trim())
+                    .filter(Boolean);
+            } else {
                 keys = [];
             }
 
@@ -10160,6 +10207,8 @@ const __app = createApp({
                 order: toNumber(getValue(['insertion_order', 'order'], 0), 0),
                 depth: toNumber(getValue(['depth'], 4), 4),
                 scanDepth: toNumber(getValue(['scan_depth', 'scanDepth'], null), null),
+                // Steward M3: null = follow the global stickyTurns setting.
+                stickyTurns: toNumber(getValue(['sticky_turns', 'stickyTurns'], null), null),
                 probability: toNumber(getValue(['probability'], 100), 100),
                 useProbability: toBoolean(getValue(['useProbability', 'use_probability'], true), true),
             };

@@ -17,16 +17,40 @@
 // (2026-12-05) — only entry counts travel, never names or keys.
 
 import { createWorldInfoScanCache } from '../../modules/world-info-cache.mjs';
+import {
+    WI_STICKY_DEFAULT_TURNS,
+    WI_STICKY_MAX_TURNS,
+    noteWorldInfoSticky,
+    peekWorldInfoSticky
+} from '../../modules/world-info-sticky.mjs';
 
 const toNonNegativeNumber = (value, fallback = 0) => {
     const number = Number(value);
     return Number.isFinite(number) ? Math.max(0, number) : fallback;
 };
 
+// Steward M3: recursive scanning depth — default 1 wave, hard-capped at 4
+// (0 = off). `worldInfoSettings.recursionDepth` is the only control; each
+// wave scans the content of entries newly triggered by the previous wave.
+export const WI_RECURSION_DEFAULT_DEPTH = 1;
+export const WI_RECURSION_MAX_DEPTH = 4;
+
+// Title segmentation for the steward M3 title trigger: separators split the
+// display title (「咖啡店店长 · 林默」) into candidate name segments; 1-char
+// leftovers are noise and never trigger.
+const WI_TITLE_SEGMENT_SEPARATOR = /[·・••,，、|｜/／\-—－\s]+/;
+const titleSegments = (raw) => String(raw || '')
+    .split(WI_TITLE_SEGMENT_SEPARATOR)
+    .map(s => s.trim())
+    .filter(s => s.length >= 2);
+
 export function buildWorldInfoScan({
     entries,
     worldInfoSettings,
     postprocessedChatContents,
+    // Steward M3: the RAW chat history array (not the postprocessed copy) —
+    // its identity keys the sticky registry across generations of one chat.
+    stickyHistory,
     getWorldInfoTokenBudget,
     estimateTokens,
     requestDiagnostic
@@ -90,9 +114,26 @@ export function buildWorldInfoScan({
         };
 
         primaryMatches = checkKeys(entry.keys);
+
+        // Steward M3: title trigger — an entry's comment (its display title,
+        // e.g. 「咖啡店店长 · 林默」) counts as one implicit key, so a user
+        // naming the subject pulls the entry even when the keys don't cover
+        // the name. The title splits on separators and ANY segment (2+ chars)
+        // can trigger — the user says 林默, not the full title. Segments are
+        // matched as plain substrings even for regex entries: a title is
+        // prose, not a pattern. The hit is tracked separately from
+        // matchedKeys so the floor-lookup never compiles a title as regex
+        // and the viewer can label it 标题:.
+        let titleMatched = false;
+        titleSegments(entry.comment).forEach((segment) => {
+            if (matchedKeys.some(k => worldInfoScanCache.lower(k) === worldInfoScanCache.lower(segment))) return; // scored as a key already
+            if (worldInfoScanCache.lower(text).includes(worldInfoScanCache.lower(segment))) titleMatched = true;
+        });
+        if (titleMatched) primaryMatches += 1;
+
         if (primaryMatches === 0) return { triggered: false };
 
-        return { triggered: true, score: primaryMatches, matchedKeys };
+        return { triggered: true, score: primaryMatches, matchedKeys, titleMatched };
     };
 
     let triggeredEntries = new Map(); // Use Map to store entries and their scores
@@ -107,17 +148,81 @@ export function buildWorldInfoScan({
         const rawScanDepth = toNonNegativeNumber(entry.scanDepth ?? worldInfoSettings.scanDepth, 0);
         const maxScanDepth = toNonNegativeNumber(worldInfoSettings.maxDepth, 0);
         const entryScanDepth = maxScanDepth > 0 ? Math.min(rawScanDepth, maxScanDepth) : rawScanDepth;
-        if (entryScanDepth === 0 || !entry.keys || entry.keys.length === 0) return;
+        // Steward M3: keyless entries with a title can still trigger (title
+        // matching), so the title presence joins the guard.
+        const hasKeys = entry.keys && entry.keys.length > 0;
+        const hasTitle = titleSegments(entry.comment).length > 0;
+        if (entryScanDepth === 0 || (!hasKeys && !hasTitle)) return;
 
         const scanText = worldInfoScanCache.scanText(entryScanDepth, postprocessedChatContents);
 
-        if (entry.keys && entry.keys.length > 0) {
-            const result = checkEntryTrigger(entry, scanText);
-            if (result.triggered) {
-                triggeredEntries.set(entry, { score: result.score, matchedKeys: result.matchedKeys });
-            }
+        const result = checkEntryTrigger(entry, scanText);
+        if (result.triggered) {
+            triggeredEntries.set(entry, { score: result.score, matchedKeys: result.matchedKeys, titleMatched: result.titleMatched });
         }
     });
+    // Steward M3: sticky retention. Real triggers (this generation) refresh
+    // the grace window; entries still inside a window from an earlier
+    // generation rejoin the triggered set WITHOUT re-rolling probability —
+    // the roll already happened when the entry first earned its place. The
+    // turn count is the number of user messages: stable under regeneration
+    // (a swipe does not add user turns), advanced by every new one.
+    const stickyTurnCount = Array.isArray(stickyHistory)
+        ? stickyHistory.filter(m => m && m.role === 'user').length
+        : 0;
+    const resolveStickyTurns = (entry) => Math.min(
+        WI_STICKY_MAX_TURNS,
+        toNonNegativeNumber(entry.stickyTurns ?? worldInfoSettings.stickyTurns, WI_STICKY_DEFAULT_TURNS)
+    );
+    triggeredEntries.forEach((data, entry) => {
+        if (entry.constant) return; // constants never leave, no window to keep
+        const stickyTurns = resolveStickyTurns(entry);
+        if (stickyTurns > 0) noteWorldInfoSticky(stickyHistory, entry, stickyTurnCount + stickyTurns);
+    });
+    entries.forEach((entry) => {
+        if (triggeredEntries.has(entry)) return;
+        const untilTurn = peekWorldInfoSticky(stickyHistory, entry);
+        if (untilTurn !== undefined && untilTurn >= stickyTurnCount) {
+            triggeredEntries.set(entry, { score: 0, matchedKeys: [], sticky: true });
+        }
+    });
+
+    // Steward M3: recursive scanning, aligned with the tavern behavior the
+    // maintainer approved. The content of every triggered entry joins the
+    // scan text wave by wave; entries matching there trigger in turn, up to
+    // `worldInfoSettings.recursionDepth` waves (0 = off). Anti-loop: the
+    // visited set lets any entry trigger at most ONCE per generation, so
+    // even mutual/self references terminate; each wave only scans newly
+    // triggered content (already-scanned content can't add new entries).
+    // Probability rolls apply as usual. Recursion hits deliberately do NOT
+    // open sticky windows: their relevance is second-hand (pulled by another
+    // entry's content), and letting them refresh would let mutually
+    // referencing entries keep each other alive forever — the per-generation
+    // anti-loop cannot see that cross-generation cycle. Only direct chat
+    // hits earn/refresh sticky, so an untouched cascade always expires with
+    // the windows it grew from.
+    const recursionDepth = Math.min(
+        WI_RECURSION_MAX_DEPTH,
+        toNonNegativeNumber(worldInfoSettings.recursionDepth, WI_RECURSION_DEFAULT_DEPTH)
+    );
+    if (recursionDepth > 0) {
+        const visited = new Set(triggeredEntries.keys());
+        let wave = [...visited];
+        for (let depth = 1; depth <= recursionDepth && wave.length > 0; depth++) {
+            const waveText = wave.map(entry => String(entry.content || '')).join('\n');
+            const nextWave = [];
+            entries.forEach((entry) => {
+                if (visited.has(entry)) return;
+                const result = checkEntryTrigger(entry, waveText);
+                if (!result.triggered) return;
+                visited.add(entry);
+                triggeredEntries.set(entry, { score: result.score, matchedKeys: result.matchedKeys, titleMatched: result.titleMatched, recursionDepth: depth });
+                nextWave.push(entry);
+            });
+            wave = nextWave;
+        }
+    }
+
     let finalEntries = Array.from(triggeredEntries.keys());
 
     // Sort by constant, then order
@@ -129,8 +234,15 @@ export function buildWorldInfoScan({
         return (b.order || 0) - (a.order || 0);
     });
 
-    // P4 世界书预算治理：先与角色卡去重，再按 token 预算裁剪
-    // （常驻优先；保底保留最高优先常驻 + 最高优先触发各 1 条，避免预算把关键设定全砍）
+    // P4 世界书预算治理：先与角色卡去重，再按 token 预算裁剪。
+    // 2026-12-11 (context audit P0-2, maintainer ruling): triggered entries
+    // now outrank constants — a keyword entry the user just invoked is the
+    // scene the model must see, while constants are background that can fill
+    // the leftover budget. Guarantee stays: the top constant and the top
+    // triggered entry always survive, so a tight budget can never drop every
+    // entry of either kind. Entries cut by the budget are returned as
+    // droppedEntries so the context viewer can show the cut instead of
+    // letting lorebook content vanish silently.
     const worldInfoBudgetTokens = getWorldInfoTokenBudget();
     const dedupedEntries = [];
     finalEntries.forEach(entry => {
@@ -140,9 +252,14 @@ export function buildWorldInfoScan({
     });
 
     let budgetedEntries = dedupedEntries;
+    let droppedEntries = [];
     if (worldInfoBudgetTokens > 0 && dedupedEntries.length > 0) {
+        // finalEntries is sorted constants-first then order-desc, so each
+        // filter below keeps its own order-desc priority.
+        const constantPool = dedupedEntries.filter(e => e.constant);
+        const triggeredPool = dedupedEntries.filter(e => !e.constant);
         const forced = [];
-        [dedupedEntries.find(e => e.constant), dedupedEntries.find(e => !e.constant)].forEach(entry => {
+        [triggeredPool[0], constantPool[0]].forEach(entry => {
             if (entry && !forced.includes(entry)) forced.push(entry);
         });
         const selected = [];
@@ -151,8 +268,8 @@ export function buildWorldInfoScan({
             selected.push(entry);
             used += estimateTokens(entry.content || '');
         });
-        dedupedEntries.forEach(entry => {
-            if (forced.includes(entry)) return;
+        [...triggeredPool, ...constantPool].forEach(entry => {
+            if (selected.includes(entry)) return;
             const tokens = estimateTokens(entry.content || '');
             if (used + tokens <= worldInfoBudgetTokens) {
                 selected.push(entry);
@@ -160,6 +277,7 @@ export function buildWorldInfoScan({
             }
         });
         budgetedEntries = selected;
+        droppedEntries = dedupedEntries.filter(entry => !selected.includes(entry));
     }
 
     // --- Output trigger summary (activity journal, zero plaintext) ---
@@ -172,7 +290,8 @@ export function buildWorldInfoScan({
         result: 'ok',
         meta: {
             triggered: String(dedupedEntries.length),
-            kept: String(budgetedEntries.length)
+            kept: String(budgetedEntries.length),
+            dropped: String(droppedEntries.length)
         }
     });
 
@@ -227,22 +346,28 @@ export function buildWorldInfoScan({
 
     const getWorldInfoTriggerText = (entry, floorInfo) => {
         const entryData = triggeredEntries.get(entry);
-        if (!entryData || !entryData.matchedKeys) return '关联触发';
+        if (entryData?.sticky && (!entryData.matchedKeys || entryData.matchedKeys.length === 0) && !entryData.titleMatched) return '粘性保留';
+        if (!entryData || (!entryData.matchedKeys && !entryData.titleMatched)) return '关联触发';
 
-        return entryData.matchedKeys.map(k => {
-            if (k === '常驻 (Constant)') return '常驻';
+        const parts = [];
+        if (entryData.titleMatched) parts.push(`标题:${String(entry.comment || '').trim()}`);
+        (entryData.matchedKeys || []).forEach(k => {
+            if (k === '常驻 (Constant)') return;
             const floors = floorInfo.get(k);
             if (floors && floors.size > 0) {
-                return `${k} (${Array.from(floors).map(f => 'F' + f).join(', ')})`;
+                parts.push(`${k} (${Array.from(floors).map(f => 'F' + f).join(', ')})`);
+            } else {
+                parts.push(k);
             }
-            return k;
-        }).join(', ');
+        });
+        return parts.join(', ');
     };
 
     return {
         worldInfoScanCache,
         triggeredEntries,
         budgetedEntries,
+        droppedEntries,
         wiGroups,
         buildFloorInfo,
         getWorldInfoTriggerText

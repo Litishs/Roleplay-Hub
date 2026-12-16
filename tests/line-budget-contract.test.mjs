@@ -290,11 +290,44 @@ const countLines = async (path) => {
 // card frame for a fresh height when the page is shown again: a hidden page
 // produces no frames, so a card mounted or restored meanwhile may never have
 // reported one).
+// 2026-12-11 (context audit P0): app.mjs 12036 → 12054 (+18) — the
+// callMemoryModel chat-model fallback, the useRollingSummary
+// reportReconcileResult wiring, the nested world-info key flatten and one
+// import; the failure-report logic lives in memory-failure-report.mjs
+// (unbudgeted new module).
+// 2026-12-11 (context audit P0): useMessageSender.mjs 878 → 880 (+2) — the
+// droppedEntries destructure + one snapshot-stage param so budget-cut world
+// info entries reach the context viewer.
+// 2026-12-14 (P0 replayed onto main for the context steward branch): the
+// card-copy / touch-surface trail above and the P0 trail grew in parallel
+// from the 12036 base. Merged actuals: app.mjs 12037 → 12055 (P0's +18
+// landing on top) and useMessageSender.mjs 878 → 879.
+// 2026-12-14 (context steward M1): app.mjs 12055 → 12084 (+29) — the live
+// snapshot now reports floorCount/windowTurns for the digest scheduler (A1),
+// getCoveredTurnRanges wiring for covered-first eviction (A2) and usage
+// recording on callMemoryModel with a meta param plus the two call sites
+// (A3); the selector logic itself lives in context-window.mjs (unbudgeted).
+// useMessageSender.mjs 879 → 882 (+3) — the getCoveredTurnRanges destructure
+// and its pass-through into buildBaseMessages.
+// 2026-12-14 (context steward M3, sticky retention): app.mjs 12084 → 12086
+// (+2) — normalizeWorldInfoEntry gains the stickyTurns whitelist line (scan
+// logic lives in world-info-sticky.mjs / world-info-scan.mjs, both
+// unbudgeted). useMessageSender.mjs 882 → 883 (+1) — stickyHistory passed to
+// the scan stage.
+// 2026-12-14 (context steward M3, sticky + recursion settings UI):
+// WorldInfoPanel.vue 416 → 445 (+29) — the settings grid gains the sticky
+// retention slider and the recursion-depth slider, and the entry editor
+// gains the per-entry sticky override input.
+// 2026-12-16 (merge context branches): the status-dock trail above and the
+// steward trail grew in parallel again. Merged actuals: app.mjs 12108 → 12157
+// (steward's net +49 on top), useMessageSender.mjs 878 → 883 (steward's net
+// +5), WorldInfoPanel.vue 416 → 445 (+29); styles.css unchanged at 6974 —
+// the steward never touched it.
 const BUDGETS = [
-    ['src/modules/app.mjs', 12108],
+    ['src/modules/app.mjs', 12157],
     ['assets/css/styles.css', 6974],
-    ['src/composables/useMessageSender.mjs', 878],
-    ['src/components/views/WorldInfoPanel.vue', 416],
+    ['src/composables/useMessageSender.mjs', 883],
+    ['src/components/views/WorldInfoPanel.vue', 445],
 ];
 
 test('structural hotspots stay within their line budgets', async () => {
@@ -313,9 +346,9 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12108],
+        ['src/modules/app.mjs', 12157],
         ['assets/css/styles.css', 6974],
-        ['src/composables/useMessageSender.mjs', 878],
-        ['src/components/views/WorldInfoPanel.vue', 416],
+        ['src/composables/useMessageSender.mjs', 883],
+        ['src/components/views/WorldInfoPanel.vue', 445],
     ]);
 });

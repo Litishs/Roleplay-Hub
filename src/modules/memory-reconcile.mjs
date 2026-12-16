@@ -225,7 +225,14 @@ export function createMemoryReconciler(deps) {
         if (adoptedThisPass > 0) deps.notifyAdoption?.(ledger);
 
         // 2/3. Hole computation and batch filling (one model call per batch).
-        const pendingState = { keepFloors: settings.keepFloors, batchSize: settings.summaryBatchSize };
+        // Steward A1: the live snapshot reports how many whole turns the
+        // keepFloors window actually holds outside; computePendingBatch must
+        // not reinterpret the floors setting as turns.
+        const pendingState = {
+            keepFloors: settings.keepFloors,
+            batchSize: settings.summaryBatchSize,
+            windowTurns: live.windowTurns
+        };
         let processed = 0;
         let firstBatch = null;
         let lastBatch = null;
@@ -261,11 +268,14 @@ export function createMemoryReconciler(deps) {
                 }
                 deps.setProgress?.({ ...batch, status: 'failed' });
                 console.error('Memory reconcile failed:', error);
-                return { processed, folded: 0, reason: 'failed' };
+                // P0-3 (2026-12-11): carry the error message so the trigger
+                // adapter can surface it (toast + journal) instead of a
+                // silent per-turn failure.
+                return { processed, folded: 0, reason: 'failed', error: String(error?.message || error || '') };
             }
             if (!parsed?.digest) {
                 deps.setProgress?.({ ...batch, status: 'failed' });
-                return { processed, folded: 0, reason: 'failed' };
+                return { processed, folded: 0, reason: 'failed', error: '记忆模型没有返回有效摘要' };
             }
 
             const beforeAppend = ledger.entries.length;
@@ -339,19 +349,23 @@ export function createMemoryReconciler(deps) {
         try {
             let force = options.force === true;
             let compact = options.compact === true;
+            let error = '';
             for (let pass = 0; pass < MAX_PASSES_PER_RUN; pass += 1) {
                 state.pending = null;
                 const result = await runPass(scopeId, force, compact, abortController.signal);
                 processed += result.processed;
                 folded += result.folded;
                 reason = result.reason;
+                if (result.reason === 'failed') error = String(result.error || '');
                 if (result.reason === 'failed' || result.reason === 'aborted') break;
                 const pending = state.pending;
                 if (!pending) break;
                 force = force || pending.force === true;
                 compact = compact || pending.compact === true;
             }
-            return { processed, folded, reason };
+            // P0-3: propagate the failure message so the trigger adapter can
+            // surface it (throttled toast + journal) instead of swallowing it.
+            return { processed, folded, reason, ...(reason === 'failed' ? { error } : {}) };
         } finally {
             state.running = false;
             // Aborts only come from scope switches / clear-rebuild: drop any

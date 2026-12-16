@@ -83,18 +83,67 @@ test('memory view: budgets hard-truncate long/short/toc', () => {
     assert.ok(view.long.endsWith('…'));
     assert.ok(estimateTokens(view.short) <= 10);
     assert.ok(view.short.endsWith('…'));
-    assert.deepEqual(view.toc, [], 'toc rows beyond the budget are dropped');
+    // Steward M2 (G1): the toc keeps the NEWEST row when the budget binds,
+    // never the oldest.
+    assert.equal(view.toc.length, 1);
+    assert.equal(view.toc[0].entryId, 'e2');
 });
 
-test('memory view: tightened L5 defaults are the contract (§17 Q7)', () => {
-    assert.equal(VIEW_DEFAULTS.longBudget, 600);
-    assert.equal(VIEW_DEFAULTS.shortBudget, 1000);
-    assert.equal(VIEW_DEFAULTS.tocBudget, 300);
+test('memory view: long keeps the newest batches and yields the oldest (G1)', () => {
+    const ledger = {
+        entries: [
+            digest('e1', '甲段', [{ id: 'u1', h: 'h' }]),
+            digest('e2', '乙段', [{ id: 'u2', h: 'h' }]),
+            digest('e3', '丙段', [{ id: 'u3', h: 'h' }]),
+            digest('e4', '丁段', [{ id: 'u4', h: 'h' }])
+        ]
+    };
+    // shortDigestCount 1 puts 丁 into short; the long pool is 甲乙丙 and a
+    // 2-token budget keeps only the newest of those.
+    const view = buildMemoryView(ledger, turnIndexFor([['u1', 1], ['u2', 2], ['u3', 3], ['u4', 4]]), {
+        longBudget: 2, shortDigestCount: 1, tocBudget: 2
+    });
+    assert.equal(view.long, '丙段', 'long holds the NEWEST long item when the budget binds');
+    assert.ok(!view.long.includes('甲段'), 'the oldest long item yields first');
+});
+
+test('memory view: unrepresented oldest batches compress into one overflow line (G1)', () => {
+    const ledger = {
+        entries: [
+            digest('e1', '甲段', [{ id: 'u1', h: 'h' }]),
+            digest('e2', '乙段', [{ id: 'u2', h: 'h' }]),
+            digest('e3', '丙段', [{ id: 'u3', h: 'h' }]),
+            digest('e4', '丁段', [{ id: 'u4', h: 'h' }])
+        ]
+    };
+    const view = buildMemoryView(ledger, turnIndexFor([['u1', 1], ['u2', 2], ['u3', 3], ['u4', 4]]), {
+        longBudget: 2, shortBudget: 1600, tocBudget: 2, shortDigestCount: 1
+    });
+    // Represented: long=丙段, short=丁段, toc=丁段. The oldest prefix 甲乙 is
+    // nowhere -> one overflow row pointing at the turn range.
+    assert.deepEqual(view.tocOverflow, { fromTurn: 1, toTurn: 2, count: 2 });
+});
+
+test('memory view: no overflow line while every batch is represented (G1)', () => {
+    const ledger = {
+        entries: [
+            digest('e1', '甲段', [{ id: 'u1', h: 'h' }]),
+            digest('e2', '乙段', [{ id: 'u2', h: 'h' }])
+        ]
+    };
+    const view = buildMemoryView(ledger, turnIndexFor([['u1', 1], ['u2', 2]]));
+    assert.equal(view.tocOverflow, null);
+});
+
+test('memory view: cache-priced M2 defaults are the contract', () => {
+    assert.equal(VIEW_DEFAULTS.longBudget, 1200);
+    assert.equal(VIEW_DEFAULTS.shortBudget, 1600);
+    assert.equal(VIEW_DEFAULTS.tocBudget, 600);
     assert.equal(VIEW_DEFAULTS.cardBudget, 800);
     // The export line proves the hard caps travel with the view.
     const view = buildMemoryView(null, null);
     assert.deepEqual(view.budgets, {
-        long: 600, short: 1000, toc: 300, card: 800
+        long: 1200, short: 1600, toc: 600, card: 800
     });
 });
 

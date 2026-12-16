@@ -23,6 +23,7 @@ const getWorldInfoDisplayName = (entry) => entry.comment || entry.name || '未�
 export function buildContextViewerSnapshot({
     messages,
     budgetedEntries,
+    droppedEntries,
     floorInfo,
     getWorldInfoTriggerText,
     isRoleMemoryContextContent,
@@ -34,6 +35,16 @@ export function buildContextViewerSnapshot({
         name: getWorldInfoDisplayName(entry),
         triggers: getWorldInfoTriggerText(entry)
     }));
+    // 2026-12-11 (context audit P0-2): entries the token budget cut are listed
+    // after the injected ones with a dropped marker — the cut must be visible
+    // in the viewer instead of lorebook content vanishing silently.
+    (Array.isArray(droppedEntries) ? droppedEntries : []).forEach(entry => {
+        globalInjectedWIs.push({
+            name: getWorldInfoDisplayName(entry),
+            triggers: '已裁剪（超出预算）',
+            dropped: true
+        });
+    });
     lastContextMessages.value = messages.map(m => {
         let injectedWIsMap = new Map();
 
