@@ -1129,7 +1129,8 @@ const __app = createApp({
             getContextTokenBudget,
             isContextBudgetAuto,
             getMaxOutputTokens,
-            getWorldInfoTokenBudget
+            getWorldInfoTokenBudget,
+            isWorldInfoBudgetAuto
         } = settingsState;
 
         // 旧版 Web 端存储可能只保留了预设模型，未同步当前聊天模型。
@@ -11477,6 +11478,11 @@ const __app = createApp({
             const state = ensureCacheAdaptiveState(settings);
             return streakFor(state, String(settings.chatProviderId || settings.apiProviderId || ''));
         });
+        // M5-C2: the WorldInfoPanel budget row mirrors the MemoryPanel one —
+        // effective value + auto badge, slider drag exits auto.
+        const effectiveWorldInfoTokenBudget = computed(() => getWorldInfoTokenBudget());
+        const worldInfoBudgetIsAuto = computed(() => isWorldInfoBudgetAuto());
+        const markWorldInfoBudgetManual = () => { settings.worldInfoTokenBudgetManual = true; };
         const keepFloorsSliderMin = computed(() => MEMORY_KEEP_FLOORS_MIN);
         const keepFloorsSliderMax = computed(() => MEMORY_KEEP_FLOORS_MAX);
         // M5-C1: the keepFloors / summaryBatchSize slider computeds are gone —
@@ -11591,6 +11597,7 @@ const __app = createApp({
             activeKeepFloors, keepFloorsSliderMin, keepFloorsSliderMax,
             applyMemoryDetailTier, memoryDetailTierOptions,
             effectiveContextTokenBudget, contextBudgetIsAuto, markContextBudgetManual,
+            effectiveWorldInfoTokenBudget, worldInfoBudgetIsAuto, markWorldInfoBudgetManual,
             cacheAdaptiveStreak,
             // 滑块值映射：4-10 为变量分析消息层数。
             uiTemplateAnalysisDepthSlider: computed({

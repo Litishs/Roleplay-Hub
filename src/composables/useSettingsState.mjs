@@ -22,7 +22,7 @@
 
 import { ref, reactive, computed } from 'vue';
 import { RPHRuntimePolicy } from '../modules/runtime-policy.mjs';
-import { resolveAutoContextBudget } from '../modules/model-context-window.mjs';
+import { resolveAutoContextBudget, deriveWorldInfoBudget } from '../modules/model-context-window.mjs';
 
 // ApiConfig 两张设置卡（聊天参数 / 生图设置）的「恢复默认」按钮与 settings
 // 初始值共用的默认值单一来源。冻结防止意外写入污染默认值。
@@ -113,6 +113,10 @@ export function useSettingsState() {
         cacheAdaptiveState: { streakByProvider: {}, lastNoticeAt: 0, enabled: true },
         maxOutputTokens: CHAT_PARAMS_CARD_DEFAULTS.maxOutputTokens,
         worldInfoTokenBudget: 4000,     // 世界书 token 预算（0=不限）
+        // M5-C2: the WI budget rides the same auto family as the context
+        // budget — 15% of the effective context budget while the user has
+        // not dragged the slider.
+        worldInfoTokenBudgetManual: false,
         chatProviderId: '',             // 聊天供应商，空=回退设置页当前浏览的供应商
         visionModel: '',                // 识图模型：用户发送图片时用聊天供应商调用它生成图片描述
         temperature: CHAT_PARAMS_CARD_DEFAULTS.temperature,
@@ -224,8 +228,21 @@ export function useSettingsState() {
         return resolveAutoContextBudget(settings.modelContextWindows, chatProviderId, settings.model) > 0;
     };
     const getWorldInfoTokenBudget = () => {
+        // M5-C2: manual slider > auto derivation (15% of the effective
+        // context budget, clamped) > stored value. A 0 context budget means
+        // "unlimited" and cannot seed a WI budget → stored value applies.
+        if (settings.worldInfoTokenBudgetManual !== true) {
+            const derived = deriveWorldInfoBudget(getContextTokenBudget());
+            if (derived > 0) return derived;
+        }
         const value = Number(settings.worldInfoTokenBudget);
         return Number.isFinite(value) ? Math.max(0, Math.min(16000, Math.round(value))) : 0;
+    };
+    // M5-C2: true when the effective WI budget currently comes from the auto
+    // derivation (drives the panel's 「自动」 badge).
+    const isWorldInfoBudgetAuto = () => {
+        if (settings.worldInfoTokenBudgetManual === true) return false;
+        return (deriveWorldInfoBudget(getContextTokenBudget()) ?? 0) > 0;
     };
 
     // --- Font family normalization (pure; DOM application stays in app.mjs) ---
@@ -308,6 +325,7 @@ export function useSettingsState() {
         isContextBudgetAuto,
         getMaxOutputTokens,
         getWorldInfoTokenBudget,
+        isWorldInfoBudgetAuto,
         normalizeFontFamily,
         THEME_MODES,
         normalizeThemeMode,

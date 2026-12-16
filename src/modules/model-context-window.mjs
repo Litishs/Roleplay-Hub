@@ -114,6 +114,20 @@ export function resolveAutoContextBudget(modelContextWindows, providerId, model)
     return deriveContextBudget(record.contextWindow, record.maxOutputTokens) ?? 0;
 }
 
+// M5-C2: the world-info budget rides the same automation family. 15% of the
+// effective context budget, clamped into its own tighter range; 0 (the
+// context-unlimited sentinel) yields null so the caller falls through to the
+// stored value instead of forcing the floor.
+export const WORLD_INFO_BUDGET_MIN = 800;
+export const WORLD_INFO_BUDGET_MAX = 6000;
+export const WORLD_INFO_BUDGET_SHARE = 0.15;
+
+export function deriveWorldInfoBudget(contextBudget) {
+    const budget = Number(contextBudget);
+    if (!Number.isFinite(budget) || budget <= 0) return null;
+    return Math.max(WORLD_INFO_BUDGET_MIN, Math.min(WORLD_INFO_BUDGET_MAX, Math.round(budget * WORLD_INFO_BUDGET_SHARE)));
+}
+
 // globalThis bridge (§2.1): diagnostics can inspect what a provider reported.
 globalThis.RPHModelContextWindow = { inferContextWindow, inferMaxOutputTokens, deriveContextBudget, resolveAutoContextBudget };
 if (typeof window !== 'undefined') window.RPHModelContextWindow = globalThis.RPHModelContextWindow;

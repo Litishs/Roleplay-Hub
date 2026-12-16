@@ -123,3 +123,41 @@ test('panel: the budget row shows the effective value with the auto badge; slide
     assert.match(panel, /v-model\.number="contextBudgetSlider"/);
     assert.match(panel, /ctx\.markContextBudgetManual\(\)/);
 });
+
+// --- M5-C2: the world-info budget rides the same automation family ----------
+
+test('deriveWorldInfoBudget: 15% share clamped into its own range; unlimited context yields null', async () => {
+    const { deriveWorldInfoBudget, WORLD_INFO_BUDGET_MIN, WORLD_INFO_BUDGET_MAX } = await import('../src/modules/model-context-window.mjs');
+    // 26000 (historical default) × 15% = 3900
+    assert.equal(deriveWorldInfoBudget(26000), 3900);
+    // below the floor clamps up
+    assert.equal(deriveWorldInfoBudget(4000), WORLD_INFO_BUDGET_MIN);
+    // above the cap clamps down (large windows cap the context budget at 64000)
+    assert.equal(deriveWorldInfoBudget(CONTEXT_BUDGET_MAX), WORLD_INFO_BUDGET_MAX);
+    // 0 = the unlimited sentinel → no auto value (caller falls through)
+    assert.equal(deriveWorldInfoBudget(0), null);
+    assert.equal(deriveWorldInfoBudget(undefined), null);
+    assert.equal(deriveWorldInfoBudget('abc'), null);
+});
+
+test('WI budget getter priority: manual slider > auto derivation > stored value', async () => {
+    const state = await readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8');
+    const getterAt = state.indexOf('const getWorldInfoTokenBudget');
+    const manualAt = state.indexOf('worldInfoTokenBudgetManual !== true', getterAt);
+    const derivedAt = state.indexOf('deriveWorldInfoBudget', getterAt);
+    const storedAt = state.indexOf('const value = Number(settings.worldInfoTokenBudget);', getterAt);
+    assert.ok(manualAt > -1 && derivedAt > manualAt && storedAt > derivedAt, 'manual → derived → stored order');
+    assert.match(state, /const isWorldInfoBudgetAuto = \(\) =>/);
+    assert.match(state, /worldInfoTokenBudgetManual: false/);
+    assert.match(state, /isWorldInfoBudgetAuto,/);
+});
+
+test('panel: the WI budget row shows the effective value with the auto badge; slider tracks it', async () => {
+    const panel = await readFile(new URL('../src/components/views/WorldInfoPanel.vue', import.meta.url), 'utf8');
+    assert.match(panel, /worldInfoBudgetIsAuto/);
+    assert.match(panel, />自动</);
+    assert.match(panel, /v-model\.number="worldInfoBudgetSlider"/);
+    assert.match(panel, /ctx\.markWorldInfoBudgetManual\(\)/);
+    const app = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
+    assert.match(app, /effectiveWorldInfoTokenBudget, worldInfoBudgetIsAuto, markWorldInfoBudgetManual/);
+});
