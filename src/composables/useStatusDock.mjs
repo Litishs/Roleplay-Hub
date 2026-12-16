@@ -178,7 +178,12 @@ export function useStatusDock(deps) {
     const maxSheetHeight = () => Math.max(0, (paneEl?.clientHeight || 0) - logFloor);
     // At the half and full stops the sheet is only as tall as what it has to
     // show (contentHeight, see measureSheetContent), up to the stop's height.
-    const snapHeightFor = (snap) => statusDockSnapHeights(stageHeight(), STATUS_DOCK_TUNING, maxSheetHeight(), contentHeight)[snap];
+    // A floor with nothing to show is the bar alone (statusDockBarOnly): every
+    // open stop is the bar stop's height.
+    const snapHeightFor = (snap) => {
+        const heights = statusDockSnapHeights(stageHeight(), STATUS_DOCK_TUNING, maxSheetHeight(), contentHeight);
+        return statusDockBarOnly.value && snap !== 'closed' ? heights.peek : heights[snap];
+    };
     // What the reader can actually read: the log's box extends under the sheet
     // as far as the bar is tall.
     const visibleLogHeight = (log) => Math.max(0, log.clientHeight - islandLift);
@@ -250,10 +255,22 @@ export function useStatusDock(deps) {
     };
 
     const statusDockView = computed(() => dockViewFor(currentFloor.value));
+    // The card on show: the one the reader picked, if this floor has it, else
+    // the floor's first card — the card author's order. A card carried over
+    // from the floor before was tried and dropped (2026-12-16): a reader who
+    // never picked a tab would have been kept on one kind of card floor after
+    // floor, never seeing each floor's first.
     const statusDockActiveCard = computed(() => {
         const cards = statusDockView.value.cards;
         return cards.find((card) => card.id === activeCardId.value) || cards[0] || null;
     });
+    // A floor with nothing to show — no card, and nothing on its way — is the
+    // bar alone: every open stop is the bar stop's height, and the chevron has
+    // nothing to open. A reply without a status (plain prose, an error reply)
+    // is then not covered by a sheet that only says so (2026-12-16, the
+    // maintainer's card: a card interaction was answered by the missing-key
+    // error, and the sheet stood over half the chat with "no card here").
+    const statusDockBarOnly = computed(() => statusDockView.value.pending === null && statusDockView.value.cards.length === 0);
 
     /* ---------- reading line: which floor the reader is on ---------- */
 
@@ -438,6 +455,9 @@ export function useStatusDock(deps) {
             animateSheetTo(target, { keep, hold: !keep });
         });
     };
+    // A reply that ends without a card (or a jump to a floor without one)
+    // turns the sheet into the bar at its stop. Only with a sheet on screen.
+    watch(statusDockBarOnly, () => { if (sheetEl) scheduleRefit(); });
 
     const registerStatusDockSheet = (el) => {
         sheetEl = el || null;
@@ -571,16 +591,21 @@ export function useStatusDock(deps) {
 
     const closeStatusDockSheet = () => setStatusDockSheet('closed', { silent: true });
     const toggleStatusDockSheet = () => setStatusDockSheet(statusDockOpen.value ? 'closed' : lastSnap.value);
-    const stepStatusDockSheet = () => setStatusDockSheet(stepStatusDockSnap(
-        statusDockOpen.value ? sheet.value : lastSnap.value,
-        sheetFitsHalf.value,
-    ));
+    const stepStatusDockSheet = () => {
+        // Nothing to open on a floor without a card.
+        if (statusDockBarOnly.value) return;
+        setStatusDockSheet(stepStatusDockSnap(
+            statusDockOpen.value ? sheet.value : lastSnap.value,
+            sheetFitsHalf.value,
+        ));
+    };
     // What the chevron does from here. A tall card at the full stop steps down
     // to half; a card that fits under the half stop has no taller stop to go to,
     // so the open sheet folds to the bar.
     const statusDockSheetFolds = computed(() => statusDockOpen.value && sheet.value !== 'peek'
         && (sheet.value === 'full' || sheetFitsHalf.value));
     const statusDockStepLabel = computed(() => {
+        if (statusDockBarOnly.value) return '这一层没有状态栏';
         if (!statusDockSheetFolds.value) return '展开状态栏坞';
         return sheet.value === 'full' && !sheetFitsHalf.value ? '收到半屏' : '收到坞条';
     });
@@ -650,7 +675,8 @@ export function useStatusDock(deps) {
             velocity,
             stageHeight: stageHeight(),
             maxHeight: maxSheetHeight(),
-            contentHeight,
+            // a floor without a card only has the bar to settle on
+            contentHeight: statusDockBarOnly.value ? 1 : contentHeight,
         }));
     };
 
@@ -1140,6 +1166,7 @@ export function useStatusDock(deps) {
         statusDockMounted: mounted,
         statusDockSheetFolds,
         statusDockStepLabel,
+        statusDockBarOnly,
         statusDockEntryDot,
         statusDockPinned: pinned,
         statusDockCurrentFloor: currentFloor,

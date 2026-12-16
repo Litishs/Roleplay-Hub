@@ -263,6 +263,10 @@ const countLines = async (path) => {
 // 2026-12-13 (status dock, review on a real send): styles.css 6941 → 6963
 // (+22) — the title row from three tabs on: the floor chip reduced to its
 // number, the row's and the tabs' tighter padding.
+// 2026-12-16 (status dock polish): styles.css 6963 → 6974 (+11) — the chevron's
+// disabled look on a floor without a card, room for a long tab name beside a
+// short one (and the floor chip giving up its words for it), and the "no card
+// here" line in the card area is gone (such a floor is the bar alone).
 // 2026-12-15 (status dock review): styles.css 6941 → 6963 (+22) — the floor
 // number under each message's avatar, plus its immersive-mode placement on
 // the bubble's top edge (the maintainer's call; the count agrees with the
@@ -288,7 +292,7 @@ const countLines = async (path) => {
 // reported one).
 const BUDGETS = [
     ['src/modules/app.mjs', 12108],
-    ['assets/css/styles.css', 6963],
+    ['assets/css/styles.css', 6974],
     ['src/composables/useMessageSender.mjs', 878],
     ['src/components/views/WorldInfoPanel.vue', 416],
 ];
@@ -310,7 +314,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 12108],
-        ['assets/css/styles.css', 6963],
+        ['assets/css/styles.css', 6974],
         ['src/composables/useMessageSender.mjs', 878],
         ['src/components/views/WorldInfoPanel.vue', 416],
     ]);

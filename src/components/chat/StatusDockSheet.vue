@@ -11,7 +11,7 @@
         :class="{ 'status-dock--pointer': statusDockUnreadFloor !== null }" aria-label="状态栏坞">
         <div class="status-dock__grab" @pointerdown="statusDockPointerDown" @pointermove="statusDockPointerMove"
             @pointerup="statusDockPointerUp" @pointercancel="statusDockPointerUp"><i aria-hidden="true"></i></div>
-        <div class="status-dock__bar" :class="{ 'status-dock__bar--many': floorCompact }" @pointerdown="statusDockPointerDown" @pointermove="statusDockPointerMove"
+        <div class="status-dock__bar" :class="{ 'status-dock__bar--many': floorCompact, 'status-dock__bar--crowded': barCrowded }" @pointerdown="statusDockPointerDown" @pointermove="statusDockPointerMove"
             @pointerup="statusDockPointerUp" @pointercancel="statusDockPointerUp">
             <!-- Floor chip: scrolls the log back to this floor. Three or more cards
                  need the row: the chip then keeps its number and gives up its words. -->
@@ -47,8 +47,10 @@
             </div>
             <span v-if="view.error" class="status-dock__warn" title="这一层的变量分析失败" role="img" aria-label="变量分析失败"></span>
             <!-- Chevron: opens wider, or folds — to half under a tall card, to
-                 the bar when the card fits under the half stop. -->
+                 the bar when the card fits under the half stop. Nothing to open
+                 on a floor without a card (statusDockBarOnly). -->
             <button type="button" class="status-dock__icon hit-expand [--hit-out:-2px]" @click="stepStatusDockSheet()"
+                :disabled="statusDockBarOnly"
                 :title="statusDockStepLabel" :aria-label="statusDockStepLabel">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -70,10 +72,10 @@
             <!-- The empty branch catches every floor without a card before anything
                  reads active.kind: a render error makes Vue swap the component's
                  root for a comment, and the element mounted after that is never
-                 registered (2026-12-13: the sheet silently stayed closed). At
-                 the peek stop the title row already says it, so it is only
-                 hidden there, not taken out of the chain. -->
-            <div v-else-if="!active" v-show="statusDockSheet !== 'peek'" class="status-dock__empty">{{ emptyLabel }}</div>
+                 registered (2026-12-13: the sheet silently stayed closed). It
+                 shows nothing: such a floor is the bar alone (statusDockBarOnly),
+                 and the title row already says it. -->
+            <template v-else-if="!active"></template>
             <!-- A panel goes through the same component the log uses; a document the
                  model wrote goes through the same sandboxed frame. -->
             <div v-else-if="active.kind === 'panel'" :key="`${floor}:${active.id}`" class="ui-template-render status-dock__card">
@@ -111,8 +113,15 @@ export default {
     const floorLabel = computed(() => (floor && floor.value !== null ? String(floor.value + 1).padStart(2, "0") : "—"));
     const floorNumber = computed(() => (floor && floor.value !== null ? String(floor.value + 1) : ""));
     // "第 09 层" plus three tabs does not fit a phone's title row: from three
-    // cards on, the chip is its number and the tabs get the room.
-    const floorCompact = computed(() => cards.value.length >= 3);
+    // cards on, the chip is its number and the tabs get the room. A long name
+    // needs that room whatever the count (2026-12-16: a panel named
+    // "你的世界·七大高定五页签状态终端" beside a three-character tab read as
+    // "你的世..." — the chip's words had the room). A CJK character is a full
+    // unit, anything else half.
+    const labelUnits = (label) => [...String(label || '')].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0x2e7f ? 1 : 0.5), 0);
+    const floorCompact = computed(() => cards.value.length >= 3 || cards.value.some((card) => labelUnits(card.label) > 6));
+    // Only three tabs on still cap every tab at half the row.
+    const barCrowded = computed(() => cards.value.length >= 3);
     const unread = dock.statusDockUnreadFloor;
     const unreadLabel = computed(() => (unread && unread.value !== null ? String(unread.value + 1).padStart(2, "0") : ""));
     const emptyLabel = computed(() => (floor && floor.value !== null ? "这一层没有状态栏" : "这张卡还没有状态栏"));
@@ -142,12 +151,13 @@ export default {
 
     return {
       root,
-      view, cards, active, pending, floor, floorLabel, floorNumber, floorCompact, unreadLabel, emptyLabel,
+      view, cards, active, pending, floor, floorLabel, floorNumber, floorCompact, barCrowded, unreadLabel, emptyLabel,
       mountFrame,
       statusDockMounted: dock.statusDockMounted,
       statusDockSheet: dock.statusDockSheet,
       statusDockSheetFolds: dock.statusDockSheetFolds,
       statusDockStepLabel: dock.statusDockStepLabel,
+      statusDockBarOnly: dock.statusDockBarOnly,
       statusDockPinned: dock.statusDockPinned,
       statusDockUnreadFloor: dock.statusDockUnreadFloor,
       statusDockFlashUpdated: dock.statusDockFlashUpdated,

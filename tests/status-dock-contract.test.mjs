@@ -241,10 +241,11 @@ test('T8: the sheet is a single-root component that drives itself through the do
     assert.ok(sheet.includes('watch(root, (el) => { if (el && dock.registerStatusDockSheet) dock.registerStatusDockSheet(el); });'));
     // The empty branch catches every floor without a card before anything
     // reads active.kind: that render error is what the line above is for. It is
-    // only hidden at the peek stop (the title row says it there), never skipped.
+    // never skipped — and since 2026-12-16 it shows nothing: such a floor is the
+    // bar alone and the title row says it (T16).
     const emptyBranch = sheet.indexOf('v-else-if="!active"');
     assert.ok(emptyBranch > 0 && emptyBranch < sheet.indexOf("active.kind === 'panel'"), 'a floor without a card is decided before active.kind is read');
-    assert.match(sheet, /v-else-if="!active" v-show="statusDockSheet !== 'peek'" class="status-dock__empty"/);
+    assert.ok(sheet.includes('<template v-else-if="!active"></template>'), 'the branch is empty');
     assert.ok(sheet.includes('components: { UiTemplateFrame },'), 'panels reuse the log\'s frame component');
     assert.ok(sheet.includes('const ctx = inject("appContext");'));
     assert.ok(sheet.includes('dock.buildStatusDockCardFrame(card)'), 'documents mount as a real frame element');
@@ -321,7 +322,7 @@ test('T12: the sheet pushes the log through a spacer and never past the log\'s o
     // The log cannot shrink below its own padding; a sheet taller than that
     // only covers it. Both numbers come from the layout, never from constants.
     assert.ok(dockComposable.includes('logFloor = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);'));
-    assert.ok(dockComposable.includes('statusDockSnapHeights(stageHeight(), STATUS_DOCK_TUNING, maxSheetHeight(), contentHeight)[snap]'));
+    assert.ok(dockComposable.includes('const heights = statusDockSnapHeights(stageHeight(), STATUS_DOCK_TUNING, maxSheetHeight(), contentHeight);'));
     assert.ok(dockComposable.includes('const ceiling = Math.min(stageHeight(), maxSheetHeight(), snapHeightFor(\'full\'));'));
     assert.ok(dockComposable.includes('maxHeight: maxSheetHeight(),'));
     // A finger that came to rest before letting go is not a fling.
@@ -460,8 +461,8 @@ test('T14: the open sheet is only as tall as the card on show, up to its stop', 
     // A drag cannot pull the sheet past its card; the release settles on the
     // fitted stops; the chevron folds a sheet that has no taller stop.
     assert.ok(dockComposable.includes("sheetFitsHalf.value = contentHeight > 0 && snapHeightFor('half') >= snapHeightFor('full') - 0.5;"));
-    assert.ok(dockComposable.includes('            contentHeight,\n        }));'));
-    assert.ok(dockComposable.includes('statusDockOpen.value ? sheet.value : lastSnap.value,\n        sheetFitsHalf.value,\n    ));'));
+    assert.ok(dockComposable.includes('            contentHeight: statusDockBarOnly.value ? 1 : contentHeight,\n        }));'));
+    assert.ok(dockComposable.includes('statusDockOpen.value ? sheet.value : lastSnap.value,\n            sheetFitsHalf.value,\n        ));'));
     assert.ok(dockComposable.includes("const statusDockStepLabel = computed(() => {"));
     assert.ok(dockComposable.includes("return sheet.value === 'full' && !sheetFitsHalf.value ? '收到半屏' : '收到坞条';"));
     // The sheet's chevron reads both; nothing in it keys off the stop alone.
@@ -617,16 +618,18 @@ test('T11: the sheet follows the touch-surface rules', () => {
     // From three cards on the title row belongs to the tabs: the chip keeps its
     // number, still 36px visual + hit-expand -4px = 44px target (2026-12-13: on
     // a 390px screen "第 09 层" and three tabs left every tab one character).
+    // A long tab name needs that room at any count (2026-12-16, T18).
     assert.match(styles, /\.status-dock__floor--compact\s*\{\s*min-width: 2\.25rem;\s*padding: 0 0\.5rem;\s*\}/);
     assert.match(styles, /\.status-dock__floor--compact \.status-dock__floor-words\s*\{\s*display: none;\s*\}/);
     assert.ok(sheet.includes("'status-dock__floor--compact': floorCompact"));
-    assert.ok(sheet.includes('const floorCompact = computed(() => cards.value.length >= 3);'));
+    assert.ok(sheet.includes("const floorCompact = computed(() => cards.value.length >= 3 || cards.value.some((card) => labelUnits(card.label) > 6));"));
     // the words it loses are still what assistive tech reads
     assert.ok(sheet.includes('`第 ${floorNumber} 层，跳到这一层的正文`'));
     // it is the tabs' padding and the row's own that tighten, never the gap between tabs
     assert.match(styles, /\.status-dock__bar--many \.status-dock__tab\s*\{\s*padding: 0 0\.375rem;\s*\}/);
     assert.match(styles, /\.status-dock__bar--many\s*\{\s*padding: 0 0\.25rem;\s*\}/);
-    assert.ok(sheet.includes("'status-dock__bar--many': floorCompact"));
+    assert.ok(sheet.includes("'status-dock__bar--many': floorCompact, 'status-dock__bar--crowded': barCrowded"));
+    assert.ok(sheet.includes('const barCrowded = computed(() => cards.value.length >= 3);'), 'only three tabs on cap every tab at half the row');
     assert.match(styles, /\.status-dock__tabs\s*\{[^}]*gap: 0\.5rem;/);
     // no bare hover on the dock's own rules (touch-surface-contract T1 is the gate; this is the local mirror)
     const section = styles.slice(styles.indexOf('/* ===== Status dock (2026-12-13) ====='));
@@ -671,4 +674,139 @@ test('T15: only a floor that really lost a card to the dock reads as card-only; 
     assert.ok(messageList.includes('statusDockMainHtml, statusDockMainHasBody, statusDockFloorHasCards };'), 'the template can reach the helper');
     // the dock itself already keeps error replies out of its card list
     assert.match(dockComposable, /msg\.role !== 'assistant' \|\| msg\.isTriggered \|\| msg\.isError\) return EMPTY_VIEW;/);
+});
+
+// --- T16: a floor without a card is the bar alone ----------------------------
+
+test('T16: a floor with nothing to show is the bar alone: every open stop is the bar height, and the chevron has nothing to open', () => {
+    // 2026-12-16, the maintainer's card: a card interaction was answered by the
+    // missing-key error, and the sheet stood over half the chat with the one
+    // line "no card here" while the error sat above it.
+    assert.ok(dockComposable.includes('const statusDockBarOnly = computed(() => statusDockView.value.pending === null && statusDockView.value.cards.length === 0);'), 'nothing to show: no card, nothing pending');
+    assert.ok(dockComposable.includes("return statusDockBarOnly.value && snap !== 'closed' ? heights.peek : heights[snap];"), 'every open stop is the bar stop');
+    assert.ok(dockComposable.includes('watch(statusDockBarOnly, () => { if (sheetEl) scheduleRefit(); });'), 'a reply that ends without a card turns the sheet into the bar');
+    assert.ok(dockComposable.includes("if (statusDockBarOnly.value) return '这一层没有状态栏';"), 'the chevron says why');
+    assert.match(dockComposable, /const stepStatusDockSheet = \(\) => \{\s+\/\/ Nothing to open on a floor without a card\.\s+if \(statusDockBarOnly\.value\) return;/, 'and does nothing');
+    assert.ok(dockComposable.includes('contentHeight: statusDockBarOnly.value ? 1 : contentHeight,'), 'a release settles on the bar');
+    // the title row keeps the line; the card area shows nothing
+    assert.ok(sheet.includes('<span v-if="!pending && !cards.length" class="status-dock__tab status-dock__tab--single">{{ emptyLabel }}</span>'));
+    assert.ok(sheet.includes(':disabled="statusDockBarOnly"'), 'the chevron is disabled');
+    assert.ok(sheet.includes('statusDockBarOnly: dock.statusDockBarOnly,'), 'the sheet can reach it');
+    assert.equal(/status-dock__empty/.test(sheet), false, 'no "no card here" line in the card area');
+    assert.equal(/\.status-dock__empty/.test(styles), false, 'and no rule left for it');
+    assert.match(styles, /\.status-dock__icon:disabled\s*\{\s*opacity: 0\.4;\s*\}/);
+    // a reply on its way is not "nothing to show": the skeleton keeps its stop
+    assert.ok(sheet.includes('<div v-if="pending" class="status-dock__skeleton" role="status">'));
+});
+
+// --- T17: what is on show ----------------------------------------------------
+
+test('T17: the card on show is the one the reader picked, else the floor\'s first — nothing carries over from the floor before', () => {
+    // Tried and dropped (2026-12-16): carrying the card on show over to the
+    // next floor kept a reader who never picked a tab on one kind of card,
+    // floor after floor, and hid each floor's first card — the card author's
+    // order. A picked tab already stays picked for every floor that has it
+    // (T16b).
+    assert.match(dockComposable, /const statusDockActiveCard = computed\(\(\) => \{\s+const cards = statusDockView\.value\.cards;\s+return cards\.find\(\(card\) => card\.id === activeCardId\.value\) \|\| cards\[0\] \|\| null;\s+\}\);/);
+    assert.equal(/shownCardId/.test(dockComposable), false, 'no card is carried over');
+});
+
+// --- T18: room for a long tab name -------------------------------------------
+
+test('T18: a long tab name gets the room — from the row, and from the floor chip', () => {
+    // 2026-12-16: "你的世界·七大高定五页签状态终端" beside "好感度" read as
+    // "你的世..." under half the row while the short tab hugged its text.
+    assert.match(styles, /\.status-dock__tab\s*\{[^}]*max-width: calc\(100% - 4\.5rem\);/);
+    assert.match(styles, /\.status-dock__tab:only-child\s*\{\s*max-width: 100%;\s*\}/, 'a lone tab has the whole row');
+    assert.match(styles, /\.status-dock__bar--crowded \.status-dock__tab:not\(:only-child\)\s*\{\s*max-width: 50%;\s*\}/, 'three tabs on still share the row');
+    // Widening the tabs alone was not enough — the chip's words had the room
+    // (measured in the browser: "你的世界..." and no more). A name over six
+    // units (a CJK character is one, anything else half) now gives the row to
+    // the tabs the way three tabs do.
+    assert.ok(sheet.includes("const labelUnits = (label) => [...String(label || '')].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0x2e7f ? 1 : 0.5), 0);"));
+});
+
+// --- T16b: the rule run on plain refs ----------------------------------------
+
+test('T16b: run on plain refs — a floor without a card is the bar; a picked tab stays picked, otherwise the floor\'s first card is on show', async () => {
+    const { ref, nextTick } = await import('vue');
+    const { useStatusDock } = await import('../src/composables/useStatusDock.mjs');
+    const panel = { top: [], topNames: [], bottom: ['<p>panel</p>'], bottomNames: ['面板'], updatedAt: 1 };
+    const cardsOf = { 'card and panel': ['<p>card</p>'] };
+    const receiving = ref(false);
+    const chatHistory = ref([
+        { role: 'assistant', id: 'a1', content: 'panel only', uiTemplateBlocks: panel },       // 0: the panel alone
+        { role: 'user', id: 'u1', content: 'go' },                                            // 1
+        { role: 'assistant', id: 'a2', content: 'card and panel', uiTemplateBlocks: panel },   // 2: a status card and the panel
+        { role: 'assistant', id: 'a3', content: 'error', isError: true },                      // 3: an error reply
+    ]);
+    const dock = useStatusDock({
+        chatHistory,
+        currentCharacter: ref({ uuid: 'u1', name: 'One' }),
+        activeStoryBranchId: ref('main'),
+        chatContainer: ref(null),
+        isGenerating: ref(false),
+        isRemoteGenerating: ref(false),
+        isReceiving: receiving,
+        isMessageThinkingOrRunning: () => false,
+        uiTemplateUpdateStatus: ref({ state: 'idle', targetMessageId: null }),
+        activeUiTemplates: ref([]),
+        isMobileKeyboardOpen: ref(false),
+        isExternalInputFocused: ref(false),
+        renderMarkdownDocked: (text) => ({ html: `<p>${text}</p>`, cards: cardsOf[text] || [], blank: false }),
+        messageUsesHtmlFrame: () => false,
+        messageHasUiTemplateBlocks: (msg) => !!(msg.uiTemplateBlocks && ((msg.uiTemplateBlocks.top || []).length || (msg.uiTemplateBlocks.bottom || []).length)),
+        getMainText: (msg) => msg.content,
+        createExecutableHtmlIframe: (html) => ({ html }),
+        getScopedStoredValue: async () => null,
+        setScopedStoredValue: async () => {},
+    });
+    // a microtask flush only: on plain refs there is no log to read a floor
+    // from, and the follow timer puts the floor back to none when it fires
+    const settled = () => nextTick();
+    dock.toggleStatusDock();
+
+    dock.statusDockCurrentFloor.value = 0;
+    await settled();
+    assert.equal(dock.statusDockActiveCard.value?.id, 'b:0', 'the panel is the only card');
+    assert.equal(dock.statusDockBarOnly.value, false);
+
+    // nothing carries over: the floor's first card is on show
+    dock.statusDockCurrentFloor.value = 2;
+    await settled();
+    assert.deepEqual(dock.statusDockView.value.cards.map((card) => card.id), ['html:0', 'b:0']);
+    assert.equal(dock.statusDockActiveCard.value?.id, 'html:0', 'the first card, not the panel the floor before showed');
+
+    // a picked tab stays picked on every floor that has it
+    dock.selectStatusDockCard('b:0');
+    await settled();
+    assert.equal(dock.statusDockActiveCard.value?.id, 'b:0');
+    dock.statusDockCurrentFloor.value = 0;
+    await settled();
+    assert.equal(dock.statusDockActiveCard.value?.id, 'b:0');
+    dock.statusDockCurrentFloor.value = 2;
+    await settled();
+    assert.equal(dock.statusDockActiveCard.value?.id, 'b:0', 'and back');
+
+    // an error reply has nothing to show
+    dock.statusDockCurrentFloor.value = 3;
+    await settled();
+    assert.equal(dock.statusDockView.value.cards.length, 0);
+    assert.equal(dock.statusDockBarOnly.value, true);
+    assert.equal(dock.statusDockStepLabel.value, '这一层没有状态栏');
+    const stop = dock.statusDockSheet.value;
+    dock.stepStatusDockSheet();
+    assert.equal(dock.statusDockSheet.value, stop, 'the chevron has nothing to open');
+
+    // a reply on its way is not "nothing to show": the newest floor, while it
+    // is being received
+    chatHistory.value = [...chatHistory.value, { role: 'assistant', id: 'a4', content: 'card and panel', uiTemplateBlocks: panel }];
+    dock.statusDockCurrentFloor.value = 4;
+    receiving.value = true;
+    await settled();
+    assert.equal(dock.statusDockView.value.pending, 'streaming');
+    assert.equal(dock.statusDockBarOnly.value, false);
+    receiving.value = false;
+    await settled();
+    assert.equal(dock.statusDockActiveCard.value?.id, 'b:0', 'the picked tab is still the picked tab');
 });
