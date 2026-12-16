@@ -346,3 +346,16 @@ test('contract: title trigger ships in the scan (plain-substring, keyless entrie
     assert.match(scan, /标题:/);
     assert.doesNotMatch(scan, /worldInfoKeyMatchesText\(entry, titleKey/);
 });
+
+test('contract: the settings loader restores all four persisted WI knobs', async () => {
+    const loader = await readFile(new URL('../src/composables/useDataLoader.mjs', import.meta.url), 'utf8');
+    assert.match(loader, /\['scanDepth', 'maxDepth', 'stickyTurns', 'recursionDepth'\]\.forEach/);
+    // The save side persists the whole reactive object; the restore list must
+    // never lag behind the settings the panel can change (on-device finding
+    // 2026-12-16: stickyTurns/recursionDepth were missing and user values
+    // were silently reset to defaults on every boot).
+    const panel = await readFile(new URL('../src/components/views/WorldInfoPanel.vue', import.meta.url), 'utf8');
+    for (const key of ['scanDepth', 'maxDepth', 'stickyTurns', 'recursionDepth']) {
+        assert.match(panel, new RegExp(`worldInfoSettings\.${key}`));
+    }
+});

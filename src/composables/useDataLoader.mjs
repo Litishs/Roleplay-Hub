@@ -361,7 +361,11 @@ export function useDataLoader(deps) {
                 normalizeActiveTools(savedActiveTools || activeTools.value);
 
                 if (savedWISettings) {
-                    ['scanDepth', 'maxDepth'].forEach(key => {
+                    // All four knobs persist (the M3 sticky/recursion sliders
+                    // included) — a partial list would let the reactive
+                    // defaults silently overwrite the user's saved values on
+                    // every boot (found on-device 2026-12-16).
+                    ['scanDepth', 'maxDepth', 'stickyTurns', 'recursionDepth'].forEach(key => {
                         if (savedWISettings[key] !== undefined) worldInfoSettings[key] = savedWISettings[key];
                     });
                 }
