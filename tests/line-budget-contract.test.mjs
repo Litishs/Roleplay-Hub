@@ -323,11 +323,35 @@ const countLines = async (path) => {
 // (steward's net +49 on top), useMessageSender.mjs 878 → 883 (steward's net
 // +5), WorldInfoPanel.vue 416 → 445 (+29); styles.css unchanged at 6974 —
 // the steward never touched it.
+// 2026-12-17 (M5-C1 detail tiers): app.mjs 12157 → 12148 (−9) — the tier
+// wiring (import, applyMemoryDetailTier, tier options, loader migration hook)
+// landed while the two raw slider computeds (keepFloors / summaryBatchSize)
+// left; the panel's detail-tier selector writes through via the module.
+// 2026-12-17 (M5-D1 window inference): app.mjs 12148 → 12163 (+15) — the
+// fetch-site window sweep, the settingsState destructure addition and the
+// three budget-row computeds are wiring only; the logic lives in
+// model-context-window.mjs (unbudgeted).
+// 2026-12-17 (M5-D2 cache adaptive): app.mjs 12163 → 12209 (+46) — the
+// recordApiUsage hook (streak fold + downgrade + restore toast), the module
+// import block and the panel's streak computed are wiring; the logic lives
+// in cache-adaptive-tier.mjs (unbudgeted).
+// 2026-12-17 (M5-D2 provider meta): useMessageSender.mjs 883 → 886 (+3) — the
+// chat usage record gains the serving provider id (the streak's key); one
+// comment line plus one field line plus wrap.
+// 2026-12-17 (M5-C2 WI budget auto): app.mjs 12209 → 12216 (+7) — the WI
+// budget-row computeds + destructure are wiring (derivation lives in
+// model-context-window.mjs); WorldInfoPanel.vue 445 → 466 (+21) — the budget
+// row gains the effective-value display, the auto badge and the slider
+// computed. The task book §8 explicitly authorizes this bump (ruling 5:
+// budget automation lands here; scan-depth sliders stay untouched).
+// 2026-12-17 (device-pass slider fix): WorldInfoPanel.vue 466 → 469 (+3) — the
+// slider computed unwraps injected computed refs via toValue; the comment
+// documents why (appContext injects raw refs the script side must unwrap).
 const BUDGETS = [
-    ['src/modules/app.mjs', 12157],
+    ['src/modules/app.mjs', 12216],
     ['assets/css/styles.css', 6974],
-    ['src/composables/useMessageSender.mjs', 883],
-    ['src/components/views/WorldInfoPanel.vue', 445],
+    ['src/composables/useMessageSender.mjs', 886],
+    ['src/components/views/WorldInfoPanel.vue', 469],
 ];
 
 test('structural hotspots stay within their line budgets', async () => {
@@ -346,9 +370,9 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12157],
+        ['src/modules/app.mjs', 12216],
         ['assets/css/styles.css', 6974],
-        ['src/composables/useMessageSender.mjs', 883],
-        ['src/components/views/WorldInfoPanel.vue', 445],
+        ['src/composables/useMessageSender.mjs', 886],
+        ['src/components/views/WorldInfoPanel.vue', 469],
     ]);
 });

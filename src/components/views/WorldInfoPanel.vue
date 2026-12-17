@@ -87,17 +87,26 @@
                                     class="w-full touch-range cursor-pointer">
                                 <div class="text-[10px] text-gray-400 mt-1">已触发条目的正文继续参与扫描（防环，每条每轮至多触发一次）；0 关闭。</div>
                             </div>
-                            <!-- World Info Token Budget -->
+                            <!-- World Info Token Budget (M5-C2: the value
+                                 shows the EFFECTIVE budget — 15% of the
+                                 context budget while auto — with a badge;
+                                 dragging the slider exits auto mode) -->
                             <div>
                                 <div class="flex justify-between items-center mb-1">
-                                    <label class="font-medium text-gray-600">世界书 Token 预算</label>
+                                    <div class="flex items-center gap-1.5">
+                                        <label class="font-medium text-gray-600">世界书 Token 预算</label>
+                                        <span v-if="worldInfoBudgetIsAuto"
+                                            class="text-[10px] font-bold text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-100">自动</span>
+                                    </div>
                                     <span class="text-primary-600 font-mono bg-primary-50 px-2 py-0.5 rounded">{{
-                                        settings.worldInfoTokenBudget > 0 ? settings.worldInfoTokenBudget + ' tok' : '不限'
+                                        worldInfoBudgetIsAuto
+                                            ? (effectiveWorldInfoTokenBudget > 0 ? effectiveWorldInfoTokenBudget + ' tok' : '不限')
+                                            : (settings.worldInfoTokenBudget > 0 ? settings.worldInfoTokenBudget + ' tok' : '不限')
                                         }}</span>
                                 </div>
-                                <input type="range" v-model.number="settings.worldInfoTokenBudget" min="0" max="16000" step="500"
+                                <input type="range" v-model.number="worldInfoBudgetSlider" min="0" max="16000" step="500"
                                     class="w-full touch-range cursor-pointer">
-                                <div class="text-[10px] text-gray-400 mt-1">超预算时按优先级裁剪（常驻优先，触发按 order），始终保底保留最高优先常驻与触发各一条；0 表示不限。与角色卡描述重复的条目自动去重。</div>
+                                <div class="text-[10px] text-gray-400 mt-1">超预算时按优先级裁剪（常驻优先，触发按 order），始终保底保留最高优先常驻与触发各一条；0 表示不限。与角色卡描述重复的条目自动去重。自动值 = 上下文预算的 15%；拖动滑块即改为手动。</div>
                             </div>
                         </div>
                     </div>
@@ -403,7 +412,7 @@
 </template>
 
 <script>
-import { inject } from "vue";
+import { inject, computed, toValue } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 import NoMemoryNeededModal from "../worldinfo/NoMemoryNeededModal.vue";
@@ -439,7 +448,22 @@ export default {
   },
   setup() {
     const ctx = inject("appContext");
-    return { ...(ctx || {}) };
+    // M5-C2: in auto mode the slider tracks the EFFECTIVE (derived) budget;
+    // the first drag writes the stored value and flips the manual flag.
+    // inject("appContext") hands over raw computed REFS — the template
+    // auto-unwraps them, script access does not, so unwrap via toValue or
+    // Number(ref) lands on NaN → 0 and the slider sits dead at zero.
+    const worldInfoBudgetSlider = computed({
+      get: () => (toValue(ctx?.worldInfoBudgetIsAuto)
+        ? Number(toValue(ctx?.effectiveWorldInfoTokenBudget)) || 0
+        : Number(ctx?.settings?.worldInfoTokenBudget) || 0),
+      set: (value) => {
+        if (!ctx?.settings) return;
+        ctx.settings.worldInfoTokenBudget = value;
+        ctx.markWorldInfoBudgetManual();
+      }
+    });
+    return { ...(ctx || {}), worldInfoBudgetSlider };
   }
 };
 </script>

@@ -231,9 +231,13 @@ test('总结批次大小可配置', () => {
     assert.ok(memoryState.includes('summaryBatchSize: SUMMARY_BATCH_SIZE_DEFAULT'));
     // v6 L1: the writer reads the batch size through the reconciler settings.
     assert.ok(reconcileModule.includes('batchSize: settings.summaryBatchSize'));
-    assert.ok(app.includes('const summaryBatchSizeSlider'));
-    assert.ok(html.includes('summaryBatchSizeSlider'));
-    assert.ok(html.includes('总结批次大小'));
+    // M5-C1: the raw slider is gone — the panel's detail-tier selector writes
+    // through to summaryBatchSize (applyDetailTier), and the batch size
+    // renders read-only in the advanced fold.
+    assert.ok(!app.includes('const summaryBatchSizeSlider'));
+    assert.ok(!html.includes('summaryBatchSizeSlider'));
+    assert.ok(html.includes('总结批次'));
+    assert.ok(html.includes('applyMemoryDetailTier'));
     assert.equal(memorySummary.normalizeState({ batchSize: 5 }).batchSize, 5);
     assert.equal(memorySummary.normalizeState({ batchSize: 0 }).batchSize, memorySummary.DEFAULTS.batchSize);
 });

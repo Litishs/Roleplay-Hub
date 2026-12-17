@@ -653,6 +653,9 @@ export function useMessageSender(deps) {
                         recordApiUsage(responseUsage, {
                             type: activeToolDepth > 0 ? 'tool_continuation' : 'chat',
                             model: requestModel,
+                            // M5-D2: the cache-adaptive streak keys on the
+                            // provider that actually served this request.
+                            providerId: chatProviderForRequest?.providerId || '',
                             detail: activeToolDepth > 0 ? `第 ${activeToolDepth} 次续写` : ''
                         });
 

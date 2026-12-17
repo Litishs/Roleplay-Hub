@@ -53,7 +53,13 @@ export function useMemorySystem() {
         // per-level fold threshold (4–8, tuned in the panel).
         compactionEnabled: true,
         compactionFanout: 5,
-        memoryProviderId: ''             // 记忆供应商（滚动总结），空=聊天供应商
+        memoryProviderId: '',            // 记忆供应商（滚动总结），空=聊天供应商
+        // M5-C1: the three-tier detail selector. The tier marker + version
+        // drive the one-time migration; skeletonWindowTurns is written through
+        // on apply/migrate and read by the assembler (fallback 30).
+        detailLevel: 'standard',
+        detailLevelVersion: 0,
+        skeletonWindowTurns: 30
     });
     const memoryGraphView = ref('list');
     const isClassicBatchExtracting = ref(false);

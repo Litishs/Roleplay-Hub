@@ -70,6 +70,18 @@ import * as RPHMemorySummary from './memory-summary.mjs';
 import * as RPHMemoryProfile from './memory-profile.mjs';
 import { MIGRATION_NOTICE_KEY, adoptionStats, formatMigrationStatus, hasLegacyContent, scopeMigrationStatus } from './memory-migration.mjs';
 import { VIEW_DEFAULTS, buildMemoryRecall, buildMemoryView } from './memory-view.mjs';
+import { DETAIL_TIER_IDS, DETAIL_TIER_LABELS, applyDetailTier } from './memory-detail-levels.mjs';
+import { recordModelWindows } from './model-context-window.mjs';
+import {
+    CACHE_DOWNGRADE_STREAK,
+    ensureCacheAdaptiveState,
+    recordCacheOutcome,
+    shouldDowngrade,
+    markDowngradeNoticed,
+    resetProviderStreak,
+    downgradeTierFor,
+    streakFor
+} from './cache-adaptive-tier.mjs';
 import { buildMemoryCitationItems, stripMemoryCitations } from './memory-citation.mjs';
 import { getToastIcon } from './toast-icons.mjs';
 import { initGlassLens } from './glass-lens.mjs';
@@ -1115,8 +1127,10 @@ const __app = createApp({
             DEFAULT_API_PROVIDER_ID,
             settings,
             getContextTokenBudget,
+            isContextBudgetAuto,
             getMaxOutputTokens,
-            getWorldInfoTokenBudget
+            getWorldInfoTokenBudget,
+            isWorldInfoBudgetAuto
         } = settingsState;
 
         // 旧版 Web 端存储可能只保留了预设模型，未同步当前聊天模型。
@@ -1463,6 +1477,12 @@ const __app = createApp({
                 availableModels.value = data.data || [];
                 providerModels[resolvedId] = data.data || [];
                 _modelListProviderId = resolvedId;
+                // M5-D1: sweep window metadata into the settings cache so the
+                // context budget can derive per model (manual override wins).
+                if (!settings.modelContextWindows || typeof settings.modelContextWindows !== 'object') {
+                    settings.modelContextWindows = {};
+                }
+                recordModelWindows(settings.modelContextWindows, resolvedId, data.data || []);
                 if (isManual) showToast(`成功获取 ${availableModels.value.length} 个模型`, 'success');
             } catch (error) {
                 console.error(error);
@@ -2959,6 +2979,35 @@ const __app = createApp({
                 characterName: currentCharacter.value?.name || '',
                 ...normalized
             });
+            // M5-D2: fold the request's cache outcome into the per-provider
+            // streak. Only chat-type calls with a provider id count; a full
+            // zero-hit streak downgrades the detail tier one step and tells
+            // the user with a one-tap restore. Toast/state functions are
+            // declared later in setup() but only run at request time.
+            if ((meta.type === 'chat') && meta.providerId) {
+                const adaptiveState = ensureCacheAdaptiveState(settings);
+                if (recordCacheOutcome(adaptiveState, meta.providerId, normalized) === 'miss') {
+                    const downgradeTier = shouldDowngrade(adaptiveState, meta.providerId, memorySettings.detailLevel);
+                    if (downgradeTier) {
+                        const previousTier = memorySettings.detailLevel;
+                        applyDetailTier(memorySettings, downgradeTier);
+                        resetProviderStreak(adaptiveState, meta.providerId);
+                        markDowngradeNoticed(adaptiveState);
+                        showToast(
+                            `当前供应商连续 ${CACHE_DOWNGRADE_STREAK} 次未命中提示缓存，已自动降到「${DETAIL_TIER_LABELS[downgradeTier].name}」档以节省开销`,
+                            'info',
+                            8000,
+                            {
+                                label: '改回上一档',
+                                run: () => {
+                                    applyDetailTier(memorySettings, previousTier);
+                                    resetProviderStreak(adaptiveState, meta.providerId);
+                                }
+                            }
+                        );
+                    }
+                }
+            }
             saveTokenUsageHistoryNow().catch(error => console.error('Token usage history save failed:', error));
         };
         let chatHistorySaveTimer = null;
@@ -11409,31 +11458,37 @@ const __app = createApp({
         };
 
         const activeKeepFloors = computed(() => memorySettings.keepFloors);
+        // M5-C1: the detail-tier selector writes through to the raw values;
+        // the panel renders the three-way choice and read-only derived rows.
+        const applyMemoryDetailTier = (tierId) => applyDetailTier(memorySettings, tierId);
+        const memoryDetailTierOptions = DETAIL_TIER_IDS.map(id => ({
+            id,
+            name: DETAIL_TIER_LABELS[id].name,
+            description: DETAIL_TIER_LABELS[id].description
+        }));
+        // M5-D1: the budget row shows the EFFECTIVE value (inferred when the
+        // provider reported a window and the user has not overridden) with an
+        // 「自动」 badge; dragging the slider flips the manual flag.
+        const effectiveContextTokenBudget = computed(() => getContextTokenBudget());
+        const contextBudgetIsAuto = computed(() => isContextBudgetAuto());
+        const markContextBudgetManual = () => { settings.contextTokenBudgetManual = true; };
+        // M5-D2: the panel's cache-adaptive row reads the current chat
+        // provider's streak; the toggle binds cacheAdaptiveState.enabled.
+        const cacheAdaptiveStreak = computed(() => {
+            const state = ensureCacheAdaptiveState(settings);
+            return streakFor(state, String(settings.chatProviderId || settings.apiProviderId || ''));
+        });
+        // M5-C2: the WorldInfoPanel budget row mirrors the MemoryPanel one —
+        // effective value + auto badge, slider drag exits auto.
+        const effectiveWorldInfoTokenBudget = computed(() => getWorldInfoTokenBudget());
+        const worldInfoBudgetIsAuto = computed(() => isWorldInfoBudgetAuto());
+        const markWorldInfoBudgetManual = () => { settings.worldInfoTokenBudgetManual = true; };
         const keepFloorsSliderMin = computed(() => MEMORY_KEEP_FLOORS_MIN);
         const keepFloorsSliderMax = computed(() => MEMORY_KEEP_FLOORS_MAX);
-        const keepFloorsSlider = computed({
-            get: () => activeKeepFloors.value,
-            set: (value) => {
-                memorySettings.keepFloors = normalizeKeepFloors(
-                    value,
-                    MEMORY_KEEP_FLOORS_MIN,
-                    MEMORY_KEEP_FLOORS_MAX,
-                    MEMORY_KEEP_FLOORS_DEFAULT
-                );
-            }
-        });
-        const summaryBatchSizeSlider = computed({
-            get: () => memorySettings.summaryBatchSize,
-            set: (value) => {
-                memorySettings.summaryBatchSize = normalizeKeepFloors(
-                    value,
-                    SUMMARY_BATCH_SIZE_MIN,
-                    SUMMARY_BATCH_SIZE_MAX,
-                    SUMMARY_BATCH_SIZE_DEFAULT
-                );
-            }
-        });
-                const tokenUsageTimeRanges = {
+        // M5-C1: the keepFloors / summaryBatchSize slider computeds are gone —
+        // the panel's detail-tier selector writes through via applyDetailTier,
+        // and the derived values render read-only in the advanced fold.
+        const tokenUsageTimeRanges = {
             '24h': 24 * 60 * 60 * 1000,
             '7d': 7 * 24 * 60 * 60 * 1000,
             '30d': 30 * 24 * 60 * 60 * 1000
@@ -11539,7 +11594,11 @@ const __app = createApp({
             diagnosticsFailureRecords, diagnosticsSeverityDotClass, diagnosticsResultLabel, formatDiagnosticsTime, copyDiagnosticsSummary,
             dismissToast, buildDiagnosticsToastAction,
             memoryGraphView, setMemoryGraphView,
-            activeKeepFloors, keepFloorsSlider, keepFloorsSliderMin, keepFloorsSliderMax, summaryBatchSizeSlider,
+            activeKeepFloors, keepFloorsSliderMin, keepFloorsSliderMax,
+            applyMemoryDetailTier, memoryDetailTierOptions,
+            effectiveContextTokenBudget, contextBudgetIsAuto, markContextBudgetManual,
+            effectiveWorldInfoTokenBudget, worldInfoBudgetIsAuto, markWorldInfoBudgetManual,
+            cacheAdaptiveStreak,
             // 滑块值映射：4-10 为变量分析消息层数。
             uiTemplateAnalysisDepthSlider: computed({
                 get: () => Math.max(4, Math.min(10, Number(settings.uiTemplateAnalysisDepth) || 4)),

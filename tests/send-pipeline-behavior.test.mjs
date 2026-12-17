@@ -439,7 +439,8 @@ test('streaming SSE reply accumulates reasoning and content into one assistant m
         // usage from the stream is recorded
         assert.equal(calls.recordApiUsage.length, 1);
         assert.deepEqual(calls.recordApiUsage[0].usage, { prompt_tokens: 10, completion_tokens: 5 });
-        assert.deepEqual(calls.recordApiUsage[0].meta, { type: 'chat', model: 'test-model', detail: '' });
+        // M5-D2: the meta now carries the serving provider id (cache streak key).
+        assert.deepEqual(calls.recordApiUsage[0].meta, { type: 'chat', model: 'test-model', providerId: 'prov-1', detail: '' });
         assert.deepEqual(calls.toasts, [], 'no error toasts on the happy path');
         assert.equal(calls.saves >= 1, true, 'chat history persisted in finally');
     });
@@ -835,7 +836,7 @@ test('tool continuation appends into the existing message and skips the balance 
         assert.equal(continuingMessage.storageStatus, 'final');
 
         // usage accounting labels it as a continuation
-        assert.deepEqual(calls.recordApiUsage[0].meta, { type: 'tool_continuation', model: 'test-model', detail: '第 1 次续写' });
+        assert.deepEqual(calls.recordApiUsage[0].meta, { type: 'tool_continuation', model: 'test-model', providerId: 'prov-1', detail: '第 1 次续写' });
 
         // the active-tool hook ran with the continued message and depth 1;
         // because it returns false the result context is reset
