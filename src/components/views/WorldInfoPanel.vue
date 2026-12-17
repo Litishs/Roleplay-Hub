@@ -96,7 +96,7 @@
                                     <div class="flex items-center gap-1.5">
                                         <label class="font-medium text-gray-600">世界书 Token 预算</label>
                                         <span v-if="worldInfoBudgetIsAuto"
-                                            class="text-[10px] font-bold text-teal-600 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-100">自动</span>
+                                            class="text-[10px] font-bold text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-100">自动</span>
                                     </div>
                                     <span class="text-primary-600 font-mono bg-primary-50 px-2 py-0.5 rounded">{{
                                         worldInfoBudgetIsAuto

@@ -75,7 +75,7 @@ export function streakFor(state, providerId) {
 
 /**
  * One step toward lite on the tier ladder; null when already at the bottom.
- * Unknown tier ids fall back to the standard→lite step.
+ * Unknown tier ids behave like the bottom (null, nothing below).
  */
 export function downgradeTierFor(currentTierId) {
     const index = DETAIL_TIER_IDS.indexOf(currentTierId);

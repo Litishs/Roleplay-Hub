@@ -161,7 +161,7 @@
                                             </svg>
                                         </button>
                                         <span v-if="contextBudgetIsAuto"
-                                            class="text-[10px] font-bold text-teal-600 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-100 ml-1.5">自动</span>
+                                            class="text-[10px] font-bold text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-100 ml-1.5">自动</span>
                                         <div v-if="settingsHelpTopic === 'contextBudget'" class="settings-help-popover is-above">
                                             <span class="settings-help-popover-content">给每轮注入模型的上下文设一个 token 上限（不含输出）。供应商报告了模型窗口时按窗口自动推导（「自动」徽章）；拖动滑块即改为手动，数值以手动为准。超预算时按顺序收缩：先减自动召回条目，再压缩历史楼层（至少保留 6 楼现场窗口）。</span>
                                         </div>
@@ -243,7 +243,7 @@
                                                 </svg>
                                             </button>
                                             <span v-if="cacheAdaptiveStreak > 0"
-                                                class="text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-100">连续 {{ cacheAdaptiveStreak }} 次未命中</span>
+                                                class="text-[10px] font-bold text-amber-600 bg-gray-50 px-1.5 py-0.5 rounded border border-gray-200">连续 {{ cacheAdaptiveStreak }} 次未命中</span>
                                             <div v-if="settingsHelpTopic === 'cacheAdaptive'" class="settings-help-popover is-above">
                                                 <span class="settings-help-popover-content">供应商报告的缓存命中连续 3 次为 0 时，说明长上下文没有缓存价折扣，自动把详细程度降一档并通知（可在通知里一键改回）。不返回用量数字的供应商永远不会触发。</span>
                                             </div>
