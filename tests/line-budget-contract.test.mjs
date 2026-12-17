@@ -344,11 +344,14 @@ const countLines = async (path) => {
 // row gains the effective-value display, the auto badge and the slider
 // computed. The task book §8 explicitly authorizes this bump (ruling 5:
 // budget automation lands here; scan-depth sliders stay untouched).
+// 2026-12-17 (device-pass slider fix): WorldInfoPanel.vue 466 → 469 (+3) — the
+// slider computed unwraps injected computed refs via toValue; the comment
+// documents why (appContext injects raw refs the script side must unwrap).
 const BUDGETS = [
     ['src/modules/app.mjs', 12216],
     ['assets/css/styles.css', 6974],
     ['src/composables/useMessageSender.mjs', 886],
-    ['src/components/views/WorldInfoPanel.vue', 466],
+    ['src/components/views/WorldInfoPanel.vue', 469],
 ];
 
 test('structural hotspots stay within their line budgets', async () => {
@@ -370,6 +373,6 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
         ['src/modules/app.mjs', 12216],
         ['assets/css/styles.css', 6974],
         ['src/composables/useMessageSender.mjs', 886],
-        ['src/components/views/WorldInfoPanel.vue', 466],
+        ['src/components/views/WorldInfoPanel.vue', 469],
     ]);
 });

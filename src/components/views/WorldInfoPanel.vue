@@ -412,7 +412,7 @@
 </template>
 
 <script>
-import { inject, computed } from "vue";
+import { inject, computed, toValue } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 import NoMemoryNeededModal from "../worldinfo/NoMemoryNeededModal.vue";
@@ -450,9 +450,12 @@ export default {
     const ctx = inject("appContext");
     // M5-C2: in auto mode the slider tracks the EFFECTIVE (derived) budget;
     // the first drag writes the stored value and flips the manual flag.
+    // inject("appContext") hands over raw computed REFS — the template
+    // auto-unwraps them, script access does not, so unwrap via toValue or
+    // Number(ref) lands on NaN → 0 and the slider sits dead at zero.
     const worldInfoBudgetSlider = computed({
-      get: () => (ctx?.worldInfoBudgetIsAuto
-        ? Number(ctx.effectiveWorldInfoTokenBudget) || 0
+      get: () => (toValue(ctx?.worldInfoBudgetIsAuto)
+        ? Number(toValue(ctx?.effectiveWorldInfoTokenBudget)) || 0
         : Number(ctx?.settings?.worldInfoTokenBudget) || 0),
       set: (value) => {
         if (!ctx?.settings) return;

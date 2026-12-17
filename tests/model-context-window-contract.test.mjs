@@ -122,6 +122,10 @@ test('panel: the budget row shows the effective value with the auto badge; slide
     assert.match(panel, />自动</);
     assert.match(panel, /v-model\.number="contextBudgetSlider"/);
     assert.match(panel, /ctx\.markContextBudgetManual\(\)/);
+    // 2026-12-17 device pass: appContext injects raw computed refs; without
+    // toValue the slider get() reads Number(ref)=NaN → 0 and sits dead.
+    assert.match(panel, /toValue\(ctx\?\.contextBudgetIsAuto\)/);
+    assert.match(panel, /toValue\(ctx\?\.effectiveContextTokenBudget\)/);
 });
 
 // --- M5-C2: the world-info budget rides the same automation family ----------
@@ -158,6 +162,10 @@ test('panel: the WI budget row shows the effective value with the auto badge; sl
     assert.match(panel, />自动</);
     assert.match(panel, /v-model\.number="worldInfoBudgetSlider"/);
     assert.match(panel, /ctx\.markWorldInfoBudgetManual\(\)/);
+    // 2026-12-17 device pass: appContext injects raw computed refs; without
+    // toValue the slider get() reads Number(ref)=NaN → 0 and sits dead.
+    assert.match(panel, /toValue\(ctx\?\.worldInfoBudgetIsAuto\)/);
+    assert.match(panel, /toValue\(ctx\?\.effectiveWorldInfoTokenBudget\)/);
     const app = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
     assert.match(app, /effectiveWorldInfoTokenBudget, worldInfoBudgetIsAuto, markWorldInfoBudgetManual/);
 });

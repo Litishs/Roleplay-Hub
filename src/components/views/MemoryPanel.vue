@@ -764,7 +764,7 @@
 </template>
 
 <script>
-import { computed, inject, reactive, ref } from "vue";
+import { computed, inject, reactive, ref, toValue } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 // 2026-08-28 Phase 1.6: shared components are declared locally now that the
@@ -918,10 +918,13 @@ export default {
     });
     // M5-D1: in auto mode the slider tracks the EFFECTIVE (derived) budget;
     // the first drag writes the stored value and flips the manual flag.
+    // inject("appContext") hands over raw computed REFS — the template
+    // auto-unwraps them, script access does not, so unwrap via toValue or
+    // Number(ref) lands on NaN → 0 and the slider sits dead at zero.
     const contextBudgetSlider = computed({
-      get: () => (ctx.contextBudgetIsAuto
-        ? Number(ctx.effectiveContextTokenBudget) || 0
-        : Number(ctx.settings?.contextTokenBudget) || 0),
+      get: () => (toValue(ctx?.contextBudgetIsAuto)
+        ? Number(toValue(ctx?.effectiveContextTokenBudget)) || 0
+        : Number(ctx?.settings?.contextTokenBudget) || 0),
       set: (value) => {
         ctx.settings.contextTokenBudget = value;
         ctx.markContextBudgetManual();
