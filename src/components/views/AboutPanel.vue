@@ -122,6 +122,23 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                         </svg>
                     </button>
+                    <button type="button" @click="openExternal(UPSTREAM_REPO_URL)"
+                        class="settings-accordion-trigger settings-link-row">
+                        <span class="settings-accordion-icon">
+                            <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <use href="#icon-story-branch"></use>
+                            </svg>
+                        </span>
+                        <span class="settings-accordion-copy">
+                            <span class="settings-accordion-title">上游仓库 · STA1N 的 RP-Hub</span>
+                            <span class="settings-accordion-description font-mono">{{ UPSTREAM_REPO_URL }}</span>
+                        </span>
+                        <span class="settings-link-tail"></span>
+                        <svg class="settings-collapse-chevron settings-accordion-chevron" fill="none"
+                            stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                        </svg>
+                    </button>
                     <button type="button" @click="openExternal(REPO_URL)"
                         class="settings-accordion-trigger settings-link-row">
                         <span class="settings-accordion-icon">
@@ -144,6 +161,7 @@
                          the recent releases via the shared checker module and
                          reuses the sanitized notes renderer from the update
                          card — no jump unless the user asks for the full list. -->
+                    <div class="settings-accordion">
                     <button type="button" @click="toggleChangelog"
                         class="settings-accordion-trigger" :aria-expanded="changelogOpen" aria-controls="about-changelog-panel">
                         <span class="settings-accordion-icon">
@@ -156,6 +174,7 @@
                             <span class="settings-accordion-title">更新日志</span>
                             <span class="settings-accordion-description">应用内查看最近版本</span>
                         </span>
+                        <span class="settings-link-tail"></span>
                         <svg :class="{'rotate-180': changelogOpen}"
                             class="settings-collapse-chevron settings-accordion-chevron" fill="none"
                             stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -214,6 +233,8 @@
                             </div>
                         </div>
                     </div>
+                    </div>
+                    <div class="settings-accordion">
                     <button type="button" @click="licenseOpen = !licenseOpen"
                         class="settings-accordion-trigger" :aria-expanded="licenseOpen" aria-controls="about-license-panel">
                         <span class="settings-accordion-icon">
@@ -226,6 +247,7 @@
                             <span class="settings-accordion-title">开源许可声明</span>
                             <span class="settings-accordion-description">署名 · 非商业性使用</span>
                         </span>
+                        <span class="settings-link-tail"></span>
                         <svg :class="{'rotate-180': licenseOpen}"
                             class="settings-collapse-chevron settings-accordion-chevron" fill="none"
                             stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -237,11 +259,14 @@
                         <div class="settings-collapse__inner">
                             <div class="settings-collapse__content settings-panel-body">
                                 <div class="rounded-xl border border-gray-200 bg-white p-3 text-[12px] leading-5 text-gray-500 selectable-text">
-                                    <p>本项目基于原作者 STA1N 的 RP-Hub 二次开发，依据
+                                    <p>本应用源于
+                                        <span class="font-bold text-gray-700">STA1N</span>
+                                        创作并开源的 RP-Hub，在其基础上历经多次重构，已独立演进为面向 Android 的完整应用：保留上游的页面设计与核心玩法，重做了原生存储、记忆系统、双 TTS 与移动端交互。RP-Hub 网页版仍由 STA1N 独立更新，两者同源并行。</p>
+                                    <p class="mt-1.5">依据
                                         <span class="font-bold text-gray-700">CC BY-NC 4.0</span>
                                         （Creative Commons 署名—非商业性使用 4.0 国际许可协议）授权：</p>
                                     <ul class="mt-1.5 list-disc pl-4 space-y-0.5">
-                                        <li>分发或修改本项目须保留原作者与二次开发者署名，并注明已修改；</li>
+                                        <li>分发或修改须保留 STA1N 与本应用的署名，并注明已修改；</li>
                                         <li>仅限非商业目的使用；</li>
                                         <li>本应用不含任何形式的商用内容。</li>
                                     </ul>
@@ -252,6 +277,7 @@
                                 </div>
                             </div>
                         </div>
+                    </div>
                     </div>
                 </div>
             </section>
@@ -289,7 +315,7 @@
                         </span>
                         <span class="settings-accordion-copy">
                             <span class="settings-accordion-title">开发者</span>
-                            <span class="settings-accordion-description">二次开发与维护</span>
+                            <span class="settings-accordion-description">独立演进与维护</span>
                         </span>
                         <span class="settings-accordion-value text-primary-600 font-medium">Litishs</span>
                         <svg class="settings-collapse-chevron settings-accordion-chevron" fill="none"
@@ -301,7 +327,7 @@
             </section>
 
             <p class="text-center text-[11px] text-gray-400 select-none pb-2">
-                © 2025 - 2026 Litishs · 原作者 STA1N · 保留所有权利
+                © 2025 - 2026 Litishs · 源于 STA1N 的 RP-Hub
             </p>
         </div>
     </div>
@@ -326,6 +352,8 @@ export default {
     setup() {
         const ctx = inject("appContext");
         const REPO_URL = "https://github.com/" + GITHUB_REPO;
+        // Upstream author's repository (the original RP-Hub web project).
+        const UPSTREAM_REPO_URL = "https://github.com/STA1N156/RP-Hub";
         const RELEASES_LIST_URL = REPO_URL + "/releases";
         const LICENSE_URL = REPO_URL + "/blob/main/LICENSE";
         const DEVELOPER_URL = "https://github.com/" + GITHUB_REPO.split("/")[0];
@@ -423,7 +451,7 @@ export default {
             window.open(url, '_blank', 'noopener,noreferrer');
         };
 
-        return { ...(ctx || {}), REPO_URL, RELEASES_LIST_URL, LICENSE_URL, DEVELOPER_URL, CONTACT_EMAIL, APP_ICON_SRC, licenseOpen, updateBadge, openExternal, changelogOpen, releases, releasesState, ensureReleases, toggleChangelog, releaseDate, copyContact, updateExpanded, toggleUpdateSection, dismissUpdateCard, expandedRelease, toggleRelease };
+        return { ...(ctx || {}), REPO_URL, UPSTREAM_REPO_URL, RELEASES_LIST_URL, LICENSE_URL, DEVELOPER_URL, CONTACT_EMAIL, APP_ICON_SRC, licenseOpen, updateBadge, openExternal, changelogOpen, releases, releasesState, ensureReleases, toggleChangelog, releaseDate, copyContact, updateExpanded, toggleUpdateSection, dismissUpdateCard, expandedRelease, toggleRelease };
     }
 };
 </script>

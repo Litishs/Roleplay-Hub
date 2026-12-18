@@ -1126,6 +1126,12 @@
             border-top: 1px solid #edf0f4;
         }
 
+        /* An accordion row (expand/collapse trigger) following a link row
+           needs the same hairline (About page: 更新日志 / 开源许可声明). */
+        .settings-link-row + .settings-accordion {
+            border-top: 1px solid #edf0f4;
+        }
+
         .settings-link-tail {
             display: flex;
             align-items: center;
@@ -5150,6 +5156,9 @@ opacity: 0;
         }
         [data-theme='dark'] .settings-link-row + .settings-link-row,
         [data-theme='dark'] .settings-accordion + .settings-link-row {
+            border-top-color: var(--d-divider);
+        }
+        [data-theme='dark'] .settings-link-row + .settings-accordion {
             border-top-color: var(--d-divider);
         }
         [data-theme='dark'] .management-item-controls {

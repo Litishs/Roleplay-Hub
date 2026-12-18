@@ -52,9 +52,9 @@
 
 > 请求超时、生图参数等均可在设置中滑动调节，支持一键恢复默认。
 
-## <img src="docs/icons/story-branch.svg" width="24" align="absmiddle" alt="" /> 与上游的不同
+## <img src="docs/icons/story-branch.svg" width="24" align="absmiddle" alt="" /> 关于本应用
 
-fork 自 STA1N 的开源项目 [STA1N156/RP-Hub](https://github.com/STA1N156/RP-Hub)：上游奠定页面设计与核心玩法，本仓库把整套体验装进 Android——
+本应用源于 STA1N 的开源项目 [STA1N156/RP-Hub](https://github.com/STA1N156/RP-Hub)：保留上游的页面设计与核心玩法，在其基础上历经多次重构，独立演进为面向 Android 的完整应用。RP-Hub 网页版仍由 STA1N 独立更新，两者同源并行。
 
 **Capacitor 原生壳 · SQLite 本地库 · AndroidKeyStore 加密 · 备份恢复 · 应用内更新 · CI 自动签名发布 · 记忆账本检索 · 双 TTS · UI 模板 · 楼层候选滑动**
 
@@ -100,6 +100,6 @@ npm run android:release     # 正式包 -> 仓库根目录
 
 ## <img src="docs/icons/book.svg" width="24" align="absmiddle" alt="" /> 渊源与许可
 
-本仓库最初 fork 自 **STA1N** 的开源项目 [STA1N156/RP-Hub](https://github.com/STA1N156/RP-Hub)，在此持续演进。原始项目的页面设计、角色卡系统与核心功能构思均出自原作者之手，原始代码与设计的全部版权归 STA1N 所有，由衷感谢其无私开源。
+本应用源于 **STA1N** 创作并开源的 RP-Hub（[STA1N156/RP-Hub](https://github.com/STA1N156/RP-Hub)），在其基础上历经多次重构，已独立演进为面向 Android 的完整应用：保留上游的页面设计与核心玩法，重做了原生存储、记忆系统、双 TTS 与移动端交互。RP-Hub 网页版仍由 STA1N 独立更新，两者同源并行。由衷感谢 STA1N 的无私开源。
 
-沿用 **[CC BY-NC 4.0](./LICENSE)** 协议：可自由共享与演绎，须保留署名并标明修改，**不得用于任何商业目的**；如需商业授权，请联系原作者 STA1N。
+依据 **[CC BY-NC 4.0](./LICENSE)** 协议：可自由共享与演绎，须保留 STA1N 与本应用的署名并标明已修改，**不得用于任何商业目的**；如需商业授权，请联系 STA1N。

@@ -59,7 +59,13 @@ test('AboutPanel keeps the attribution complete', () => {
     // and marking the modifications — the license section covers all three.
     assert.match(panel, /STA1N/, 'original author attribution missing');
     assert.match(panel, /CC BY-NC 4\.0/, 'license identifier missing');
-    assert.match(panel, /二次开发|Modified by/, 'modification notice missing');
+    assert.match(panel, /同源并行/, 'parallel-lineage framing missing');
+    assert.match(panel, /注明已修改/, 'modification notice missing');
+    // The upstream author's repo is reachable from the 项目 group.
+    assert.match(panel, /UPSTREAM_REPO_URL = "https:\/\/github\.com\/STA1N156\/RP-Hub"/,
+        'upstream repository URL missing');
+    assert.match(panel, /@click="openExternal\(UPSTREAM_REPO_URL\)"/,
+        'upstream repository row missing');
 });
 
 test('the update announcement lives on the About page, not the settings footer', () => {

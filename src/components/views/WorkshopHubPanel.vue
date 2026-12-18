@@ -47,7 +47,7 @@ import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 // a globe because the sidebar's four-squares icon now marks the 工坊 tab itself.
 const ENTRIES = [
     { view: 'generator', label: '角色卡生成', description: '从一句话设定生成完整角色卡', icon: 'M13 10V3L4 14h7v7l9-11h-7z' },
-    { view: 'square', label: '万相广场', description: '社区分享的角色卡与灵感', icon: 'M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
+    { view: 'square', label: '万相广场', description: 'RP-Hub 社区的角色卡与灵感，随上游项目接入', icon: 'M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
     { view: 'novel', label: '小说生成', description: '长篇续写与章节管理', symbol: '#icon-book' }
 ];
 

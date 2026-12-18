@@ -469,12 +469,12 @@
                 class="rph-modal-panel bg-white rounded-xl border border-gray-200 w-full max-w-md flex flex-col shadow-2xl overflow-hidden relative">
             <div class="bg-gradient-to-r from-primary-50 to-purple-50 p-5 border-b border-gray-100">
                 <h3 class="text-xl font-bold text-gray-900">致谢与来源</h3>
-                <p class="text-xs text-gray-500 mt-1">本项目基于 STA1N 的开源项目二次开发</p>
+                <p class="text-xs text-gray-500 mt-1">源于 STA1N 的 RP-Hub，由 Litishs 独立演进</p>
             </div>
             <div class="p-5 space-y-3 text-sm text-gray-600 selectable-text">
-                <p>本项目最初由 <b>STA1N</b> 创作并开源（<span class="font-mono text-xs text-gray-500">github.com/STA1N156/RP-Hub</span>），遵循 <b>CC BY-NC 4.0</b> 许可协议。</p>
-                <p>由 <b>Litishs</b> 二次开发，封装为 Android 应用，并持续维护。</p>
-                <p class="text-xs text-gray-400">请保留署名、禁止商用；如需商业授权，请联系原作者 STA1N。</p>
+                <p><b>RP-Hub</b> 最初由 <b>STA1N</b> 创作并开源（<span class="font-mono text-xs text-gray-500">github.com/STA1N156/RP-Hub</span>），遵循 <b>CC BY-NC 4.0</b> 许可协议；网页版至今仍在更新。</p>
+                <p><b>本应用</b>源于 RP-Hub，历经多次重构，独立演进为 Android 应用，由 <b>Litishs</b> 开发和维护。</p>
+                <p class="text-xs text-gray-400">请保留署名、禁止商用；商业授权请联系 STA1N。</p>
             </div>
             <div class="p-4 flex justify-end border-t border-gray-100">
                 <button @click="closeAuthorNoticeModal"

@@ -5,7 +5,7 @@
                         <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-settings"></use></svg>
                         设置
                     </h2>
-                    <span class="ml-auto text-[10px] md:text-[11px] text-gray-400 font-medium select-none">原作者 STA1N · 二次开发 Litishs</span>
+                    <span class="ml-auto text-[10px] md:text-[11px] text-gray-400 font-medium select-none">源于 STA1N · Litishs 独立演进</span>
                 </div>
 
                 <!-- Grouped settings list (2026-11-12 redesign): section captions

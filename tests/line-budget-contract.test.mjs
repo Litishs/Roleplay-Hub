@@ -347,9 +347,13 @@ const countLines = async (path) => {
 // 2026-12-17 (device-pass slider fix): WorldInfoPanel.vue 466 → 469 (+3) — the
 // slider computed unwraps injected computed refs via toValue; the comment
 // documents why (appContext injects raw refs the script side must unwrap).
+// 2026-12-18 (About page dividers): styles.css 6974 → 6983 (+9) — adds the
+// .settings-link-row + .settings-accordion adjacency rule and its dark-theme
+// border colour, so an accordion row following a link row gets the same
+// hairline as link-to-link rows (About 更新日志 / 开源许可声明).
 const BUDGETS = [
     ['src/modules/app.mjs', 12216],
-    ['assets/css/styles.css', 6974],
+    ['assets/css/styles.css', 6983],
     ['src/composables/useMessageSender.mjs', 886],
     ['src/components/views/WorldInfoPanel.vue', 469],
 ];
@@ -371,7 +375,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 12216],
-        ['assets/css/styles.css', 6974],
+        ['assets/css/styles.css', 6983],
         ['src/composables/useMessageSender.mjs', 886],
         ['src/components/views/WorldInfoPanel.vue', 469],
     ]);
