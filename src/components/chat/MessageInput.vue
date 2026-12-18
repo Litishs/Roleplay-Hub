@@ -76,7 +76,7 @@
                                 @compositionend="handleChatCompositionEnd" @focus="handleChatInputFocus"
                                 @blur="handleChatInputBlur" @keydown="handleChatInputKeydown"
                                 @paste="handleChatInputPaste" placeholder="输入消息..."
-                                class="chat-input-box flex-1 bg-gray-100/70 text-gray-800 rounded-xl px-3.5 py-2.5 min-h-[44px] md:min-h-[46px] max-h-[56px] md:max-h-[64px] focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400/70 border border-transparent shadow-sm transition-all duration-150 chat-input-scrollbar resize-none overflow-y-auto whitespace-pre-wrap break-words text-[15px] leading-[1.4]"
+                                class="chat-input-box flex-1 bg-gray-100/70 text-gray-800 rounded-xl px-3.5 py-2 min-h-[44px] md:min-h-[46px] max-h-[104px] md:max-h-[124px] focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-400/70 border border-transparent shadow-sm transition-all duration-150 chat-input-scrollbar resize-none overflow-y-auto whitespace-pre-wrap break-words text-[15px] leading-[1.4]"
                                 ref="inputBox"></textarea>
                             <button v-if="!isConversationBusy" @pointerdown="prepareChatInputSend" @click="sendMessage"
                                 :disabled="isRecognizingImages || pendingChatImages.some(image => image.status !== 'ready')"

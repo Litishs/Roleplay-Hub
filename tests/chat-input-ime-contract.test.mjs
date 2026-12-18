@@ -18,7 +18,9 @@ test('chat input uses a textarea with IME-safe handlers', async () => {
   assert.match(chatInput, /@keydown="handleChatInputKeydown"/);
   assert.match(chatInput, /@paste="handleChatInputPaste"/);
   assert.match(chatInput, /placeholder=/);
-  assert.match(chatInput, /max-h-\[56px\] md:max-h-\[64px\]/);
+  // Multi-line growth is capped (~4 lines on phones, ~5 on desktop) so the
+  // composer can never swallow the log.
+  assert.match(chatInput, /max-h-\[104px\] md:max-h-\[124px\]/);
 
   assert.match(source, /const handleChatInput = \(event\) => \{\s*if \(event\?\.isComposing \|\| chatInputComposing\) return;/);
   assert.match(source, /const handleChatCompositionStart = \(\) => \{[\s\S]*?if \(chatInputResizeRaf\) \{[\s\S]*?cancelAnimationFrame\(chatInputResizeRaf\)/);
