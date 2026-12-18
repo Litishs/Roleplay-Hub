@@ -318,6 +318,26 @@ export function useCardOperations(deps) {
         };
 
         const selectCharacter = async (index, isNewImport = false) => {
+            // Same-scope re-entry fast path (2026-12-18): tapping the
+            // ALREADY-active conversation — the mobile flow of backing out
+            // mid-generation, then tapping the row again to peek — must not
+            // run the scope-switch machinery below. The busy guard would
+            // stop a stream the user never asked to stop, and the storage
+            // reload would swap the chatHistory array under the live
+            // streaming pipeline. For the active scope the in-memory state
+            // is the source of truth, so the re-entry only needs the view
+            // flip: the currentView watcher marks the conversation read,
+            // replays the bubble reveal, and while a generation runs it
+            // downgrades the transition to 'none' (a running generation
+            // must never see the chat root node move — red line). uuid (the
+            // storage scope key) decides identity: the roster index is
+            // positional and shifts on create/delete.
+            const targetChar = characters.value[index];
+            if (!isNewImport && targetChar?.uuid && targetChar.uuid === currentCharacter.value?.uuid) {
+                currentView.value = 'chat';
+                await scrollChatToBottom();
+                return;
+            }
             if (isConversationBusy.value) {
                 stopGeneration();
                 const stopped = await waitForConversationIdle();
