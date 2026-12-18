@@ -84,6 +84,10 @@ test('switching to a different card while busy still stops the stream before the
         'busy guard sequence must stay stop -> idle-wait -> save');
     assert.ok(state.events.some(([name]) => name === 'early-begin'),
         'the scope switch proceeds after the stop');
+    // The interruption must be observable (device feedback: a silent cut
+    // read as "nothing happened to the generation").
+    assert.deepEqual(state.toasts[0], ['已中断「原卡」的生成', 'info'],
+        'an info toast names the interrupted card after a successful stop');
     assert.equal(state.deps.currentCharacterIndex.value, 1, 'switch committed');
     assert.equal(state.deps.chatHistory.value[0].id, 'new-message', 'target history loaded');
     assert.equal(state.deps.currentView.value, 'chat');

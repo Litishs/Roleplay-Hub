@@ -346,6 +346,12 @@ export function useCardOperations(deps) {
                     showToast('正在停止生成，请稍后再切换角色卡', 'warning');
                     return;
                 }
+                // Make the silent interruption observable (2026-12-18 device
+                // feedback): the switch cut a live generation with zero
+                // feedback, which read as "nothing happened" next to the
+                // same-card re-entry path that keeps the stream alive. The
+                // partial reply stays saved under the previous card's scope.
+                showToast(`已中断「${currentCharacter.value?.name || '原卡'}」的生成`, 'info');
             }
             await flushPendingChatHistorySave();
             abortUiTemplateUpdate();
