@@ -187,6 +187,7 @@ import { useBackupRestore } from '../composables/useBackupRestore.mjs';
 import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, normalizeMemoryFactPayload, parseMemoryToolTurnRange, trimMemoryText } from './memory-utils.mjs';
+import { normalizeWorldInfoEntry as normalizeWorldInfoEntryModule, parseWorldInfoKeysText } from './world-info-normalize.mjs';
 import { buildBalanceRequests, evaluateBalanceGuard, formatBalance, isBalanceStale, parseBalanceResponses, resolveBalanceProfile } from './provider-balance.mjs';
 import {
     ACTIVE_TOOL_AGGRESSIVENESS_ACTIVE,
@@ -9338,135 +9339,9 @@ const __app = createApp({
 
         // Import/Export Logic
 
-        const normalizeWorldInfoEntry = (entry) => {
-            // Create a merged object from root and extensions for robust parsing
-            // FIX: Extensions should override root properties as they usually contain more specific/updated settings
-            const mergedEntry = { ...entry };
-            const ext = entry.extensions || {};
-            Object.keys(ext).forEach(key => {
-                if (ext[key] !== undefined && ext[key] !== null) {
-                    mergedEntry[key] = ext[key];
-                }
-            });
-            delete mergedEntry.extensions; // Clean up
-
-            // Helper to safely convert values to boolean
-            const toBoolean = (value, defaultValue) => {
-                if (value === undefined || value === null) return defaultValue;
-                if (typeof value === 'string') {
-                    if (value.toLowerCase() === 'false') return false;
-                    if (value.toLowerCase() === 'true') return true;
-                }
-                return !!value;
-            };
-
-            // Helper to safely convert values to number
-            const toNumber = (value, defaultValue) => {
-                if (value === undefined || value === null || value === '') return defaultValue;
-                const num = Number(value);
-                return isNaN(num) ? defaultValue : num;
-            };
-
-            // Normalize keys (ST uses 'keys' array, but some exports might be comma string)
-            // Also handle 'key' (singular) which appears in some exports like the example json
-            let keys = mergedEntry.keys || mergedEntry.key || [];
-            if (typeof keys === 'string') {
-                keys = keys.split(/[,，]/).map(k => k.trim()).filter(Boolean);
-            } else if (Array.isArray(keys)) {
-                // Context audit P0-4 (2026-12-11): ST "selective" exports carry
-                // key groups as arrays of arrays. We have no AND semantics, so
-                // flatten one level into OR triggers — the previous behavior
-                // kept the nested array, String(['a','b']) became "a,b" and
-                // the entry could never match anything.
-                keys = keys
-                    .flatMap(k => (Array.isArray(k) ? k : [k]))
-                    .map(k => String(k || '').trim())
-                    .filter(Boolean);
-            } else {
-                keys = [];
-            }
-
-            // Map ST position to our internal values with improved logic
-            let position = 'at_depth'; // Default
-            const stPos = mergedEntry.position;
-            const validPositions = ['system_top', 'global_note', 'before_char', 'after_char', 'at_depth', 'user_top', 'assistant_top'];
-
-            const posNameMap = {
-                'before_character': 'before_char',
-                'after_character': 'after_char',
-                'character_top': 'before_char',
-                'character_bottom': 'after_char',
-                'before_examples': 'before_char',
-                'after_examples': 'after_char',
-                'example_top': 'before_char',
-                'example_bottom': 'after_char',
-                'an_top': 'global_note',
-                'author_note': 'global_note',
-                'an_bottom': 'global_note'
-            };
-
-            if (typeof stPos === 'string') {
-                let lowerPos = stPos.toLowerCase().replace(/ /g, '_');
-                // Handle standard mappings
-                if (posNameMap[lowerPos]) {
-                    lowerPos = posNameMap[lowerPos];
-                }
-
-                const foundPos = validPositions.find(p => p === lowerPos);
-                if (foundPos) {
-                    position = foundPos;
-                }
-            } else if (typeof stPos === 'number' || (typeof stPos === 'string' && !isNaN(Number(stPos)) && validPositions.indexOf(stPos) === -1)) {
-                const numPos = Number(stPos);
-                // External card standard position mapping
-                // 0: Before Char
-                // 1: After Char
-                // 2: AN Top
-                // 3: AN Bottom
-                // 4: At Depth
-                const posMap = {
-                    0: 'before_char',
-                    1: 'after_char',
-                    2: 'global_note',
-                    3: 'global_note',
-                    4: 'at_depth',
-                };
-                position = posMap[numPos] !== undefined ? posMap[numPos] : 'at_depth';
-            }
-
-            // Explicitly handle mapped fields to ensure extensions override correctly
-            // Extensions often use snake_case while we prefer camelCase or vice versa in some legacy
-            const getValue = (keys, defaultValue) => {
-                for (const key of keys) {
-                    if (mergedEntry[key] !== undefined && mergedEntry[key] !== null) {
-                        return mergedEntry[key];
-                    }
-                }
-                return defaultValue;
-            };
-            return {
-                // --- Basic Info ---
-                comment: getValue(['comment'], ''),
-                content: getValue(['content'], ''),
-                enabled: toBoolean(getValue(['enabled'], true), true) && !toBoolean(getValue(['disable', 'disabled'], false), false),
-                scope: systemWorldInfoNames.includes(getValue(['comment'], '')) || getValue(['scope'], 'character') === 'global' ? 'global' : 'character',
-
-                // --- Keys & Matching ---
-                keys: keys,
-                useRegex: toBoolean(getValue(['use_regex', 'useRegex'], false), false),
-                constant: toBoolean(getValue(['constant'], false), false),
-
-                // --- Position & Order ---
-                position: position,
-                order: toNumber(getValue(['insertion_order', 'order'], 0), 0),
-                depth: toNumber(getValue(['depth'], 4), 4),
-                scanDepth: toNumber(getValue(['scan_depth', 'scanDepth'], null), null),
-                // Steward M3: null = follow the global stickyTurns setting.
-                stickyTurns: toNumber(getValue(['sticky_turns', 'stickyTurns'], null), null),
-                probability: toNumber(getValue(['probability'], 100), 100),
-                useProbability: toBoolean(getValue(['useProbability', 'use_probability'], true), true),
-            };
-        };
+        // Late-bound to the system entry list app.mjs owns; the shape itself
+        // lives in world-info-normalize.mjs.
+        const normalizeWorldInfoEntry = (entry) => normalizeWorldInfoEntryModule(entry, systemWorldInfoNames);
 
         const normalizeCharacterUiTemplates = (char) => {
             char.uiTemplates = Array.isArray(char.uiTemplates)
@@ -9692,56 +9567,6 @@ const __app = createApp({
             showToast,
             cardUtils,
         });
-
-        const parseWorldInfoKeysText = (text, preserveRegex = false) => {
-            const rawText = String(text || '');
-            if (!preserveRegex) {
-                return rawText.split(/[,，]/)
-                    .map(key => key.trim())
-                    .filter(Boolean);
-            }
-
-            const parts = [];
-            let current = '';
-            let inRegex = false;
-            let inClass = false;
-            let escaped = false;
-
-            for (const char of rawText) {
-                if (escaped) {
-                    current += char;
-                    escaped = false;
-                    continue;
-                }
-                if (inRegex) {
-                    current += char;
-                    if (char === '\\') {
-                        escaped = true;
-                    } else if (char === '[') {
-                        inClass = true;
-                    } else if (char === ']') {
-                        inClass = false;
-                    } else if (char === '/' && !inClass) {
-                        inRegex = false;
-                    }
-                    continue;
-                }
-                if (char === ',' || char === '，') {
-                    parts.push(current);
-                    current = '';
-                    continue;
-                }
-                if (char === '/' && !current.trim()) {
-                    inRegex = true;
-                }
-                current += char;
-            }
-            parts.push(current);
-
-            return parts
-                .map(key => key.trim())
-                .filter(Boolean);
-        };
 
         const setWorldInfoKeysText = (keys = []) => {
             worldInfoKeysText.value = (Array.isArray(keys) ? keys : [])

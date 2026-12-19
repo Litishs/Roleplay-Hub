@@ -306,8 +306,8 @@ test('contract: the sender passes the raw history array as the sticky key', asyn
 test('contract: settings default, entry normalize whitelist and panel UI ship the sticky field', async () => {
     const defaults = await readFile(new URL('../src/composables/useWorldInfo.mjs', import.meta.url), 'utf8');
     assert.match(defaults, /stickyTurns: 2/);
-    const app = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
-    assert.match(app, /stickyTurns: toNumber\(getValue\(\['sticky_turns', 'stickyTurns'\], null\), null\)/);
+    const normalize = await readFile(new URL('../src/modules/world-info-normalize.mjs', import.meta.url), 'utf8');
+    assert.match(normalize, /stickyTurns: toNumber\(getValue\(\['sticky_turns', 'stickyTurns'\], null\), null\)/);
     const panel = await readFile(new URL('../src/components/views/WorldInfoPanel.vue', import.meta.url), 'utf8');
     const stickyLabels = panel.match(/粘性保留轮数/g) || [];
     assert.ok(stickyLabels.length >= 2, 'settings slider + per-entry editor field both present');

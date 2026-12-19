@@ -34,6 +34,7 @@
         "src/modules/content-hash.mjs",
         "src/modules/memory-ledger.mjs",
         "src/modules/utils.mjs",
-        "src/modules/runtime-policy.mjs"
+        "src/modules/runtime-policy.mjs",
+        "src/modules/world-info-normalize.mjs"
     ]
 }
