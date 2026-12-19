@@ -97,7 +97,6 @@ import {
     COMPACT_FANOUT,
     COMPACT_FANOUT_MAX,
     COMPACT_FANOUT_MIN,
-    FACT_KIND_CHARACTER,
     FACT_KIND_PLOT,
     PIN_ENABLED_LIMIT,
     PIN_TEXT_LIMIT,
@@ -185,9 +184,9 @@ import { useRegexPipeline } from '../composables/useRegexPipeline.mjs';
 import { useStoryBranching } from '../composables/useStoryBranching.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
-import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizePresetRole, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
+import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
-import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, trimMemoryText } from './memory-utils.mjs';
+import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, normalizeMemoryFactPayload, parseMemoryToolTurnRange, trimMemoryText } from './memory-utils.mjs';
 import { buildBalanceRequests, evaluateBalanceGuard, formatBalance, isBalanceStale, parseBalanceResponses, resolveBalanceProfile } from './provider-balance.mjs';
 import {
     ACTIVE_TOOL_AGGRESSIVENESS_ACTIVE,
@@ -2758,57 +2757,6 @@ const __app = createApp({
                 } catch (_) { }
             });
             return usage;
-        };
-        const normalizeApiUsage = (usage) => {
-            const source = usage && typeof usage === 'object' ? usage : {};
-            const promptDetails = source.prompt_tokens_details || source.input_tokens_details || {};
-            const completionDetails = source.completion_tokens_details || source.output_tokens_details || {};
-            const cacheReadTokens = readUsageNumber(
-                promptDetails.cached_tokens,
-                promptDetails.cache_read_tokens,
-                source.cache_read_input_tokens,
-                source.cache_read_tokens,
-                source.cachedContentTokenCount,
-                source.cached_content_token_count
-            );
-            const reportedCacheWriteTokens = readUsageNumber(
-                promptDetails.cache_creation_tokens,
-                promptDetails.cache_write_tokens,
-                source.cache_creation_input_tokens,
-                source.cache_creation_tokens,
-                source.cache_write_input_tokens,
-                source.cache_write_tokens
-            );
-            const cacheWriteTokens = reportedCacheWriteTokens ?? 0;
-            const promptTokens = readUsageNumber(
-                source.prompt_tokens,
-                source.promptTokenCount,
-                source.inputTokenCount
-            );
-            const nativeInputTokens = readUsageNumber(source.input_tokens);
-            const inputTokens = promptTokens !== null
-                ? promptTokens
-                : nativeInputTokens !== null
-                    ? nativeInputTokens + (cacheReadTokens || 0) + (cacheWriteTokens || 0)
-                    : null;
-            const outputTokens = readUsageNumber(
-                source.completion_tokens,
-                source.output_tokens,
-                source.candidatesTokenCount,
-                source.outputTokenCount
-            );
-            const reasoningTokens = readUsageNumber(
-                completionDetails.reasoning_tokens,
-                source.reasoning_tokens,
-                source.thoughtsTokenCount
-            );
-            let totalTokens = readUsageNumber(source.total_tokens, source.totalTokenCount);
-            if (totalTokens === null && (inputTokens !== null || outputTokens !== null)) {
-                totalTokens = (inputTokens || 0) + (outputTokens || 0);
-            }
-            const reported = [inputTokens, outputTokens, totalTokens, cacheReadTokens, reasoningTokens, reportedCacheWriteTokens]
-                .some(value => value !== null);
-            return { inputTokens, outputTokens, totalTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens, reported };
         };
         let tokenUsageSaveQueue = Promise.resolve();
         const saveTokenUsageHistoryNow = () => {
@@ -7905,25 +7853,6 @@ const __app = createApp({
             return true;
         };
 
-        const normalizeMemoryFactPayload = (payload = {}) => {
-            const factKind = payload.factKind === FACT_KIND_PLOT ? FACT_KIND_PLOT : FACT_KIND_CHARACTER;
-            const factKey = String(payload.factKey || '').trim();
-            // For plots the summary *is* the row content; for characters the
-            // name is the key and the text is the dynamic status.
-            const text = String(factKind === FACT_KIND_PLOT ? (payload.text || factKey) : payload.text || '').trim();
-            const deadline = factKind === FACT_KIND_PLOT ? String(payload.deadline || '').trim() : '';
-            const status = factKind === FACT_KIND_PLOT
-                ? (payload.status === 'closed' ? 'closed' : 'open')
-                : '';
-            if (!factKey) {
-                return { error: factKind === FACT_KIND_PLOT ? '伏笔内容不能为空' : '角色名称不能为空' };
-            }
-            if (!text) {
-                return { error: factKind === FACT_KIND_PLOT ? '伏笔内容不能为空' : '角色状态不能为空' };
-            }
-            return { factKind, factKey, text, status, deadline };
-        };
-
         // Creating or editing an info-card row appends a manual fact with
         // covers:[] and folds the previously projected row. Renaming a key
         // also folds the old row (v5's known duplicate-row edge is closed).
@@ -8005,24 +7934,6 @@ const __app = createApp({
         // Query forms: an entry id, a turn-range label copied from the
         // <memory_toc> ("第12–23轮" / "12-23" / "第12轮"), or free keywords
         // scored lexically (hit count first, then recency, v6 §8.2).
-        const parseMemoryToolTurnRange = (text) => {
-            const value = String(text || '');
-            const range = value.match(/第?\s*(\d+)\s*[轮]?\s*[–\-~—至到]\s*(\d+)\s*轮?/u);
-            if (range) {
-                const left = Number(range[1]);
-                const right = Number(range[2]);
-                if (left > 0 && right > 0) {
-                    return { fromTurn: Math.min(left, right), toTurn: Math.max(left, right) };
-                }
-            }
-            const single = value.match(/第\s*(\d+)\s*轮/u);
-            if (single) {
-                const turn = Number(single[1]);
-                if (turn > 0) return { fromTurn: turn, toTurn: turn };
-            }
-            return null;
-        };
-
         const searchMemoryLedgerForTool = async (query, limit) => {
             const cleanQuery = trimMemoryText(stripVectorMemoryCode(query), 800);
             if (!cleanQuery) return [];

@@ -22,6 +22,8 @@ const PINNED_ISLAND = [
     'src/modules/active-tools-ui.mjs',
     'src/modules/active-tools-scan.mjs',
     'src/modules/memory-utils.mjs',
+    'src/modules/content-hash.mjs',
+    'src/modules/memory-ledger.mjs',
     'src/modules/utils.mjs',
     'src/modules/runtime-policy.mjs'
 ];

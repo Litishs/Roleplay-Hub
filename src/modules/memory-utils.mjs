@@ -1,5 +1,7 @@
 // memory-utils.mjs — pure helpers extracted from app.mjs (Phase 2.3).
 
+import { FACT_KIND_CHARACTER, FACT_KIND_PLOT } from './memory-ledger.mjs';
+
 // ---- Extracted from app.mjs setup() (Phase 2.3 utility extraction) ----
 export const getTimelineCharCount = (text) => Array.from(String(text || '')).length;
 
@@ -96,4 +98,87 @@ export const normalizeKeepFloors = (value, min, max, fallback) => {
             const floors = Number(value);
             if (!Number.isFinite(floors)) return fallback;
             return Math.max(min, Math.min(max, Math.round(floors / 2) * 2));
+        };
+
+/**
+ * A fact row as the ledger stores it. A character fact is keyed by name and
+ * carries a status; a plot fact is keyed by its own text and may close.
+ *
+ * @typedef {Object} MemoryFact
+ * @property {'character'|'plot'} factKind
+ * @property {string} factKey
+ * @property {string} text
+ * @property {''|'open'|'closed'} status Empty for a character fact.
+ * @property {string} deadline Empty unless the plot fact has one.
+ */
+
+/**
+ * The payload a tool call sends for a fact, before it has been checked.
+ *
+ * @typedef {Object} MemoryFactPayloadInput
+ * @property {unknown} [factKind]
+ * @property {unknown} [factKey]
+ * @property {unknown} [text]
+ * @property {unknown} [status]
+ * @property {unknown} [deadline]
+ */
+
+/**
+ * Checks a fact payload and fills in the defaults. On success the fact itself
+ * is returned; when the payload is unusable, an object holding only `error`.
+ *
+ * @param {MemoryFactPayloadInput} [payload]
+ * @returns {MemoryFact | { error: string }}
+ */
+export const normalizeMemoryFactPayload = (payload = {}) => {
+            const factKind = payload.factKind === FACT_KIND_PLOT ? FACT_KIND_PLOT : FACT_KIND_CHARACTER;
+            const factKey = String(payload.factKey || '').trim();
+            // For plots the summary *is* the row content; for characters the
+            // name is the key and the text is the dynamic status.
+            const text = String(factKind === FACT_KIND_PLOT ? (payload.text || factKey) : payload.text || '').trim();
+            const deadline = factKind === FACT_KIND_PLOT ? String(payload.deadline || '').trim() : '';
+            const status = factKind === FACT_KIND_PLOT
+                ? (payload.status === 'closed' ? 'closed' : 'open')
+                : '';
+            if (!factKey) {
+                return { error: factKind === FACT_KIND_PLOT ? '伏笔内容不能为空' : '角色名称不能为空' };
+            }
+            if (!text) {
+                return { error: factKind === FACT_KIND_PLOT ? '伏笔内容不能为空' : '角色状态不能为空' };
+            }
+            return { factKind, factKey, text, status, deadline };
+        };
+
+/**
+ * A closed range of turns, in ledger order.
+ *
+ * @typedef {Object} MemoryTurnRange
+ * @property {number} fromTurn
+ * @property {number} toTurn
+ */
+
+/**
+ * Reads a turn range out of the free text a model writes in a memory call,
+ * such as "第12–23轮", "12至23" or "第8轮". Both bounds come back positive
+ * and in ascending order.
+ *
+ * @param {unknown} text
+ * @returns {MemoryTurnRange | null} null when the text holds no range.
+ */
+export const parseMemoryToolTurnRange = (text) => {
+            const value = String(text || '');
+            const range = value.match(/第?\s*(\d+)\s*[轮]?\s*[–\-~—至到]\s*(\d+)\s*轮?/u);
+            if (range) {
+                const left = Number(range[1]);
+                const right = Number(range[2]);
+                if (left > 0 && right > 0) {
+                    return { fromTurn: Math.min(left, right), toTurn: Math.max(left, right) };
+                }
+            }
+            const single = value.match(/第\s*(\d+)\s*轮/u);
+            if (single) {
+                const turn = Number(single[1]);
+                if (turn > 0) return { fromTurn: turn, toTurn: turn };
+            }
+            return null;
         };

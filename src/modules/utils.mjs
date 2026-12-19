@@ -538,6 +538,86 @@ export const readUsageNumber = (...values) => {
             return null;
         };
 
+/**
+ * Token usage of one API response, after normalization. Every count is null
+ * when the provider did not report it.
+ *
+ * @typedef {Object} ApiUsage
+ * @property {number | null} inputTokens
+ * @property {number | null} outputTokens
+ * @property {number | null} totalTokens
+ * @property {number | null} cacheReadTokens
+ * @property {number} cacheWriteTokens Absent in the report counts as 0.
+ * @property {number | null} reasoningTokens
+ * @property {boolean} reported False when the provider reported no count at all.
+ */
+
+/**
+ * A provider's usage object as it arrives. Providers name the same counts
+ * differently, so the fields are open.
+ *
+ * @typedef {Record<string, any>} ApiUsageReport
+ */
+
+/**
+ * Reads the token counts out of a provider's usage object (OpenAI, Anthropic
+ * and Gemini field names are all read).
+ *
+ * @param {ApiUsageReport | null | undefined} [usage]
+ * @returns {ApiUsage}
+ */
+export const normalizeApiUsage = (usage) => {
+            const source = /** @type {ApiUsageReport} */ (usage && typeof usage === 'object' ? usage : {});
+            const promptDetails = source.prompt_tokens_details || source.input_tokens_details || {};
+            const completionDetails = source.completion_tokens_details || source.output_tokens_details || {};
+            const cacheReadTokens = readUsageNumber(
+                promptDetails.cached_tokens,
+                promptDetails.cache_read_tokens,
+                source.cache_read_input_tokens,
+                source.cache_read_tokens,
+                source.cachedContentTokenCount,
+                source.cached_content_token_count
+            );
+            const reportedCacheWriteTokens = readUsageNumber(
+                promptDetails.cache_creation_tokens,
+                promptDetails.cache_write_tokens,
+                source.cache_creation_input_tokens,
+                source.cache_creation_tokens,
+                source.cache_write_input_tokens,
+                source.cache_write_tokens
+            );
+            const cacheWriteTokens = reportedCacheWriteTokens ?? 0;
+            const promptTokens = readUsageNumber(
+                source.prompt_tokens,
+                source.promptTokenCount,
+                source.inputTokenCount
+            );
+            const nativeInputTokens = readUsageNumber(source.input_tokens);
+            const inputTokens = promptTokens !== null
+                ? promptTokens
+                : nativeInputTokens !== null
+                    ? nativeInputTokens + (cacheReadTokens || 0) + (cacheWriteTokens || 0)
+                    : null;
+            const outputTokens = readUsageNumber(
+                source.completion_tokens,
+                source.output_tokens,
+                source.candidatesTokenCount,
+                source.outputTokenCount
+            );
+            const reasoningTokens = readUsageNumber(
+                completionDetails.reasoning_tokens,
+                source.reasoning_tokens,
+                source.thoughtsTokenCount
+            );
+            let totalTokens = readUsageNumber(source.total_tokens, source.totalTokenCount);
+            if (totalTokens === null && (inputTokens !== null || outputTokens !== null)) {
+                totalTokens = (inputTokens || 0) + (outputTokens || 0);
+            }
+            const reported = [inputTokens, outputTokens, totalTokens, cacheReadTokens, reasoningTokens, reportedCacheWriteTokens]
+                .some(value => value !== null);
+            return { inputTokens, outputTokens, totalTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens, reported };
+        };
+
 export const isDatabaseClosingError = () => false;
 
 export const bytesToBase64 = (bytes) => {

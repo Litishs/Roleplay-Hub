@@ -213,6 +213,16 @@ const asTrimmedText = (value) => String(value ?? '').trim();
 // Unchanged rows are still appended: covers carry the freshness of the
 // batch that just re-affirmed them (design doc §5.4 / §10). Rows locked by
 // the user (manual, covers:[]) are skipped, exactly like v5's merge skip.
+/**
+ * @param {any} ledger
+ * @param {any} profileData
+ * @param {Object} [param2]
+ * @param {any[]} [param2.covers]
+ * @param {number} [param2.at]
+ * @param {string} [param2.model]
+ * @param {MakeId} [param2.makeId]
+ * @returns {number}
+ */
 export const appendProfileFacts = (ledger, profileData, {
     covers = [],
     at = Date.now(),
@@ -268,6 +278,13 @@ export const appendProfileFacts = (ledger, profileData, {
 // Adopt the v4 memory_profile key as fact entries. Legacy rows keep covers:[]
 // so the text survives until the next batch supersedes it; they are not
 // marked manual, so a fresh auto fact can take the key over.
+/**
+ * @param {Object} [param0]
+ * @param {any} [param0.profile]
+ * @param {MakeId} [param0.makeId]
+ * @param {number} [param0.now]
+ * @returns {any[]}
+ */
 export const adoptLegacyProfile = ({ profile, makeId, now = Date.now() } = {}) => {
     if (!profile || typeof profile !== 'object' || typeof makeId !== 'function') return [];
     const entries = [];
@@ -601,6 +618,30 @@ const collectDoneRanges = (batches) => (Array.isArray(batches) ? batches : [])
 //     keeps their memory (design doc §11);
 //   - a range with unreachable messages is marked stale so the hole-fill
 //     mechanism regenerates whatever is still live.
+/**
+ * The id source every adoption path needs. It is passed in rather than
+ * imported so the ledger stays free of storage and Vue.
+ *
+ * @typedef {() => string} MakeId
+ */
+
+/**
+ * Cover hashes by turn number: which message ids and content hashes a turn
+ * consumed. A turn missing from the map has no cover.
+ *
+ * @typedef {Map<number, string[]>} TurnCovers
+ */
+
+/**
+ * Adopts the v4 rolling summaries as digest entries.
+ *
+ * @param {Object} param0
+ * @param {any} [param0.summaries]
+ * @param {TurnCovers} param0.turnCovers
+ * @param {MakeId} param0.makeId
+ * @param {number} [param0.now]
+ * @returns {any[]}
+ */
 export const adoptLegacySummaries = ({ summaries, turnCovers, makeId, now = Date.now() }) => {
     const entries = [];
     const covered = [];
@@ -641,6 +682,16 @@ export const adoptLegacySummaries = ({ summaries, turnCovers, makeId, now = Date
 // live timeline, and falls back to covers:[] (never invalidated) once the
 // history is gone. Disabled shards stay disabled instead of silently
 // re-entering the injection.
+/**
+ * Adopts the v4 semantic fragments as digest entries.
+ *
+ * @param {Object} param0
+ * @param {any} [param0.fragments]
+ * @param {TurnCovers} param0.turnCovers
+ * @param {MakeId} param0.makeId
+ * @param {number} [param0.now]
+ * @returns {any[]}
+ */
 export const adoptLegacyFragments = ({ fragments, turnCovers, makeId, now = Date.now() }) => {
     if (!Array.isArray(fragments)) return [];
     const entries = [];
@@ -662,6 +713,17 @@ export const adoptLegacyFragments = ({ fragments, turnCovers, makeId, now = Date
 // ledgers. Pure: reads nothing, writes nothing; the caller persists the
 // returned ledger in one atomic save. Returns null when there is nothing
 // to adopt (already adopted, or no legacy content).
+/**
+ * @param {Object} [param0]
+ * @param {any} [param0.ledger]
+ * @param {any} [param0.summaries]
+ * @param {any} [param0.profile]
+ * @param {any} [param0.fragments]
+ * @param {TurnCovers} [param0.turnCovers]
+ * @param {MakeId} [param0.makeId]
+ * @param {number} [param0.now]
+ * @returns {any}
+ */
 export const adoptScopeLegacy = ({
     ledger = null,
     summaries = null,
