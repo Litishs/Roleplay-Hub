@@ -182,10 +182,6 @@ function createHarness(options = {}) {
         isReceiving: state.isReceiving,
         isRemoteGenerating: state.isRemoteGenerating,
         isThinking: state.isThinking,
-        pendingActiveToolContext: state.pendingActiveToolContext,
-        activeToolContinuationMessageId: state.activeToolContinuationMessageId,
-        activeToolContinuationToolCallId: state.activeToolContinuationToolCallId,
-        activeToolContinuationHasResponse: state.activeToolContinuationHasResponse,
         lastContextMessages: state.lastContextMessages,
         lastTriggeredWorldInfos: state.lastTriggeredWorldInfos,
         recentGenerationTimes: state.recentGenerationTimes,
@@ -234,15 +230,21 @@ function createHarness(options = {}) {
             calls.applyMainModel.push({ messageId: message?.id, model });
             return options.applyMainModelResult || {};
         },
-        // active tools
-        appendActiveToolReminderToLatestUserMessage: (messages) => messages,
-        buildActiveToolSystemPrompt: () => '',
-        buildActiveToolResultPayload: () => '',
-        resetActiveToolResultContext: () => { calls.resetActiveTool += 1; },
-        promoteActiveToolCallsFromAssistant: () => { },
-        handleActiveToolCallFromAssistant: async (message, depth) => {
-            calls.handleActiveTool.push({ messageId: message?.id, depth });
-            return options.activeToolContinued || false;
+        // active tools: the one domain object useMessageSender takes
+        activeToolsDomain: {
+            pendingActiveToolContext: state.pendingActiveToolContext,
+            activeToolContinuationMessageId: state.activeToolContinuationMessageId,
+            activeToolContinuationToolCallId: state.activeToolContinuationToolCallId,
+            activeToolContinuationHasResponse: state.activeToolContinuationHasResponse,
+            appendActiveToolReminderToLatestUserMessage: (messages) => messages,
+            buildActiveToolSystemPrompt: () => '',
+            buildActiveToolResultPayload: () => '',
+            resetActiveToolResultContext: () => { calls.resetActiveTool += 1; },
+            promoteActiveToolCallsFromAssistant: () => { },
+            handleActiveToolCallFromAssistant: async (message, depth) => {
+                calls.handleActiveTool.push({ messageId: message?.id, depth });
+                return options.activeToolContinued || false;
+            }
         },
         // rendering / message formatting helpers
         extractNativeReasoning: RPHubCardUtils.extractNativeReasoning,
@@ -949,6 +951,66 @@ test('a user abort mid-stream keeps the partial content with the interrupt label
         assert.deepEqual(calls.toasts, [], 'user aborts stay silent (no timeout toast)');
         assert.equal(state.isGenerating.value, false);
         assert.equal(calls.extractMemory, 0, 'cancelled turns do not extract memory');
+    });
+});
+
+test('an abort during the tool continuation leaves no stale continuation flag behind when text is still unflushed', async () => {
+    await withFastTimers(async () => {
+        const toolCall = { id: 'tc-1', name: '关键词检索', status: 'continuing' };
+        const continuingMessage = {
+            id: 'assistant-1', role: 'assistant', name: CHARACTER.name,
+            content: '她握紧了剑。', reasoning: '', toolCalls: [toolCall]
+        };
+        const frame = sseFrame({ choices: [{ delta: { content: '第1句。' } }] });
+        const harness = createHarness({
+            chatHistory: [assistantMsg(CHARACTER.first_mes, 'greet-1'), userMsg('掷个骰子', 'u-1'), continuingMessage],
+            fetchResponses: [
+                (url, init) => ({
+                    ok: true,
+                    status: 200,
+                    headers: { get: () => 'text/event-stream' },
+                    text: async () => '',
+                    body: {
+                        getReader: () => {
+                            let i = 0;
+                            const signal = init.signal;
+                            return {
+                                read: () => {
+                                    // One chunk arrives and sits in the stream-append batch.
+                                    if (i++ === 0) return Promise.resolve({ done: false, value: frame });
+                                    // The user taps stop before the batch is flushed: stopGeneration
+                                    // aborts the request and markActiveToolInlineWorkCancelled clears
+                                    // the continuation state and marks the running step. The finally
+                                    // block then flushes the batched text into the continuation.
+                                    harness.deps.abortController.value?.abort(new DOMException('生成已中止', 'AbortError'));
+                                    harness.state.activeToolContinuationMessageId.value = null;
+                                    harness.state.activeToolContinuationToolCallId.value = null;
+                                    harness.state.activeToolContinuationHasResponse.value = false;
+                                    toolCall.status = 'error';
+                                    return Promise.reject(signal.reason);
+                                },
+                                cancel: async () => { }
+                            };
+                        }
+                    }
+                })
+            ]
+        });
+        const { calls, state } = await harness.run({
+            continueAssistantMessageId: 'assistant-1',
+            continuationToolCallId: 'tc-1',
+            activeToolDepth: 1
+        });
+
+        const assistant = lastAssistant(state);
+        assert.equal(assistant.id, 'assistant-1', 'the continuation stayed on its message');
+        assert.ok(assistant.content.includes('第1句。'), 'the batched text was flushed into the message');
+        assert.ok(assistant.content.includes('*-- 生成已中止 --*'), 'interrupt label appended');
+        assert.equal(assistant.responseError, undefined, 'a user stop is not a failure of the continuation');
+        assert.deepEqual(calls.toasts, [], 'user aborts stay silent');
+        assert.equal(state.activeToolContinuationMessageId.value, null);
+        assert.equal(state.activeToolContinuationToolCallId.value, null);
+        assert.equal(state.activeToolContinuationHasResponse.value, false, 'no stale continuation flag is left behind');
     });
 });
 

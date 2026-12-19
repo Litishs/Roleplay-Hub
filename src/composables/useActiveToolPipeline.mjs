@@ -10,29 +10,56 @@
 // pattern as useCardOperations.setApplyingCharacterScopedData).
 //
 // Mutual recursion with useMessageSender: the pipeline calls generateResponse
-// while useMessageSender receives handleActiveToolCallFromAssistant as a
-// dep. app.mjs resolves the cycle with a late-bound wrapper — the deps
-// object passes (...args) => activeToolPipeline.handleActiveToolCallFromAssistant(...args)
+// while useMessageSender receives handleActiveToolCallFromAssistant. Both
+// take the active-tool domain as one object (activeToolsDomain, assembled in
+// app.mjs), and app.mjs resolves the cycle with a late-bound wrapper — the
+// domain object passes (...args) => activeToolPipeline.handleActiveToolCallFromAssistant(...args)
 // and the binding is assigned right after this factory is wired (invocation
 // happens at runtime only, never during setup()).
 //
-// Contract locks: tests/composables-contract.test.mjs.
+// Contract locks: tests/composables-contract.test.mjs,
+// tests/tool-domain-deps.test.mjs.
 
 import { cleanupActiveToolCaptureState, stripActiveToolCallsFromAssistant } from '../modules/utils.mjs';
 import { RPHRequestDiagnostics } from '../modules/request-diagnostics.mjs';
+import {
+    isKeywordActiveTool,
+    isMemoryActiveTool,
+    isPluginActiveTool,
+    isWebActiveTool
+} from '../modules/active-tools-definitions.mjs';
 // resultText is what the tool step shows the user; the prompt keeps the
 // escaped block, so the display copy is decoded.
-import { decodeXmlText } from '../modules/active-tools-format.mjs';
+import {
+    decodeXmlText,
+    formatActiveToolErrorContext,
+    formatActiveToolResultContext,
+    normalizeActiveToolResultContext
+} from '../modules/active-tools-format.mjs';
+import { attachActiveToolCallsToAssistant } from '../modules/active-tools-ui.mjs';
 
 export function useActiveToolPipeline(deps) {
+    const {
+        // active-tool state and operations, assembled by app.mjs as one
+        // object that holds this domain only (not a deps bag)
+        activeToolsDomain = {},
+        // search backends behind the tool kinds
+        toolSearchers = {},
+        memorySettings,
+        currentCharacter,
+        createAbortReason,
+        appendAssistantResponseError,
+        saveChatHistoryNow,
+        getCurrentChatStorageScopeId,
+        // late-bound generation entry (mutual recursion with useMessageSender)
+        generateResponse
+    } = deps;
     const {
         // chat state / generation flags
         activeToolHandoffPending,
         activeToolQueueRunning,
         activeToolContinuationPending,
         activeToolContinuationHasResponse,
-        memorySettings,
-        currentCharacter,
         // shared guard bridge: the run AbortController lives in the app.mjs
         // chatState binding so stopGeneration can abort an in-flight queue
         getActiveToolQueueAbortController,
@@ -41,29 +68,16 @@ export function useActiveToolPipeline(deps) {
         promoteActiveToolCallsFromAssistant,
         buildActiveToolCallFromUi,
         findActiveToolCallsInAssistantMessage,
-        attachActiveToolCallsToAssistant,
-        createAbortReason,
-        // tool predicates + search backends
-        isMemoryActiveTool,
-        isKeywordActiveTool,
-        isWebActiveTool,
-        isPluginActiveTool,
+        // result context helpers / orchestration
+        updateActiveToolResultContext,
+        markActiveToolInlineWorkCancelled
+    } = activeToolsDomain;
+    const {
         executePluginToolSearch,
         searchDialogueByKeywordForTool,
         searchWebByTavilyForTool,
-        searchMemoryLedgerForTool,
-        // result context helpers / orchestration
-        updateActiveToolResultContext,
-        normalizeActiveToolResultContext,
-        formatActiveToolResultContext,
-        formatActiveToolErrorContext,
-        markActiveToolInlineWorkCancelled,
-        appendAssistantResponseError,
-        saveChatHistoryNow,
-        getCurrentChatStorageScopeId,
-        // late-bound generation entry (mutual recursion with useMessageSender)
-        generateResponse
-    } = deps;
+        searchMemoryLedgerForTool
+    } = toolSearchers;
 
     const ACTIVE_TOOL_MAX_AUTO_CONTINUE = 4;
 

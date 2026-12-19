@@ -261,7 +261,7 @@
                                                                     <!-- Marker Node -->
                                                                     <div class="absolute -left-[38px] top-0 flex items-center justify-center w-7 h-5">
                                                                         <div class="w-3 h-3 rounded-full bg-white border-2 border-gray-400/80 shadow-sm transition-all group-hover/step:border-primary-500"
-                                                                            :class="{ 'border-red-300': step.status === 'error', 'border-primary-400': step.status === 'running' || step.status === 'receiving' }">
+                                                                            :class="{ 'border-red-300': step.status === 'error' && !step.cancelled, 'border-primary-400': step.status === 'running' || step.status === 'receiving' }">
                                                                         </div>
                                                                     </div>
 
@@ -283,7 +283,7 @@
                                                                                     <svg v-if="step.status === 'done'" class="w-4 h-4 text-green-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>
                                                                                     </svg>
-                                                                                    <span v-if="step.status === 'error'" class="bg-red-50 text-red-700 border border-red-100 rounded px-1.5 py-0.5 text-[9px] font-semibold whitespace-nowrap">失败</span>
+                                                                                    <span v-if="step.status === 'error'" class="border rounded px-1.5 py-0.5 text-[9px] font-semibold whitespace-nowrap" :class="step.cancelled ? 'bg-amber-50/70 text-amber-800 border-amber-100' : 'bg-red-50 text-red-700 border-red-100'">{{ step.cancelled ? '已中止' : '失败' }}</span>
                                                                                 </div>
                                                                                 <span class="text-[10px] text-primary-500 opacity-60 group-hover/detail:opacity-100 flex items-center gap-0.5 font-bold whitespace-nowrap flex-shrink-0 ml-auto">
                                                                                     详情
@@ -310,7 +310,7 @@
                                                                                         <span class="text-xs font-semibold text-gray-500">参数输入:</span>
                                                                                         <pre class="bg-gray-50 p-3 rounded-lg border border-gray-200 font-mono text-[13px] leading-relaxed text-gray-800 whitespace-pre-wrap max-h-40 overflow-y-auto custom-scrollbar break-all selectable-text">{{ step.toolCall.query }}</pre>
                                                                                     </div>
-                                                                                    <div v-if="step.toolCall.error" class="text-red-600 bg-red-50 border border-red-100 rounded-lg p-3 mt-1 font-mono text-[13px] leading-relaxed">
+                                                                                    <div v-if="step.toolCall.error" class="border rounded-lg p-3 mt-1 font-mono text-[13px] leading-relaxed" :class="step.cancelled ? 'text-amber-800 bg-amber-50/70 border-amber-100' : 'text-red-600 bg-red-50 border-red-100'">
                                                                                         {{ step.toolCall.error }}
                                                                                     </div>
                                                                                     <div v-else-if="step.toolCall.resultText" class="flex flex-col gap-1.5 mt-1">

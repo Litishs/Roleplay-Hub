@@ -103,7 +103,7 @@ test('runtime policy owns the swipe candidate cap and the module reads it (no ha
 
 test('regenerateMessage: swipe order contract (capture before prune) + last-floor guard', () => {
     const fnStart = app.indexOf('const regenerateMessage = async (index) => {');
-    const fnEnd = app.indexOf('const getEnabledActiveTools', fnStart);
+    const fnEnd = app.indexOf('const executePluginToolSearch', fnStart);
     const fn = app.slice(fnStart, fnEnd);
     // capture must run before pruning (design doc D-4/§5.1)
     const captureAt = fn.indexOf('captureActiveCandidate(msg');
@@ -132,7 +132,7 @@ test('pendingSwipeBase + mergeOrRestoreSwipedGeneration: merge and restore branc
 
 test('error-retry: an isError floor is replaced destructively, never captured as a candidate', () => {
     const fnStart = app.indexOf('const regenerateMessage = async (index) => {');
-    const fnEnd = app.indexOf('const getEnabledActiveTools', fnStart);
+    const fnEnd = app.indexOf('const executePluginToolSearch', fnStart);
     const fn = app.slice(fnStart, fnEnd);
     // error bubbles are transient diagnostics (device regression 2026-09-23):
     // retrying one replaces it, the error text never becomes a swipe candidate

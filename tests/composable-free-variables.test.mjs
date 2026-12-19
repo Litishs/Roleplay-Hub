@@ -117,6 +117,7 @@ function audit(src, _file) {
 const composableFiles = [
     'src/composables/useUiTemplatePipeline.mjs',
     'src/composables/useActiveToolPipeline.mjs',
+    'src/composables/useActiveTools.mjs',
     'src/composables/useDataLoader.mjs',
     'src/composables/useSpecialRules.mjs',
     'src/composables/useRollingSummary.mjs',

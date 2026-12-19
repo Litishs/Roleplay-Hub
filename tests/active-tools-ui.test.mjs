@@ -8,13 +8,17 @@
 // message created by send-pipeline/assistant-stream-sink.mjs. Ids are random,
 // so they are asserted by shape and by equality, never by value.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { createDefaultActiveTool, createDefaultGrepTool, createDefaultWebTool, normalizeActiveTool } from '../src/modules/active-tools-definitions.mjs';
 import {
+    ACTIVE_TOOL_CANCELLED_ERROR,
     appendActiveToolCallsToAssistant,
     attachActiveToolCallsToAssistant,
     createActiveToolUi,
+    isCancelledActiveToolCall,
+    markActiveToolCallCancelled,
     upsertPendingActiveToolCallToAssistant
 } from '../src/modules/active-tools-ui.mjs';
 
@@ -27,8 +31,8 @@ const stripId = (toolUi) => {
 };
 const pick = (object, keys) => Object.fromEntries(keys.map(key => [key, object[key]]));
 
-// The built-in tool definitions as getEnabledActiveTools() (app.mjs) hands them
-// to the parser, plus a plugin-contributed one in the shape
+// The built-in tool definitions as getEnabledActiveTools() (useActiveTools)
+// hands them to the parser, plus a plugin-contributed one in the shape
 // plugin-registry.mjs getToolContributions() emits.
 const memoryTool = normalizeActiveTool({ ...createDefaultActiveTool(), enabled: true });
 const grepTool = normalizeActiveTool({ ...createDefaultGrepTool(), enabled: true });
@@ -37,7 +41,8 @@ const pluginTool = {
     id: 'plugin-dice', name: 'Dice roller', enabled: true, type: 'plugin', pluginId: 'dice', callName: 'roll_dice', resultCount: 5
 };
 
-// One parsed call, in the shape findActiveToolCallsInText (app.mjs) emits.
+// One parsed call, in the shape findActiveToolCallsInText
+// (active-tools-scan.mjs) emits.
 const parsedCall = (tool, overrides = {}) => ({
     tool,
     mode: 'add',
@@ -647,4 +652,82 @@ test('attachActiveToolCallsToAssistant: accepts an options argument without chan
     assert.deepStrictEqual(stripId(withOptions.toolCalls[0]), stripId(plain.toolCalls[0]));
     assert.equal(withOptions.content, plain.content);
     assert.equal(withOptions.skipReveal, plain.skipReveal);
+});
+
+// --- a call the user stopped ---
+// The user presses stop while a call is still working: the call is filed as an
+// error (history and the pipeline know nothing else), carrying one fixed text.
+// The step list tells that apart from a real failure through these two helpers.
+
+test('markActiveToolCallCancelled: files the call as an error carrying the cancelled text', () => {
+    const { call } = callInContent(memoryTool, 'She pauses.');
+    const toolUi = createActiveToolUi(call, 'running');
+
+    markActiveToolCallCancelled(toolUi);
+
+    assert.equal(toolUi.status, 'error');
+    assert.equal(toolUi.error, ACTIVE_TOOL_CANCELLED_ERROR);
+    assert.equal(toolUi.resultText, ACTIVE_TOOL_CANCELLED_ERROR, 'the detail block shows the text when nothing was produced');
+    assert.equal(isCancelledActiveToolCall(toolUi), true);
+});
+
+test('markActiveToolCallCancelled: keeps a result the call had already produced', () => {
+    const { call } = callInContent(memoryTool, 'She pauses.');
+    const toolUi = createActiveToolUi(call, 'continuing');
+    toolUi.resultText = '<active_tool_result name="记忆账本主动检索">';
+
+    markActiveToolCallCancelled(toolUi);
+
+    assert.equal(toolUi.status, 'error');
+    assert.equal(toolUi.resultText, '<active_tool_result name="记忆账本主动检索">');
+});
+
+test('isCancelledActiveToolCall: only an error carrying the exact cancelled text', () => {
+    const { call } = callInContent(memoryTool, 'She pauses.');
+    const running = createActiveToolUi(call, 'running');
+    const failed = { ...createActiveToolUi(call), status: 'error', error: '工具检索失败' };
+    const done = { ...createActiveToolUi(call), status: 'done', error: ACTIVE_TOOL_CANCELLED_ERROR };
+    const cancelled = { ...createActiveToolUi(call), status: 'error', error: ACTIVE_TOOL_CANCELLED_ERROR };
+
+    assert.equal(isCancelledActiveToolCall(running), false);
+    assert.equal(isCancelledActiveToolCall(failed), false, 'a real failure is not a cancellation');
+    assert.equal(isCancelledActiveToolCall(done), false, 'the text alone does not make it cancelled');
+    assert.equal(isCancelledActiveToolCall(cancelled), true);
+    assert.equal(isCancelledActiveToolCall(null), false);
+    assert.equal(isCancelledActiveToolCall(undefined), false);
+});
+
+// --- wiring: the one writer and the one reader ---
+
+const read = (relative) => readFileSync(new URL(relative, import.meta.url), 'utf8');
+
+test('wiring: a user stop files the working calls through markActiveToolCallCancelled', () => {
+    const app = read('../src/modules/app.mjs');
+    const start = app.indexOf('const markActiveToolInlineWorkCancelled = () => {');
+    assert.ok(start !== -1, 'markActiveToolInlineWorkCancelled exists');
+    const body = app.slice(start, app.indexOf('return changed;', start));
+    assert.match(body, /markActiveToolCallCancelled\(toolCall\);/);
+    assert.match(app, /import \{[^}]*\bmarkActiveToolCallCancelled\b[^}]*\} from '\.\/active-tools-ui\.mjs';/);
+});
+
+test('wiring: the timeline step carries the cancelled flag and the step list shows "已中止" for it', () => {
+    const app = read('../src/modules/app.mjs');
+    const list = read('../src/components/chat/MessageList.vue');
+    assert.match(app, /cancelled: isCancelledActiveToolCall\(toolCall\)/);
+    assert.match(list, /\{\{ step\.cancelled \? '已中止' : '失败' \}\}/);
+    // A cancelled step is no failure to the eye either: no red marker ring,
+    // and the badge and the detail block take the amber look.
+    assert.match(list, /'border-red-300': step\.status === 'error' && !step\.cancelled/);
+    assert.ok((list.match(/step\.cancelled \? 'bg-amber-50\/70 text-amber-800 border-amber-100'/g) || []).length >= 1);
+    assert.match(list, /step\.cancelled \? 'text-amber-800 bg-amber-50\/70 border-amber-100' : 'text-red-600 bg-red-50 border-red-100'/);
+});
+
+test('wiring: every class of the cancelled look has a dark-theme override', () => {
+    const css = read('../assets/css/styles.css');
+    const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Classes as the stylesheet spells them (an opacity modifier keeps its backslash).
+    for (const token of ['bg-amber-50\\/70', 'text-amber-800', 'border-amber-100']) {
+        const mapped = new RegExp(`\\[data-theme='dark'\\] \\.${escapeRe(token)}\\b`).test(css);
+        assert.ok(mapped, `${token} is mapped in the dark theme`);
+    }
 });

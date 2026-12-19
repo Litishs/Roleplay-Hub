@@ -177,6 +177,7 @@ import { useStatusDock } from '../composables/useStatusDock.mjs';
 import { useCardOperations } from '../composables/useCardOperations.mjs';
 import { useUiTemplatePipeline } from '../composables/useUiTemplatePipeline.mjs';
 import { useActiveToolPipeline } from '../composables/useActiveToolPipeline.mjs';
+import { useActiveTools } from '../composables/useActiveTools.mjs';
 import { useDataLoader } from '../composables/useDataLoader.mjs';
 import { useSpecialRules } from '../composables/useSpecialRules.mjs';
 import { useRollingSummary } from '../composables/useRollingSummary.mjs';
@@ -184,7 +185,7 @@ import { useRegexPipeline } from '../composables/useRegexPipeline.mjs';
 import { useStoryBranching } from '../composables/useStoryBranching.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
-import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizePresetRole, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripCodeBlocksForToolDetection, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
+import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizePresetRole, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, trimMemoryText } from './memory-utils.mjs';
 import { buildBalanceRequests, evaluateBalanceGuard, formatBalance, isBalanceStale, parseBalanceResponses, resolveBalanceProfile } from './provider-balance.mjs';
@@ -201,35 +202,27 @@ import {
     ACTIVE_TOOL_TAVILY_ENDPOINT,
     ACTIVE_TOOL_TAVILY_EXTRACT_ENDPOINT,
     ACTIVE_TOOL_TAVILY_SEARCH_DEPTH,
-    createDefaultActiveTool,
     getActiveToolCallLabels,
     getActiveToolDisplayDescription,
     getActiveToolResultCountMax,
     getActiveToolResultCountMin,
-    getDefaultActiveToolDefinitions,
     isKeywordActiveTool,
-    isMemoryActiveTool,
     isPluginActiveTool,
     isWebActiveTool,
     normalizeActiveTool,
-    normalizeActiveToolAggressiveness,
-    normalizeActiveToolBaseCallName
+    normalizeActiveToolAggressiveness
 } from './active-tools-definitions.mjs';
 import {
     TOOL_CALL_RUNNING_STATUSES,
-    buildActiveToolCallMeta,
     extractWebUrlsFromToolQuery,
-    formatActiveToolErrorContext,
-    formatActiveToolResultContext,
-    getActiveToolDetectionText,
     getAssistantReasoningText,
     getToolCallDisplayName,
     getToolCallEffectiveStatus,
     getToolCallModeText,
-    getToolCallStepText,
-    normalizeActiveToolResultContext
+    getToolCallStepText
 } from './active-tools-format.mjs';
-import { appendActiveToolCallsToAssistant, attachActiveToolCallsToAssistant, upsertPendingActiveToolCallToAssistant } from './active-tools-ui.mjs';
+import { appendActiveToolCallsToAssistant, isCancelledActiveToolCall, markActiveToolCallCancelled, upsertPendingActiveToolCallToAssistant } from './active-tools-ui.mjs';
+import { buildActiveToolResultPayload as buildToolResultPayload } from './active-tools-scan.mjs';
 import { createPluginRegistry } from '../plugins/plugin-registry.mjs';
 
 const __app = createApp({
@@ -2244,9 +2237,12 @@ const __app = createApp({
             }
             settings.activeToolAggressivenessVersion = ACTIVE_TOOL_AGGRESSIVENESS_VERSION;
         };
-                                                                                                                        const activeTools = ref(getDefaultActiveToolDefinitions());
+        const {
+            activeTools, showActiveToolSettings, editingActiveTool, normalizeActiveTools, getEnabledActiveTools,
+            findActiveToolCallsInText, findActiveToolCallsInAssistantMessage, findPendingActiveToolCallInText,
+            buildActiveToolCallFromUi
+        } = useActiveTools();
 
-        
         const normalizeMemorySettings = () => {
             if (!memorySettings.classicModel && memorySettings.model) {
                 memorySettings.classicModel = String(memorySettings.model).trim();
@@ -2298,39 +2294,6 @@ const __app = createApp({
                 : '';
         };
 
-        
-        
-        
-        
-        
-        const normalizeActiveTools = (items = activeTools.value) => {
-            const normalized = [];
-            (Array.isArray(items) ? items : [])
-                .map(normalizeActiveTool)
-                .filter(tool => tool && tool.callName)
-                .forEach(tool => {
-                    const duplicateIndex = normalized.findIndex(item => item.id === tool.id || item.callName === tool.callName);
-                    if (duplicateIndex >= 0) {
-                        normalized[duplicateIndex] = {
-                            ...normalized[duplicateIndex],
-                            enabled: normalized[duplicateIndex].enabled || tool.enabled
-                        };
-                        return;
-                    }
-                    normalized.push(tool);
-                });
-            getDefaultActiveToolDefinitions().forEach(defaultTool => {
-                const hasDefaultTool = normalized.some(tool => tool.id === defaultTool.id || tool.callName === defaultTool.callName);
-                if (!hasDefaultTool) normalized.push(defaultTool);
-            });
-            if (JSON.stringify(activeTools.value) !== JSON.stringify(normalized)) {
-                activeTools.value = normalized;
-            }
-            return normalized;
-        };
-
-                
-        
         const markRuntimeRaw = (value) => {
             if (!value || typeof value !== 'object') return value;
             return typeof Vue?.markRaw === 'function' ? Vue.markRaw(value) : value;
@@ -2353,7 +2316,6 @@ const __app = createApp({
         const { showWorldInfoSettings } = worldInfoState;
         const { showMemorySettings } = memorySystemState;
         const { settingsHelpTopic } = settingsState;
-        const showActiveToolSettings = ref(false);
         const showUiTemplateSettings = ref(false);
         const { worldInfoSettings } = worldInfoState;
 
@@ -2363,7 +2325,6 @@ const __app = createApp({
         const editingUiTemplate = reactive({ id: undefined, data: {}, tab: 'history' });
         const editingRegex = reactive({ id: undefined, data: {} });
         const { editingWorldInfo, worldInfoKeysText } = worldInfoState;
-        const editingActiveTool = reactive({ id: undefined, data: {} });
 
         const sysInstruction = ref('');
         const { showInstructionPanel } = uiState;
@@ -5535,9 +5496,7 @@ const __app = createApp({
                 if (!msg || msg.role !== 'assistant' || !Array.isArray(msg.toolCalls)) return;
                 msg.toolCalls.forEach(toolCall => {
                     if (!toolCall || !['receiving', 'queued', 'running', 'continuing'].includes(toolCall.status)) return;
-                    toolCall.status = 'error';
-                    toolCall.error = '生成已中止';
-                    toolCall.resultText = toolCall.resultText || toolCall.error;
+                    markActiveToolCallCancelled(toolCall);
                     changed = true;
                 });
             });
@@ -6414,10 +6373,6 @@ const __app = createApp({
                 }
             }
         };
-
-        
-        const getEnabledActiveTools = () => normalizeActiveTools()
-            .filter(tool => tool.enabled !== false && tool.callName);
 
         // 'vector_memory' is the persisted type of tool settings written before
         // L3; default tools are re-normalized to memory_ledger, custom ones
@@ -8329,16 +8284,7 @@ const __app = createApp({
             pendingActiveToolContext.value = '';
         };
 
-        const buildActiveToolResultPayload = () => {
-            const blocks = activeToolResultContexts.value.filter(Boolean);
-            if (blocks.length === 0) return '';
-            return [
-                '<active_tool_results>',
-                '  <description>以下是本轮正文工具调用返回的记录，可能包含有效结果、空结果或错误。本段内容由系统插入最后一条用户消息结尾。追加调用会保留并追加旧记录，覆盖调用会替换旧记录；只有包含实际片段、网页等证据的记录才算检索成功。请把有效证据作为参考继续回答，不要复述工具调用标签。</description>',
-                blocks.join('\n\n'),
-                '</active_tool_results>'
-            ].join('\n');
-        };
+        const buildActiveToolResultPayload = () => buildToolResultPayload(activeToolResultContexts.value);
 
         const updateActiveToolResultContext = (resultContext, mode = 'add') => {
             if (!resultContext) {
@@ -8353,118 +8299,6 @@ const __app = createApp({
             pendingActiveToolContext.value = buildActiveToolResultPayload();
         };
 
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        const findActiveToolCallsInText = (text) => {
-            const originalContent = String(text || '');
-            if (!originalContent) return [];
-            const mainContent = stripCodeBlocksForToolDetection(parseCot(originalContent).main);
-            const tools = getEnabledActiveTools();
-            const calls = [];
-            const seen = new Set();
-
-            for (const tool of tools) {
-                const labels = getActiveToolCallLabels(tool);
-                const callForms = [
-                    { label: labels.add, mode: 'add' },
-                    { label: labels.cover, mode: 'cover' }
-                ];
-                for (const form of callForms) {
-                    const escapedName = escapeRegexText(form.label);
-                    const regex = new RegExp(`<\\s*${escapedName}\\s*:\\s*([\\s\\S]{1,30000}?)\\s*>`, 'gi');
-                    let match;
-                    while ((match = regex.exec(mainContent)) !== null) {
-                        const query = String(match[1] || '').trim();
-                        if (!query) continue;
-
-                        const meta = buildActiveToolCallMeta(originalContent, mainContent, match[0], match.index);
-                        const raw = meta.raw;
-                        const index = meta.index;
-                        const key = `${index}:${match.index}:${form.label}:${raw}`;
-                        if (seen.has(key)) continue;
-                        seen.add(key);
-
-                        calls.push({
-                            tool,
-                            mode: form.mode,
-                            callLabel: form.label,
-                            query,
-                            raw,
-                            toolRaw: meta.toolRaw,
-                            reason: meta.reason,
-                            index,
-                            mainIndex: meta.mainIndex
-                        });
-                    }
-                }
-            }
-
-            return calls.sort((a, b) => {
-                const indexDiff = (a.index ?? 0) - (b.index ?? 0);
-                if (indexDiff !== 0) return indexDiff;
-                return (a.mainIndex ?? 0) - (b.mainIndex ?? 0);
-            });
-        };
-
-        
-        const findActiveToolCallsInAssistantMessage = (message) => findActiveToolCallsInText(getActiveToolDetectionText(message));
-
-        const findPendingActiveToolCallInText = (text) => {
-            const originalContent = String(text || '');
-            if (!originalContent) return null;
-            const mainContent = stripCodeBlocksForToolDetection(parseCot(originalContent).main);
-            const tools = getEnabledActiveTools();
-            const candidates = [];
-
-            for (const tool of tools) {
-                const labels = getActiveToolCallLabels(tool);
-                [
-                    { label: labels.add, mode: 'add' },
-                    { label: labels.cover, mode: 'cover' }
-                ].forEach(form => {
-                    const escapedName = escapeRegexText(form.label);
-                    const regex = new RegExp(`<\\s*${escapedName}\\s*:\\s*([\\s\\S]*)$`, 'i');
-                    const match = mainContent.match(regex);
-                    if (!match) return;
-
-                    const meta = buildActiveToolCallMeta(originalContent, mainContent, match[0], mainContent.length - match[0].length);
-                    const raw = meta.raw;
-                    candidates.push({
-                        tool,
-                        mode: form.mode,
-                        callLabel: form.label,
-                        query: String(match[1] || '').trim(),
-                        raw,
-                        toolRaw: meta.toolRaw,
-                        reason: meta.reason,
-                        index: meta.index,
-                        mainIndex: meta.mainIndex,
-                        pending: true
-                    });
-                });
-            }
-
-            return candidates.sort((a, b) => {
-                const indexDiff = (a.index ?? 0) - (b.index ?? 0);
-                if (indexDiff !== 0) return indexDiff;
-                return (a.mainIndex ?? 0) - (b.mainIndex ?? 0);
-            })[0] || null;
-        };
-
-        
-        
-        
-        
-        
-                
         const getCurrentThinkingToolCall = (message) => {
             const toolCalls = Array.isArray(message?.toolCalls) ? message.toolCalls : [];
             const runningToolCall = toolCalls.find(toolCall => TOOL_CALL_RUNNING_STATUSES.includes(getToolCallEffectiveStatus(toolCall)));
@@ -8621,7 +8455,8 @@ const __app = createApp({
                         toolCall: toolCall,
                         title: getToolCallDisplayName(toolCall),
                         text: getToolCallStepText(toolCall),
-                        status
+                        status,
+                        cancelled: isCancelledActiveToolCall(toolCall)
                     });
                 });
             }
@@ -8698,36 +8533,6 @@ const __app = createApp({
             return toolUis;
         };
 
-        
-        const resolveActiveToolForUi = (toolUi) => {
-            const baseCallName = normalizeActiveToolBaseCallName(
-                toolUi?.baseCallName
-                || toolUi?.callName
-                || 'tool_memory'
-            );
-            const enabledMatch = getEnabledActiveTools().find(tool => (
-                tool.id === toolUi?.toolId
-                || normalizeActiveToolBaseCallName(tool.callName) === baseCallName
-            ));
-            if (enabledMatch) return enabledMatch;
-            return getDefaultActiveToolDefinitions().find(tool => (
-                tool.id === toolUi?.toolId
-                || normalizeActiveToolBaseCallName(tool.callName) === baseCallName
-            )) || createDefaultActiveTool();
-        };
-
-        const buildActiveToolCallFromUi = (toolUi) => {
-            const tool = resolveActiveToolForUi(toolUi);
-            return {
-                tool,
-                mode: toolUi?.mode || 'add',
-                callLabel: toolUi?.callName || getActiveToolCallLabels(tool).add,
-                query: String(toolUi?.query || '').trim(),
-                raw: toolUi?.raw || '',
-                reason: cleanActiveToolCallReason(toolUi?.reason)
-            };
-        };
-
         // Chat generation pipeline lives in useMessageSender (Phase 2.2); the active
         // tool queue lives in useActiveToolPipeline (Phase 3.0). Both are wired here
         // because their deps objects close over helpers defined throughout setup().
@@ -8737,6 +8542,41 @@ const __app = createApp({
         // happen at runtime only (send / regenerate / tool continuation / triggered
         // sends), never during setup().
         let activeToolPipeline = null;
+
+        // Shared-guard accessors: the tool run stores its AbortController back
+        // into the chatState binding (destructured with let above) so that
+        // stopGeneration can abort an in-flight tool queue.
+        const setActiveToolQueueAbortController = (value) => {
+            activeToolQueueAbortController = value;
+        };
+        const getActiveToolQueueAbortController = () => activeToolQueueAbortController;
+
+        // The active-tool domain as one object — its chatState refs, the queue
+        // abort bridge and its operations. The two tool composables take it
+        // whole: a domain object that holds this domain only, not a deps bag.
+        const activeToolsDomain = {
+            pendingActiveToolContext,
+            activeToolContinuationMessageId,
+            activeToolContinuationToolCallId,
+            activeToolContinuationHasResponse,
+            activeToolHandoffPending,
+            activeToolQueueRunning,
+            activeToolContinuationPending,
+            getActiveToolQueueAbortController,
+            setActiveToolQueueAbortController,
+            promoteActiveToolCallsFromAssistant,
+            buildActiveToolCallFromUi,
+            findActiveToolCallsInAssistantMessage,
+            appendActiveToolReminderToLatestUserMessage,
+            buildActiveToolSystemPrompt,
+            buildActiveToolResultPayload,
+            resetActiveToolResultContext,
+            updateActiveToolResultContext,
+            markActiveToolInlineWorkCancelled,
+            // late-bound tool queue entry (mutual recursion, resolved below)
+            handleActiveToolCallFromAssistant: (...args) => activeToolPipeline.handleActiveToolCallFromAssistant(...args),
+        };
+
         const { generateResponse } = useMessageSender({
             // chat state / generation flags
             abortController,
@@ -8746,10 +8586,6 @@ const __app = createApp({
             isReceiving,
             isRemoteGenerating,
             isThinking,
-            pendingActiveToolContext,
-            activeToolContinuationMessageId,
-            activeToolContinuationToolCallId,
-            activeToolContinuationHasResponse,
             lastContextMessages,
             lastTriggeredWorldInfos,
             recentGenerationTimes,
@@ -8787,7 +8623,6 @@ const __app = createApp({
             extractMemoryFromChat,
             buildMemoryContextForPrompt,
             getLastMemoryRecallStats,
-            getRetainedRecentMemoryTurns,
             // Steward A2: the same ledger/live projection the reconcile
             // schedules against — covered turns may leave the verbatim window.
             getCoveredTurnRanges: () => projectCoveredRanges(memoryLedger.value, buildLiveTurnIndex()),
@@ -8798,21 +8633,14 @@ const __app = createApp({
             buildUiTemplateContextSystemPrompt,
             buildMainModelUiTemplateUpdatePrompt,
             applyMainModelUiTemplateUpdates,
-            // active tools
-            appendActiveToolReminderToLatestUserMessage,
-            buildActiveToolSystemPrompt,
-            buildActiveToolResultPayload,
-            resetActiveToolResultContext,
-            promoteActiveToolCallsFromAssistant,
-            handleActiveToolCallFromAssistant: (...args) => activeToolPipeline.handleActiveToolCallFromAssistant(...args),
+            // active tools (one domain object, see activeToolsDomain above)
+            activeToolsDomain,
             // rendering / message formatting helpers
             extractNativeReasoning,
             collapseNativeReasoning,
             collapseActiveNativeReasoning,
             createCharacterErrorReply,
             appendAssistantResponseError,
-            escapeXmlAttribute,
-            indentXmlText,
             toggleSpeakMessage,
             // API request helpers
             getChatProvider,
@@ -8839,47 +8667,22 @@ const __app = createApp({
             buildDiagnosticsToastAction,
         });
 
-        // Shared-guard accessors: the tool run stores its AbortController back
-        // into the chatState binding (destructured with let above) so that
-        // stopGeneration can abort an in-flight tool queue.
-        const setActiveToolQueueAbortController = (value) => {
-            activeToolQueueAbortController = value;
-        };
-        const getActiveToolQueueAbortController = () => activeToolQueueAbortController;
-
         const { handleActiveToolCallFromAssistant } = useActiveToolPipeline({
-            // chat state / generation flags
-            activeToolHandoffPending,
-            activeToolQueueRunning,
-            activeToolContinuationPending,
-            activeToolContinuationHasResponse,
+            // active-tool state and operations as one domain object
+            activeToolsDomain,
+            // search backends behind the tool kinds
+            toolSearchers: {
+                executePluginToolSearch,
+                searchDialogueByKeywordForTool,
+                searchWebByTavilyForTool,
+                searchMemoryLedgerForTool
+            },
             memorySettings,
-            // shared guard bridge
-            getActiveToolQueueAbortController,
-            setActiveToolQueueAbortController,
-            // tool parsing / attachment helpers
-            promoteActiveToolCallsFromAssistant,
-            buildActiveToolCallFromUi,
-            findActiveToolCallsInAssistantMessage,
-            attachActiveToolCallsToAssistant,
+            currentCharacter,
             createAbortReason,
-            // tool predicates + search backends
-            isMemoryActiveTool,
-            isKeywordActiveTool,
-            isWebActiveTool,
-            isPluginActiveTool,
-            executePluginToolSearch,
-            searchDialogueByKeywordForTool,
-            searchWebByTavilyForTool,
-            searchMemoryLedgerForTool,
-            // result context helpers / orchestration
-            updateActiveToolResultContext,
-            normalizeActiveToolResultContext,
-            formatActiveToolResultContext,
-            formatActiveToolErrorContext,
-            markActiveToolInlineWorkCancelled,
             appendAssistantResponseError,
             saveChatHistoryNow,
+            getCurrentChatStorageScopeId,
             // late-bound generation entry
             generateResponse
         });
