@@ -1,4 +1,4 @@
-// active-tools-ui — the UI model of a tool call (createActiveToolUi, group keys) and attaching or upserting calls on an assistant message. Moved verbatim out of app.mjs setup() (architecture slimming B1a); pure over the objects it is given (it mutates the message passed in, as before). Locks: tests/active-tools-ui.test.mjs and tests/module-free-variables.test.mjs.
+// active-tools-ui — the UI model of a tool call (createActiveToolUi) and attaching or upserting calls on an assistant message. Moved verbatim out of app.mjs setup() (architecture slimming B1a); pure over the objects it is given (it mutates the message passed in, as before). Sits above active-tools-format, which holds the UI group key. Locks: tests/active-tools-ui.test.mjs and tests/module-free-variables.test.mjs.
 
 import { ACTIVE_TOOL_DEFAULT_RESULT_COUNT, ACTIVE_TOOL_MEMORY_TYPE } from './active-tools-definitions.mjs';
 import { getPendingToolCallQueryPreview } from './active-tools-format.mjs';

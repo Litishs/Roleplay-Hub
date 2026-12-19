@@ -1,4 +1,4 @@
-// active-tools-format — result-context formatting and tool-call metadata (display names, mode text, status, reasoning). Moved verbatim out of app.mjs setup() (architecture slimming B1a); every export is pure over its inputs. Locks: tests/active-tools-format.test.mjs and tests/module-free-variables.test.mjs.
+// active-tools-format — result-context formatting and tool-call metadata (display names, mode text, status, reasoning, UI group key). Moved verbatim out of app.mjs setup() (architecture slimming B1a); every export is pure over its inputs. Locks: tests/active-tools-format.test.mjs and tests/module-free-variables.test.mjs.
 
 import {
     ACTIVE_TOOL_KEYWORD_TYPE,
