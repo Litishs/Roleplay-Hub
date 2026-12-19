@@ -402,11 +402,16 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // endStaggerOnStart is returned from setup. It had been defined but never
 // returned since c5cd359, so the template handler was unbound (a Vue warning
 // per render) and the 700 ms fallback that closes the stagger window never ran.
-const APP_MJS_LOW_WATER_MARK = 11707;
+// 2026-12-19 (arch slimming B1b, step 1): app.mjs 11707 → 11670 (−37) — the
+// definition-side state of the active-tool family (activeTools,
+// showActiveToolSettings, editingActiveTool) plus normalizeActiveTools and
+// getEnabledActiveTools moved into the self-held composable
+// src/composables/useActiveTools.mjs; the low water mark follows.
+const APP_MJS_LOW_WATER_MARK = 11670;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11707],
+    ['src/modules/app.mjs', 11670],
     ['assets/css/styles.css', 6983],
     ['src/composables/useMessageSender.mjs', 886],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -439,7 +444,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11707],
+        ['src/modules/app.mjs', 11670],
         ['assets/css/styles.css', 6983],
         ['src/composables/useMessageSender.mjs', 886],
         ['src/components/views/WorldInfoPanel.vue', 469],

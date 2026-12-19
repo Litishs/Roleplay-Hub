@@ -177,6 +177,7 @@ import { useStatusDock } from '../composables/useStatusDock.mjs';
 import { useCardOperations } from '../composables/useCardOperations.mjs';
 import { useUiTemplatePipeline } from '../composables/useUiTemplatePipeline.mjs';
 import { useActiveToolPipeline } from '../composables/useActiveToolPipeline.mjs';
+import { useActiveTools } from '../composables/useActiveTools.mjs';
 import { useDataLoader } from '../composables/useDataLoader.mjs';
 import { useSpecialRules } from '../composables/useSpecialRules.mjs';
 import { useRollingSummary } from '../composables/useRollingSummary.mjs';
@@ -2244,9 +2245,10 @@ const __app = createApp({
             }
             settings.activeToolAggressivenessVersion = ACTIVE_TOOL_AGGRESSIVENESS_VERSION;
         };
-                                                                                                                        const activeTools = ref(getDefaultActiveToolDefinitions());
+        const {
+            activeTools, showActiveToolSettings, editingActiveTool, normalizeActiveTools, getEnabledActiveTools
+        } = useActiveTools();
 
-        
         const normalizeMemorySettings = () => {
             if (!memorySettings.classicModel && memorySettings.model) {
                 memorySettings.classicModel = String(memorySettings.model).trim();
@@ -2298,39 +2300,6 @@ const __app = createApp({
                 : '';
         };
 
-        
-        
-        
-        
-        
-        const normalizeActiveTools = (items = activeTools.value) => {
-            const normalized = [];
-            (Array.isArray(items) ? items : [])
-                .map(normalizeActiveTool)
-                .filter(tool => tool && tool.callName)
-                .forEach(tool => {
-                    const duplicateIndex = normalized.findIndex(item => item.id === tool.id || item.callName === tool.callName);
-                    if (duplicateIndex >= 0) {
-                        normalized[duplicateIndex] = {
-                            ...normalized[duplicateIndex],
-                            enabled: normalized[duplicateIndex].enabled || tool.enabled
-                        };
-                        return;
-                    }
-                    normalized.push(tool);
-                });
-            getDefaultActiveToolDefinitions().forEach(defaultTool => {
-                const hasDefaultTool = normalized.some(tool => tool.id === defaultTool.id || tool.callName === defaultTool.callName);
-                if (!hasDefaultTool) normalized.push(defaultTool);
-            });
-            if (JSON.stringify(activeTools.value) !== JSON.stringify(normalized)) {
-                activeTools.value = normalized;
-            }
-            return normalized;
-        };
-
-                
-        
         const markRuntimeRaw = (value) => {
             if (!value || typeof value !== 'object') return value;
             return typeof Vue?.markRaw === 'function' ? Vue.markRaw(value) : value;
@@ -2353,7 +2322,6 @@ const __app = createApp({
         const { showWorldInfoSettings } = worldInfoState;
         const { showMemorySettings } = memorySystemState;
         const { settingsHelpTopic } = settingsState;
-        const showActiveToolSettings = ref(false);
         const showUiTemplateSettings = ref(false);
         const { worldInfoSettings } = worldInfoState;
 
@@ -2363,7 +2331,6 @@ const __app = createApp({
         const editingUiTemplate = reactive({ id: undefined, data: {}, tab: 'history' });
         const editingRegex = reactive({ id: undefined, data: {} });
         const { editingWorldInfo, worldInfoKeysText } = worldInfoState;
-        const editingActiveTool = reactive({ id: undefined, data: {} });
 
         const sysInstruction = ref('');
         const { showInstructionPanel } = uiState;
@@ -6414,10 +6381,6 @@ const __app = createApp({
                 }
             }
         };
-
-        
-        const getEnabledActiveTools = () => normalizeActiveTools()
-            .filter(tool => tool.enabled !== false && tool.callName);
 
         // 'vector_memory' is the persisted type of tool settings written before
         // L3; default tools are re-normalized to memory_ledger, custom ones
