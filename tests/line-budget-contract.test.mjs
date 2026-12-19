@@ -420,13 +420,17 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-19 (B1b review, maintainer's ruling delegated): app.mjs 11514 →
 // 11511 (−3) — three keys app.mjs handed useMessageSender that the composable
 // never destructured are gone.
+// 2026-12-19 (device smoke ②, stop during a tool continuation):
+// useMessageSender.mjs 898 → 901 (+3) — the continuation cleanup also clears a
+// state the user's stop already emptied (a flush in the same finally could
+// re-raise the has-response flag over it); three comment lines.
 const APP_MJS_LOW_WATER_MARK = 11511;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
     ['src/modules/app.mjs', 11511],
     ['assets/css/styles.css', 6983],
-    ['src/composables/useMessageSender.mjs', 898],
+    ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
     ['src/modules/request-diagnostics.mjs', 1174],
@@ -459,7 +463,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 11511],
         ['assets/css/styles.css', 6983],
-        ['src/composables/useMessageSender.mjs', 898],
+        ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],
         ['src/modules/request-diagnostics.mjs', 1174],

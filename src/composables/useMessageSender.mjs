@@ -784,7 +784,10 @@ export function useMessageSender(deps) {
                 // 存储写入可能被原生事务长期挂起，不能让它继续占住生成锁和读秒 UI。
                 // saveChatHistoryNow 自身按队列保证顺序，后续保存仍会排在本次最终快照之后。
                 saveChatHistoryNow().catch(error => console.error('Final chat save failed:', error));
-                if (!continueAssistantMessageId || activeToolContinuationMessageId.value === continueAssistantMessageId) {
+                // Clear the continuation state unless a newer generation owns it. A
+                // user stop has already nulled the message id (markActiveToolInlineWorkCancelled)
+                // and the flush above may have re-raised the has-response flag over that.
+                if (!continueAssistantMessageId || !activeToolContinuationMessageId.value || activeToolContinuationMessageId.value === continueAssistantMessageId) {
                     activeToolContinuationMessageId.value = null;
                     activeToolContinuationToolCallId.value = null;
                     activeToolContinuationHasResponse.value = false;
