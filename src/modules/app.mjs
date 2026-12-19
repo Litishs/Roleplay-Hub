@@ -184,10 +184,52 @@ import { useRegexPipeline } from '../composables/useRegexPipeline.mjs';
 import { useStoryBranching } from '../composables/useStoryBranching.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
-import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizePresetRole, normalizeTavilyExtractUrl, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripActiveToolCallsFromAssistant, stripCodeBlocksForToolDetection, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
+import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizePresetRole, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripCodeBlocksForToolDetection, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, trimMemoryText } from './memory-utils.mjs';
 import { buildBalanceRequests, evaluateBalanceGuard, formatBalance, isBalanceStale, parseBalanceResponses, resolveBalanceProfile } from './provider-balance.mjs';
+import {
+    ACTIVE_TOOL_AGGRESSIVENESS_ACTIVE,
+    ACTIVE_TOOL_AGGRESSIVENESS_ADAPTIVE,
+    ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS,
+    ACTIVE_TOOL_AGGRESSIVENESS_VERSION,
+    ACTIVE_TOOL_DEFAULT_RESULT_COUNT,
+    ACTIVE_TOOL_MAX_RESULT_COUNT,
+    ACTIVE_TOOL_MIN_RESULT_COUNT,
+    ACTIVE_TOOL_REMINDERS,
+    ACTIVE_TOOL_RESULT_COUNT_VERSION,
+    ACTIVE_TOOL_TAVILY_ENDPOINT,
+    ACTIVE_TOOL_TAVILY_EXTRACT_ENDPOINT,
+    ACTIVE_TOOL_TAVILY_SEARCH_DEPTH,
+    createDefaultActiveTool,
+    getActiveToolCallLabels,
+    getActiveToolDisplayDescription,
+    getActiveToolResultCountMax,
+    getActiveToolResultCountMin,
+    getDefaultActiveToolDefinitions,
+    isKeywordActiveTool,
+    isMemoryActiveTool,
+    isPluginActiveTool,
+    isWebActiveTool,
+    normalizeActiveTool,
+    normalizeActiveToolAggressiveness,
+    normalizeActiveToolBaseCallName
+} from './active-tools-definitions.mjs';
+import {
+    TOOL_CALL_RUNNING_STATUSES,
+    buildActiveToolCallMeta,
+    extractWebUrlsFromToolQuery,
+    formatActiveToolErrorContext,
+    formatActiveToolResultContext,
+    getActiveToolDetectionText,
+    getAssistantReasoningText,
+    getToolCallDisplayName,
+    getToolCallEffectiveStatus,
+    getToolCallModeText,
+    getToolCallStepText,
+    normalizeActiveToolResultContext
+} from './active-tools-format.mjs';
+import { appendActiveToolCallsToAssistant, attachActiveToolCallsToAssistant, upsertPendingActiveToolCallToAssistant } from './active-tools-ui.mjs';
 import { createPluginRegistry } from '../plugins/plugin-registry.mjs';
 
 const __app = createApp({
@@ -2182,33 +2224,7 @@ const __app = createApp({
         let _dataLoaded = false;
 
         // --- Active Tool System State ---
-        const ACTIVE_TOOL_MEMORY_TYPE = 'memory_ledger';
-        const ACTIVE_TOOL_KEYWORD_TYPE = 'keyword_dialogue';
-        const ACTIVE_TOOL_WEB_TYPE = 'web_search';
-        const ACTIVE_TOOL_MIN_RESULT_COUNT = 5;
-        const ACTIVE_TOOL_DEFAULT_RESULT_COUNT = 5;
-        const ACTIVE_TOOL_MAX_RESULT_COUNT = 10;
-        const ACTIVE_TOOL_RESULT_COUNT_VERSION = 4;
-        const ACTIVE_TOOL_AGGRESSIVENESS_FORCE = 'force';
-        const ACTIVE_TOOL_AGGRESSIVENESS_ACTIVE = 'active';
-        const ACTIVE_TOOL_AGGRESSIVENESS_ADAPTIVE = 'adaptive';
-        const ACTIVE_TOOL_AGGRESSIVENESS_VERSION = 2;
-        const ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS = Object.freeze([
-            { value: ACTIVE_TOOL_AGGRESSIVENESS_FORCE, label: '强制' },
-            { value: ACTIVE_TOOL_AGGRESSIVENESS_ACTIVE, label: '积极' },
-            { value: ACTIVE_TOOL_AGGRESSIVENESS_ADAPTIVE, label: '自适应' }
-        ]);
-        const ACTIVE_TOOL_REMINDERS = Object.freeze({
-            [ACTIVE_TOOL_AGGRESSIVENESS_FORCE]: '正式回复前必须先调用至少 1 个最相关工具；没有 <active_tool_results> 前不要直接输出正文。',
-            [ACTIVE_TOOL_AGGRESSIVENESS_ACTIVE]: '积极补全不确定信息；人设、剧情、记忆、事实、前文细节或用户暗指内容不明确时先调用工具，上下文完全足够时可直接回复。',
-            [ACTIVE_TOOL_AGGRESSIVENESS_ADAPTIVE]: '上下文足够时直接回复；信息不完整、可能遗忘，或工具结果明显能提升准确性时再调用工具。'
-        });
-        const normalizeActiveToolAggressiveness = (value) => (
-            ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS.some(option => option.value === value)
-                ? value
-                : ACTIVE_TOOL_AGGRESSIVENESS_ADAPTIVE
-        );
-        const getActiveToolAggressiveness = () => {
+                                                                                                                        const getActiveToolAggressiveness = () => {
             const normalized = normalizeActiveToolAggressiveness(settings.activeToolAggressiveness);
             if (settings.activeToolAggressiveness !== normalized) {
                 settings.activeToolAggressiveness = normalized;
@@ -2228,56 +2244,7 @@ const __app = createApp({
             }
             settings.activeToolAggressivenessVersion = ACTIVE_TOOL_AGGRESSIVENESS_VERSION;
         };
-        const ACTIVE_TOOL_DEFAULT_DESCRIPTION = '当需要长期记忆、旧剧情、历史设定、过往关系、人物状态、物品来历或用户暗指内容时，单独输出 <tool_memory_add:检索内容> 或 <tool_memory_cover:检索内容>。记忆目录（<memory_toc>）每行是一个历史批次区间；检索内容可以直接写目录里的轮次区间（如 第12–23轮）、条目编号，或具体关键词。每行一个标签，单次回复最多 5 个工具标签，不写说明或 COT；多个独立信息点拆开查，优先最关键的信息点。没有当前上下文或检索结果支持的设定、关系、状态和事件不要编造。本轮第一次检索一律用 add；看到工具结果后，若是补充不同证据且旧结果有用就 add；若旧结果偏题、太宽、重复、方向错误、噪声过多，或更具体检索能替代旧结果，应优先用 cover 清理上下文冗余，把注意力集中在更准确的记忆上。结果足够就继续正文，不够就换更具体的问题继续查。';
-        const ACTIVE_TOOL_DEFAULT_DISPLAY_DESCRIPTION = '让角色在上下文信息不够明确时，按记忆目录的轮次区间、条目编号或关键词取回记忆账本条目全文，适合找旧剧情、历史设定、人物关系、物品来历和用户暗指过的内容。';
-        const ACTIVE_TOOL_GREP_DEFAULT_DESCRIPTION = '当需要精准抓取当前对话历史里的原文内容时，单独输出 <tool_grep_add:关键词> 或 <tool_grep_cover:关键词>。关键词要尽量写原文可能出现的词，适合找台词、名称、物品、地点、设定词、前文原句或具体细节。多个独立信息点必须拆开，每行一个标签，单次回复最多 5 个工具标签，不写说明或 COT。本轮第一次关键词检索一律用 add；看到结果后，若旧结果有用且需要保留就 add；若旧关键词结果偏题、太宽、重复、噪声过多，或更准确关键词能替代旧结果，应优先用 cover 清理冗余原文片段，避免旧结果分散注意力。';
-        const ACTIVE_TOOL_GREP_DEFAULT_DISPLAY_DESCRIPTION = '按关键词精准抓取当前对话历史里的原文片段，适合找台词、名称、物品、地点和具体前文。';
-        const ACTIVE_TOOL_WEB_DEFAULT_DESCRIPTION = '当本地上下文、角色记忆、关键词检索都不足以确认作品设定、同人资料、冷门角色、现实最新信息或网页资料时，单独输出 <tool_web_add:联网搜索内容或网页链接> 或 <tool_web_cover:联网搜索内容或网页链接>。先用具体关键词搜索，再按需读取真实 URL；查询优先包含作品名、角色名、设定名、站点、语言关键词或别名。多个独立信息点必须拆开，单次回复最多 5 个工具标签。本轮第一次联网搜索或首次读取 URL 一律用 add；看到结果后，若旧结果有用且需要保留就 add；若搜索结果偏题、太宽、重复、来源噪声多，或新搜索/网页读取能替代旧结果，应优先用 cover 清理上下文冗余，避免无关网页摘要干扰判断。';
-        const ACTIVE_TOOL_WEB_DEFAULT_DISPLAY_DESCRIPTION = '通过 Tavily 联网搜索补充外部资料，也能进入链接读取网页详情，适合同人设定、作品百科、冷门角色和最新信息。';
-        const ACTIVE_TOOL_TAVILY_ENDPOINT = 'https://api.tavily.com/search';
-        const ACTIVE_TOOL_TAVILY_EXTRACT_ENDPOINT = 'https://api.tavily.com/extract';
-        const ACTIVE_TOOL_TAVILY_SEARCH_DEPTH = 'advanced';
-        const ACTIVE_TOOL_TAVILY_EXTRACT_MAX_URLS = ACTIVE_TOOL_DEFAULT_RESULT_COUNT;
-        const createDefaultActiveTool = () => ({
-            id: 'tool_memory',
-            name: '记忆账本主动检索',
-            enabled: false,
-            type: ACTIVE_TOOL_MEMORY_TYPE,
-            callName: 'tool_memory',
-            resultCount: ACTIVE_TOOL_DEFAULT_RESULT_COUNT,
-            resultCountVersion: ACTIVE_TOOL_RESULT_COUNT_VERSION,
-            description: ACTIVE_TOOL_DEFAULT_DESCRIPTION,
-            displayDescription: ACTIVE_TOOL_DEFAULT_DISPLAY_DESCRIPTION
-        });
-        const createDefaultGrepTool = () => ({
-            id: 'tool_grep',
-            name: '关键词检索',
-            enabled: false,
-            type: ACTIVE_TOOL_KEYWORD_TYPE,
-            callName: 'tool_grep',
-            resultCount: ACTIVE_TOOL_DEFAULT_RESULT_COUNT,
-            resultCountVersion: ACTIVE_TOOL_RESULT_COUNT_VERSION,
-            description: ACTIVE_TOOL_GREP_DEFAULT_DESCRIPTION,
-            displayDescription: ACTIVE_TOOL_GREP_DEFAULT_DISPLAY_DESCRIPTION
-        });
-        const createDefaultWebTool = () => ({
-            id: 'tool_web',
-            name: 'Tavily 联网搜索',
-            enabled: false,
-            type: ACTIVE_TOOL_WEB_TYPE,
-            callName: 'tool_web',
-            resultCount: ACTIVE_TOOL_DEFAULT_RESULT_COUNT,
-            resultCountVersion: ACTIVE_TOOL_RESULT_COUNT_VERSION,
-            description: ACTIVE_TOOL_WEB_DEFAULT_DESCRIPTION,
-            displayDescription: ACTIVE_TOOL_WEB_DEFAULT_DISPLAY_DESCRIPTION,
-            tavilyApiKey: ''
-        });
-        const getDefaultActiveToolDefinitions = () => [
-            createDefaultActiveTool(),
-            createDefaultGrepTool(),
-            createDefaultWebTool(),
-        ];
-        const activeTools = ref(getDefaultActiveToolDefinitions());
+                                                                                                                        const activeTools = ref(getDefaultActiveToolDefinitions());
 
         
         const normalizeMemorySettings = () => {
@@ -2331,86 +2298,11 @@ const __app = createApp({
                 : '';
         };
 
-        const normalizeActiveToolCallName = (value) => {
-            const raw = String(value || '').trim();
-            const matched = raw.match(/^<\s*([^:\s>]+)\s*:/);
-            const source = matched ? matched[1] : raw;
-            return source
-                .replace(/[<>：:]/g, '')
-                .replace(/\s+/g, '_')
-                .trim() || 'tool_memory';
-        };
-
-        const normalizeActiveToolBaseCallName = (value) => normalizeActiveToolCallName(value)
-            .replace(/_(?:add|cover)$/i, '');
-
-        const getActiveToolResultCountMin = () => ACTIVE_TOOL_MIN_RESULT_COUNT;
-
-        const getActiveToolResultCountMax = () => ACTIVE_TOOL_MAX_RESULT_COUNT;
-
-        const normalizeActiveTool = (tool = {}) => {
-            const resultCount = Number(tool.resultCount);
-            const rawCallName = normalizeActiveToolBaseCallName(tool.callName || tool.callPattern || 'tool_memory');
-            const removedWorldToolNames = [
-                'tool_world',
-                'tool_world_add',
-                'tool_world_cover',
-                'tool_world_list',
-                'tool_world_read',
-                'tool_world_edit'
-            ];
-            const isRemovedWorldTool = removedWorldToolNames.includes(rawCallName)
-                || ['world_info', 'world_info_list', 'world_info_read', 'world_info_edit'].includes(tool.type)
-                || removedWorldToolNames.includes(tool.id);
-            if (isRemovedWorldTool) {
-                return null;
-            }
-            const isLegacyWebTool = rawCallName === 'tool_web'
-                || ['web_search', 'tavily', 'tavily_search'].includes(tool.type)
-                || ['tool_web', 'tool_web_add', 'tool_web_cover'].includes(tool.id)
-                || /tavily|联网搜索/i.test(String(tool.name || ''));
-            const callName = isLegacyWebTool ? 'tool_web' : rawCallName;
-            const defaultTool = getDefaultActiveToolDefinitions()
-                .find(item => item.id === (isLegacyWebTool ? 'tool_web' : tool.id) || item.callName === callName);
-            const fallback = defaultTool || createDefaultActiveTool();
-            const normalizedCallName = defaultTool ? defaultTool.callName : callName;
-            const resultCountVersion = Number(tool.resultCountVersion) || 1;
-            const isDefaultTool = !!defaultTool;
-            const normalizedType = isDefaultTool ? fallback.type : (tool.type || fallback.type || ACTIVE_TOOL_MEMORY_TYPE);
-            const description = isDefaultTool
-                ? fallback.description
-                : String(tool.description || fallback.description).trim();
-            const countMin = getActiveToolResultCountMin({ type: normalizedType });
-            const countMax = getActiveToolResultCountMax({ type: normalizedType });
-            let normalizedResultCount = Number.isFinite(resultCount)
-                ? Math.max(countMin, Math.min(countMax, Math.round(resultCount)))
-                : (fallback.resultCount || ACTIVE_TOOL_DEFAULT_RESULT_COUNT);
-            if (resultCountVersion < ACTIVE_TOOL_RESULT_COUNT_VERSION
-                && isDefaultTool
-                && normalizedCallName === fallback.callName
-                && normalizedType !== ACTIVE_TOOL_WEB_TYPE
-                && (!Number.isFinite(resultCount) || Math.round(resultCount) <= ACTIVE_TOOL_MIN_RESULT_COUNT || Math.round(resultCount) === 10)) {
-                normalizedResultCount = ACTIVE_TOOL_DEFAULT_RESULT_COUNT;
-            }
-            const normalized = {
-                id: isDefaultTool ? fallback.id : (tool.id || generateUUID()),
-                name: isDefaultTool ? fallback.name : (String(tool.name || fallback.name).trim() || fallback.name),
-                enabled: tool.enabled !== false,
-                type: normalizedType,
-                callName: normalizedCallName,
-                resultCount: normalizedResultCount,
-                resultCountVersion: ACTIVE_TOOL_RESULT_COUNT_VERSION,
-                description: description || fallback.description,
-                displayDescription: isDefaultTool
-                    ? fallback.displayDescription
-                    : (String(tool.displayDescription || fallback.displayDescription).trim() || fallback.displayDescription)
-            };
-            if (normalizedType === ACTIVE_TOOL_WEB_TYPE) {
-                normalized.tavilyApiKey = String(tool.tavilyApiKey || tool.apiKey || fallback.tavilyApiKey || '').trim();
-            }
-            return normalized;
-        };
-
+        
+        
+        
+        
+        
         const normalizeActiveTools = (items = activeTools.value) => {
             const normalized = [];
             (Array.isArray(items) ? items : [])
@@ -6530,22 +6422,12 @@ const __app = createApp({
         // 'vector_memory' is the persisted type of tool settings written before
         // L3; default tools are re-normalized to memory_ledger, custom ones
         // keep the legacy string, so both are accepted here.
-        const isMemoryActiveTool = (tool) => tool?.type === ACTIVE_TOOL_MEMORY_TYPE
-            || tool?.type === 'vector_memory'
-            || normalizeActiveToolBaseCallName(tool?.callName) === 'tool_memory';
-
-        const isKeywordActiveTool = (tool) => tool?.type === ACTIVE_TOOL_KEYWORD_TYPE
-            || normalizeActiveToolBaseCallName(tool?.callName) === 'tool_grep';
-
-        const isWebActiveTool = (tool) => tool?.type === ACTIVE_TOOL_WEB_TYPE
-            || normalizeActiveToolBaseCallName(tool?.callName) === 'tool_web'
-            || ['tool_web', 'tool_web_add', 'tool_web_cover'].includes(tool?.id)
-            || /tavily|联网搜索/i.test(String(tool?.name || ''));
-
+        
+        
+        
         // Tools contributed by the plugin marketplace: type is fixed to
         // 'plugin' and execution goes through the registry per plugin.
-        const isPluginActiveTool = (tool) => tool?.type === 'plugin' && !!tool?.pluginId;
-
+        
         const executePluginToolSearch = async (toolCall, signal) => {
             const tool = toolCall.tool;
             const results = await pluginRegistry.executeTool(tool.pluginId, toolCall.query, tool, signal, {
@@ -6556,8 +6438,7 @@ const __app = createApp({
             return Array.isArray(results) ? results : [];
         };
 
-        const getActiveToolDisplayDescription = (tool) => tool?.displayDescription || '暂无说明';
-
+        
         
         const appendActiveToolReminderToLatestUserMessage = (msgArray) => {
             if (getEnabledActiveTools().length === 0) return msgArray;
@@ -6580,14 +6461,7 @@ const __app = createApp({
             return msgArray;
         };
 
-        const getActiveToolCallLabels = (tool) => {
-            const baseCallName = normalizeActiveToolBaseCallName(tool?.callName || 'tool_memory');
-            return {
-                add: `${baseCallName}_add`,
-                cover: `${baseCallName}_cover`
-            };
-        };
-
+        
         const buildActiveToolSystemPrompt = () => {
             const tools = getEnabledActiveTools();
             if (tools.length === 0) return '';
@@ -8354,14 +8228,7 @@ const __app = createApp({
 
         
         
-        const extractWebUrlsFromToolQuery = (query) => {
-            const matches = String(query || '').match(/https?:\/\/[^\s<>"'，。；、）)\]]+|www\.[^\s<>"'，。；、）)\]]+/gi) || [];
-            const urls = matches
-                .map(normalizeTavilyExtractUrl)
-                .filter(Boolean);
-            return [...new Set(urls)].slice(0, ACTIVE_TOOL_TAVILY_EXTRACT_MAX_URLS);
-        };
-
+        
         const getWebTitleFromUrl = (url) => {
             try {
                 return new URL(url).hostname || url;
@@ -8486,237 +8353,16 @@ const __app = createApp({
             pendingActiveToolContext.value = buildActiveToolResultPayload();
         };
 
-        const formatActiveToolNoticeContext = (tool, query, mode = 'add', status = 'empty', message = '') => {
-            const title = escapeXmlAttribute(tool?.name || '工具');
-            const modeValue = mode === 'cover' ? 'cover' : 'add';
-            const labels = getActiveToolCallLabels(tool || createDefaultActiveTool());
-            const callName = escapeXmlAttribute(modeValue === 'cover' ? labels.cover : labels.add);
-            const cleanQuery = trimMemoryText(query, 800);
-            const statusValue = escapeXmlAttribute(status || 'notice');
-            const messageText = escapeXmlText(message || '工具没有返回可用内容。');
-            const bodyTag = status === 'error' ? 'error' : 'description';
-            return [
-                `<active_tool_result name="${title}" call="${callName}" mode="${modeValue}" query="${escapeXmlAttribute(cleanQuery)}" status="${statusValue}">`,
-                `  <${bodyTag}>`,
-                indentXmlText(messageText, 4),
-                `  </${bodyTag}>`,
-                '</active_tool_result>'
-            ].join('\n');
-        };
-
-        const normalizeActiveToolResultContext = (resultContext, tool, query, mode = 'add') => {
-            const text = String(resultContext || '').trim();
-            const hasResultBody = /<(?:description|error|memory_fragment|dialogue_fragment|web_source|web_page|failed_page)\b/i.test(text);
-            if (!text || text === '</active_tool_result>' || !text.includes('<active_tool_result') || !hasResultBody) {
-                return formatActiveToolNoticeContext(
-                    tool,
-                    query,
-                    mode,
-                    'empty',
-                    '工具调用已经完成，但没有返回可用内容。请先判断当前上下文是否足够；如果仍不够，请换更具体的检索内容继续调用工具。'
-                );
-            }
-            return text;
-        };
-
-        const formatActiveToolErrorContext = (tool, query, err, mode = 'add') => {
-            const message = err?.message || String(err || '') || '工具调用失败';
-            return formatActiveToolNoticeContext(
-                tool,
-                query,
-                mode,
-                'error',
-                `工具调用出错：${message}\n这不是用户要求的最终答案。请不要停止生成；先基于当前上下文和已有工具结果继续回答。若信息仍不足，可以换更具体的检索内容再次调用工具。`
-            );
-        };
-
-        const formatWebResultItems = (items, tagName, getExtraAttributes = () => []) => items.map(item => {
-            const attributes = [
-                `index="${escapeXmlAttribute(item.index || '')}"`,
-                `title="${escapeXmlAttribute(item.title || '')}"`,
-                `url="${escapeXmlAttribute(item.url || '')}"`,
-                ...getExtraAttributes(item)
-            ];
-            const contentText = indentXmlText(item.content || '', 4);
-            return [
-                `  <${tagName} ${attributes.join(' ')}>`,
-                contentText ? `    <content>\n${contentText}\n    </content>` : '',
-                `  </${tagName}>`
-            ].filter(Boolean).join('\n');
-        }).join('\n\n');
-
-        const formatActiveToolResultContext = (tool, query, results, mode = 'add') => {
-            const title = escapeXmlAttribute(tool.name || '工具');
-            const modeValue = mode === 'cover' ? 'cover' : 'add';
-            const labels = getActiveToolCallLabels(tool);
-            const callName = escapeXmlAttribute(modeValue === 'cover' ? labels.cover : labels.add);
-            const cleanQuery = trimMemoryText(query, 800);
-            const modeDescription = modeValue === 'cover'
-                ? '本次调用模式为覆盖：系统会用本次结果替换本轮此前已检索的工具结果。'
-                : '本次调用模式为追加：系统会把本次结果追加到本轮此前已检索的工具结果后。';
-            if (isWebActiveTool(tool)) {
-                const responseTime = results?.tavilyResponseTime
-                    ? ` response_time="${escapeXmlAttribute(results.tavilyResponseTime)}"`
-                    : '';
-                const webMode = results?.tavilyMode === 'extract' ? 'extract' : 'search';
-
-                if (!Array.isArray(results) || results.length === 0) {
-                    const emptyDescription = webMode === 'extract'
-                        ? `本次网页读取没有检索成功，没有抽取到可用正文，也没有提供可作为答案依据的新证据。${modeDescription}本段内容已插入最后一条用户消息结尾。请先判断当前搜索摘要和上下文是否已经足够；如果仍不够，请换另一个更可靠的来源链接或重新搜索，不要编造网页正文没有支持的信息。`
-                        : `本次联网搜索没有检索成功，没有找到可用网页结果，也没有提供可作为答案依据的新证据。${modeDescription}本段内容已插入最后一条用户消息结尾。请先判断当前上下文是否已经足够；如果仍不够，请换更具体的作品名、角色名、站点名、别名或语言关键词再次调用，不要编造搜索结果没有支持的信息。`;
-                    return [
-                        `<active_tool_result name="${title}" call="${callName}" mode="${modeValue}" query="${escapeXmlAttribute(cleanQuery)}" status="empty" web_mode="${webMode}"${responseTime}>`,
-                        `  <description>${emptyDescription}</description>`,
-                        '</active_tool_result>'
-                    ].join('\n');
-                }
-
-                if (webMode === 'extract') {
-                    const formattedPages = formatWebResultItems(results, 'web_page');
-
-                    const failedPages = (Array.isArray(results.tavilyFailedResults) ? results.tavilyFailedResults : [])
-                        .filter(item => item.url || item.error)
-                        .map(item => `  <failed_page url="${escapeXmlAttribute(item.url || '')}" error="${escapeXmlAttribute(item.error || '网页读取失败')}"></failed_page>`)
-                        .join('\n');
-
-                    return [
-                        `<active_tool_result name="${title}" call="${callName}" mode="${modeValue}" query="${escapeXmlAttribute(cleanQuery)}" web_mode="extract"${responseTime}>`,
-                        `  <description>以下是系统进入网页链接后通过 Tavily Extract 读取到的网页正文。${modeDescription}本段内容由系统插入最后一条用户消息结尾。请优先依据网页正文继续回答；不要把正文没有支持的内容说成事实。如果正文仍不足以确认，请回到搜索结果选择另一个可靠来源链接，或换更具体的关键词继续搜索。</description>`,
-                        formattedPages,
-                        failedPages,
-                        '</active_tool_result>'
-                    ].filter(Boolean).join('\n');
-                }
-
-                const formattedResults = formatWebResultItems(results, 'web_source', item => [
-                    Number.isFinite(item.score) ? `score="${escapeXmlAttribute(item.score.toFixed(4))}"` : '',
-                    item.publishedDate ? `published_date="${escapeXmlAttribute(item.publishedDate)}"` : ''
-                ].filter(Boolean));
-
-                return [
-                    `<active_tool_result name="${title}" call="${callName}" mode="${modeValue}" query="${escapeXmlAttribute(cleanQuery)}" web_mode="search"${responseTime}>`,
-                    `  <description>以下是系统通过 Tavily 联网搜索得到的网页资料。${modeDescription}本段内容由系统插入最后一条用户消息结尾。请优先依据这些标题、链接和摘要继续回答；不要把搜索结果没有支持的内容说成事实。如果摘要仍不足以明确回答，请从结果中选择一个或多个最相关的真实 URL，追加调用 <${callName}:该URL> 进入网页读取正文，或换更具体的关键词继续搜索。可以多行调用多个 URL，系统会按顺序追加结果。</description>`,
-                    formattedResults,
-                    '</active_tool_result>'
-                ].filter(Boolean).join('\n');
-            }
-            if (isKeywordActiveTool(tool)) {
-                if (!Array.isArray(results) || results.length === 0) {
-                    return [
-                        `<active_tool_result name="${title}" call="${callName}" mode="${modeValue}" query="${escapeXmlAttribute(cleanQuery)}" status="empty">`,
-                        `  <description>本次关键词检索没有检索成功，没有找到包含该关键词的对话片段，也没有提供可作为答案依据的新证据。${modeDescription}本段内容已插入最后一条用户消息结尾。请换更贴近原文的关键词再次调用，不要编造未出现过的对话内容。</description>`,
-                        '</active_tool_result>'
-                    ].join('\n');
-                }
-
-                const formattedResults = results.map(item => {
-                    const turnValue = escapeXmlAttribute(item.turn || '?');
-                    const roleValue = escapeXmlAttribute(item.role || 'unknown');
-                    const speakerValue = escapeXmlAttribute(item.speaker || '');
-                    const matchedValue = escapeXmlAttribute((item.matchedTerms || []).join(', '));
-                    const fragmentText = indentXmlText(item.dialogueText || '', 4);
-                    return [
-                        `  <dialogue_fragment turn="${turnValue}" role="${roleValue}" speaker="${speakerValue}" matched="${matchedValue}">`,
-                        fragmentText,
-                        '  </dialogue_fragment>'
-                    ].join('\n');
-                }).join('\n\n');
-
-                return [
-                    `<active_tool_result name="${title}" call="${callName}" mode="${modeValue}" query="${escapeXmlAttribute(cleanQuery)}">`,
-                    `  <description>以下是系统根据关键词从当前对话历史中精确抓取到的原文片段。${modeDescription}本段内容由系统插入最后一条用户消息结尾。请优先依据这些原文片段继续回答，不要把没有出现过的内容说成事实；如果仍不足以明确回答，请换更贴近原文的关键词继续调用工具。</description>`,
-                    formattedResults,
-                    '</active_tool_result>'
-                ].join('\n');
-            }
-            if (isPluginActiveTool(tool)) {
-                if (!Array.isArray(results) || results.length === 0) {
-                    return [
-                        `<active_tool_result name="${title}" call="${callName}" mode="${modeValue}" query="${escapeXmlAttribute(cleanQuery)}" status="empty">`,
-                        `  <description>本次语义检索没有找到与问题意思相近的对话片段。${modeDescription}本段内容已插入最后一条用户消息结尾。请换一种表述、用更接近原文的说法重新提问，或改用关键词工具精确查找；不要编造未出现过的对话内容。</description>`,
-                        '</active_tool_result>'
-                    ].join('\n');
-                }
-
-                const formattedResults = results.map(item => {
-                    const turnValue = escapeXmlAttribute(item.turn || '?');
-                    const roleValue = escapeXmlAttribute(item.role || 'unknown');
-                    const speakerValue = escapeXmlAttribute(item.speaker || '');
-                    const scoreValue = Number.isFinite(item.score) ? ` score="${item.score.toFixed(4)}"` : '';
-                    const fragmentText = indentXmlText(item.dialogueText || '', 4);
-                    return [
-                        `  <semantic_fragment turn="${turnValue}" role="${roleValue}" speaker="${speakerValue}"${scoreValue}>`,
-                        fragmentText,
-                        '  </semantic_fragment>'
-                    ].join('\n');
-                }).join('\n\n');
-
-                return [
-                    `<active_tool_result name="${title}" call="${callName}" mode="${modeValue}" query="${escapeXmlAttribute(cleanQuery)}">`,
-                    `  <description>以下是系统按语义相似度从当前对话历史中找到的原文片段（按相关度降序）。${modeDescription}本段内容由系统插入最后一条用户消息结尾。请优先依据这些片段继续回答，不要把没有出现过的内容说成事实；如果结果偏题，请换更具体、更接近原文表述的问法重新调用，或改用关键词工具精确定位。</description>`,
-                    formattedResults,
-                    '</active_tool_result>'
-                ].join('\n');
-            }
-            if (!Array.isArray(results) || results.length === 0) {
-                return [
-                    `<active_tool_result name="${title}" call="${callName}" mode="${modeValue}" query="${escapeXmlAttribute(cleanQuery)}" status="empty">`,
-                    `  <description>本次记忆账本检索没有命中，没有取回可用条目，也没有提供可作为答案依据的新证据。${modeDescription}本段内容已插入最后一条用户消息结尾。请先判断当前上下文和记忆目录是否已经足够；如果仍不够，请用目录里的轮次区间（如 第12–23轮）或更具体的关键词再次调用，不要重复完全相同的查询。</description>`,
-                    '</active_tool_result>'
-                ].join('\n');
-            }
-
-            const formattedResults = results.map(entry => {
-                const turns = entry.fromTurn
-                    ? (entry.fromTurn === entry.toTurn ? `第 ${entry.fromTurn} 轮` : `第 ${entry.fromTurn}–${entry.toTurn} 轮`)
-                    : '历史';
-                const entryText = indentXmlText(entry.text || '', 4);
-                const refAttr = Number(entry.ref) > 0 ? ` ref="M${Number(entry.ref)}"` : '';
-                return [
-                    `  <memory_entry entry_id="${escapeXmlAttribute(entry.entryId || '')}"${refAttr} turns="${escapeXmlAttribute(turns)}" level="${Number(entry.level) || 0}">`,
-                    entryText,
-                    '  </memory_entry>'
-                ].join('\n');
-            }).join('\n\n');
-
-            return [
-                `<active_tool_result name="${title}" call="${callName}" mode="${modeValue}" query="${escapeXmlAttribute(cleanQuery)}">`,
-                `  <description>以下是系统按轮次区间、条目编号或关键词从记忆账本里取回的批次条目全文。${modeDescription}本段内容由系统插入最后一条用户消息结尾。请优先依据这些条目继续回答，不要把条目没有写到的内容说成事实；如果仍不足以明确回答，请换目录里的其它轮次区间或更具体的关键词继续调用工具。</description>`,
-                formattedResults,
-                '</active_tool_result>'
-            ].join('\n');
-        };
-
         
         
         
-        const getActiveToolCallReasonMeta = (content, callIndex) => {
-            const beforeCall = String(content || '').slice(0, Math.max(0, callIndex));
-            const match = beforeCall.match(/<\s*reason\s*[:：]\s*([\s\S]*?)(?:>\s*|<\/\s*reason\s*>?\s*)$/i)
-                || beforeCall.match(/<\s*reason\s*>\s*([\s\S]*?)<\/\s*reason\s*>\s*$/i);
-            const reason = cleanActiveToolCallReason(match?.[1]);
-            if (!match || !reason) return { reason: '', rawPrefix: '', mainIndex: callIndex };
-            return {
-                reason,
-                rawPrefix: match[0],
-                mainIndex: callIndex - match[0].length
-            };
-        };
-
-        const buildActiveToolCallMeta = (originalContent, mainContent, toolRaw, callIndex) => {
-            const reasonMeta = getActiveToolCallReasonMeta(mainContent, callIndex);
-            const raw = `${reasonMeta.rawPrefix}${toolRaw}`;
-            const originalIndex = originalContent.indexOf(raw, Math.max(0, reasonMeta.mainIndex));
-            const toolIndex = originalContent.indexOf(toolRaw, callIndex);
-            return {
-                reason: reasonMeta.reason,
-                raw: originalIndex >= 0 ? raw : toolRaw,
-                toolRaw,
-                index: originalIndex >= 0 ? originalIndex : (toolIndex >= 0 ? toolIndex : callIndex),
-                mainIndex: reasonMeta.mainIndex
-            };
-        };
-
+        
+        
+        
+        
+        
+        
+        
         const findActiveToolCallsInText = (text) => {
             const originalContent = String(text || '');
             if (!originalContent) return [];
@@ -8768,11 +8414,7 @@ const __app = createApp({
             });
         };
 
-        const getActiveToolDetectionText = (message) => [
-            String(message?.content || ''),
-            String(message?._activeToolPendingText || '')
-        ].filter(Boolean).join('\n');
-
+        
         const findActiveToolCallsInAssistantMessage = (message) => findActiveToolCallsInText(getActiveToolDetectionText(message));
 
         const findPendingActiveToolCallInText = (text) => {
@@ -8817,82 +8459,12 @@ const __app = createApp({
             })[0] || null;
         };
 
-        const getPendingToolCallQueryPreview = (toolCall) => {
-            const query = String(toolCall?.query || '').trim();
-            if (!query) return '正在接收工具参数...';
-            return trimMemoryText(query, 160);
-        };
-
-        const createActiveToolUi = (toolCall, initialStatus = 'queued') => ({
-            id: generateUUID(),
-            toolId: toolCall.tool?.id || '',
-            toolType: toolCall.tool?.type || ACTIVE_TOOL_MEMORY_TYPE,
-            toolResultCount: toolCall.tool?.resultCount || ACTIVE_TOOL_DEFAULT_RESULT_COUNT,
-            name: toolCall.tool?.name || '记忆账本主动检索',
-            callName: toolCall.callLabel || toolCall.tool?.callName || 'tool_memory_add',
-            baseCallName: toolCall.tool?.callName || 'tool_memory',
-            mode: toolCall.mode || 'add',
-            query: toolCall.query || '',
-            raw: toolCall.raw,
-            reason: cleanActiveToolCallReason(toolCall.reason),
-            status: initialStatus,
-            isOpen: false,
-            reasoning: '',
-            isReasoningOpen: false,
-            resultCount: 0,
-            resultText: '',
-            error: ''
-        });
-
-        const getActiveToolUiGroupKey = (toolCall) => {
-            const baseCallName = normalizeActiveToolBaseCallName(
-                toolCall?.baseCallName
-                || toolCall?.callName
-                || ''
-            );
-            if (toolCall?.toolType === ACTIVE_TOOL_KEYWORD_TYPE || baseCallName === 'tool_grep') {
-                return ACTIVE_TOOL_KEYWORD_TYPE;
-            }
-            if (toolCall?.toolType === ACTIVE_TOOL_WEB_TYPE || baseCallName === 'tool_web') {
-                return ACTIVE_TOOL_WEB_TYPE;
-            }
-            if (toolCall?.toolType === ACTIVE_TOOL_MEMORY_TYPE || baseCallName === 'tool_memory') {
-                return ACTIVE_TOOL_MEMORY_TYPE;
-            }
-            return baseCallName || toolCall?.toolId || ACTIVE_TOOL_MEMORY_TYPE;
-        };
-
-        const getToolCallDisplayName = (toolCall) => {
-            const groupKey = getActiveToolUiGroupKey(toolCall);
-            if (groupKey === ACTIVE_TOOL_KEYWORD_TYPE) return '关键词检索';
-            if (groupKey === ACTIVE_TOOL_WEB_TYPE) return 'Tavily 联网搜索';
-            if (groupKey === ACTIVE_TOOL_MEMORY_TYPE) return '记忆账本主动检索';
-            return toolCall?.name || '记忆账本主动检索';
-        };
-
-        const getToolCallModeText = (toolCall) => {
-            const groupKey = getActiveToolUiGroupKey(toolCall);
-            const mode = toolCall?.mode === 'cover' ? 'cover' : 'add';
-            const query = String(toolCall?.query || '');
-
-            if (groupKey === ACTIVE_TOOL_WEB_TYPE) {
-                const hasUrl = extractWebUrlsFromToolQuery(query).length > 0;
-                if (hasUrl) return mode === 'cover' ? '覆盖网页读取' : '读取网页';
-                return mode === 'cover' ? '覆盖联网搜索' : '联网搜索';
-            }
-
-            if (groupKey === ACTIVE_TOOL_KEYWORD_TYPE) {
-                return mode === 'cover' ? '覆盖关键词检索' : '关键词检索';
-            }
-
-            return mode === 'cover' ? '覆盖记忆检索' : '记忆检索';
-        };
-
-        const TOOL_CALL_RUNNING_STATUSES = ['running', 'receiving', 'queued'];
-        const getToolCallEffectiveStatus = (toolCall) => (
-            toolCall?.status === 'continuing' ? 'done' : (toolCall?.status || 'queued')
-        );
-
+        
+        
+        
+        
+        
+                
         const getCurrentThinkingToolCall = (message) => {
             const toolCalls = Array.isArray(message?.toolCalls) ? message.toolCalls : [];
             const runningToolCall = toolCalls.find(toolCall => TOOL_CALL_RUNNING_STATUSES.includes(getToolCallEffectiveStatus(toolCall)));
@@ -8916,26 +8488,8 @@ const __app = createApp({
             return '';
         }
 
-        const getToolCallReasoningParts = (toolCalls) => (Array.isArray(toolCalls) ? toolCalls : [])
-            .map(item => String(item?.reasoning || '').trim())
-            .filter(Boolean)
-            .filter((text, index, items) => items.indexOf(text) === index);
-
-        const getAssistantReasoningText = (message) => {
-            const parts = [];
-            const seen = new Set();
-            const appendPart = (value) => {
-                const text = String(value || '').trim();
-                if (!text || seen.has(text)) return;
-                seen.add(text);
-                parts.push(text);
-            };
-
-            appendPart(message?.reasoning);
-            getToolCallReasoningParts(message?.toolCalls).forEach(appendPart);
-            return parts.join('\n\n');
-        };
-
+        
+        
         const hasThinkingOrTools = (message) => {
             if (!message) return false;
             return !!(
@@ -9026,11 +8580,7 @@ const __app = createApp({
             saveChatHistoryNow();
         };
 
-        const getToolCallStepText = (toolCall) => {
-            const modeText = getToolCallModeText(toolCall);
-            return `${modeText}: ${toolCall.query}`;
-        };
-
+        
         
         const getTimelineSteps = (message) => {
             const steps = [];
@@ -9093,67 +8643,9 @@ const __app = createApp({
         };
 
         
-        const appendActiveToolCallsToAssistant = (message, toolCalls) => {
-            if (!message || !Array.isArray(toolCalls) || toolCalls.length === 0) return [];
-            if (!Array.isArray(message.toolCalls)) message.toolCalls = [];
-
-            const toolUis = [];
-            toolCalls.forEach((toolCall, index) => {
-                const pendingUiId = message._activeToolPendingUiId;
-                const pendingIndex = index === 0 && pendingUiId
-                    ? message.toolCalls.findIndex(item => item?.id === pendingUiId && item.status === 'receiving')
-                    : -1;
-                const nextUi = createActiveToolUi(toolCall);
-                if (pendingIndex >= 0) {
-                    const previousUi = message.toolCalls[pendingIndex];
-                    nextUi.id = previousUi.id;
-                    nextUi.isOpen = previousUi.isOpen;
-                    nextUi.reason = nextUi.reason || previousUi.reason || '';
-                    nextUi.reasoning = previousUi.reasoning || nextUi.reasoning;
-                    nextUi.isReasoningOpen = previousUi.isReasoningOpen;
-                    message.toolCalls.splice(pendingIndex, 1, nextUi);
-                    delete message._activeToolPendingUiId;
-                } else {
-                    message.toolCalls.push(nextUi);
-                }
-                toolUis.push(nextUi);
-            });
-            message.skipReveal = true;
-            return toolUis;
-        };
-
-        const upsertPendingActiveToolCallToAssistant = (message, toolCall) => {
-            if (!message || !toolCall) return null;
-            if (!Array.isArray(message.toolCalls)) message.toolCalls = [];
-            let toolUi = message._activeToolPendingUiId
-                ? message.toolCalls.find(item => item?.id === message._activeToolPendingUiId && item.status === 'receiving')
-                : null;
-            if (!toolUi) {
-                toolUi = createActiveToolUi(toolCall, 'receiving');
-                message.toolCalls.push(toolUi);
-                message._activeToolPendingUiId = toolUi.id;
-            }
-            toolUi.toolId = toolCall.tool?.id || toolUi.toolId || '';
-            toolUi.toolType = toolCall.tool?.type || toolUi.toolType || ACTIVE_TOOL_MEMORY_TYPE;
-            toolUi.name = toolCall.tool?.name || toolUi.name || '工具';
-            toolUi.callName = toolCall.callLabel || toolUi.callName || 'tool_memory_add';
-            toolUi.baseCallName = toolCall.tool?.callName || toolUi.baseCallName || 'tool_memory';
-            toolUi.mode = toolCall.mode || toolUi.mode || 'add';
-            toolUi.query = getPendingToolCallQueryPreview(toolCall);
-            toolUi.reason = cleanActiveToolCallReason(toolCall.reason || toolUi.reason || '');
-            toolUi.raw = toolCall.raw || toolUi.raw || '';
-            toolUi.status = 'receiving';
-            message.skipReveal = true;
-            return toolUi;
-        };
-
-        const attachActiveToolCallsToAssistant = (message, toolCalls, options = {}) => {
-            const toolUis = appendActiveToolCallsToAssistant(message, toolCalls, options);
-            if (toolUis.length === 0) return [];
-            stripActiveToolCallsFromAssistant(message, toolCalls);
-            return toolUis;
-        };
-
+        
+        
+        
         
         const promoteActiveToolCallsFromAssistant = (message, options = {}) => {
             if (!message || typeof message.content !== 'string') return [];

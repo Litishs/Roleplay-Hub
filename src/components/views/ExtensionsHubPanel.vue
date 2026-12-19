@@ -150,7 +150,7 @@ export default {
           return '';
       }
     };
-    return { staggerOpen, endStaggerOnLast,  ...ctx, entries, statusFor };
+    return { staggerOpen, endStaggerOnStart, endStaggerOnLast,  ...ctx, entries, statusFor };
   }
 };
 </script>

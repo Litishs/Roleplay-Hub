@@ -61,3 +61,22 @@ test('chat messages do not participate in the stagger', async () => {
   const list = await read('src/components/chat/MessageList.vue');
   assert.ok(!/stagger-batch/.test(list), 'MessageList must not stagger (40-floor mount red line)');
 });
+
+test('every staggered surface hands the fallback handler to its template', async () => {
+  // 2026-12-19: endStaggerOnStart was defined in all five surfaces but returned
+  // from none (since 2026-12-01), so the template handler was unbound, Vue
+  // warned on every render and the 700 ms fallback never ran.
+  const surfaces = [
+    'src/components/chat/ConversationList.vue',
+    'src/components/views/SettingsPanel.vue',
+    'src/components/views/ApiConfigPage.vue',
+    'src/components/views/ExtensionsHubPanel.vue',
+    'src/components/views/WorkshopHubPanel.vue'
+  ];
+  for (const file of surfaces) {
+    const src = (await read(file)).replace(/\.\.\.\(ctx \|\| \{\}\)/g, '...ctx');
+    assert.match(src, /const endStaggerOnStart = \(\) => \{/, `${file} defines the fallback`);
+    assert.match(src, /@animationstart\.capture="endStaggerOnStart"/, `${file} binds it in the template`);
+    assert.match(src, /return \{[^}]*\bendStaggerOnStart\b/, `${file} must return endStaggerOnStart from setup`);
+  }
+});
