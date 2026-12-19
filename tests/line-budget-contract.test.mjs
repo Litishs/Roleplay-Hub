@@ -1,6 +1,9 @@
-// Line-budget guards (audit 2026-11-27 #14): the four structural hotspots
-// from the audit's growth table must not silently regrow. The caps equal the
-// measured sizes when this guard landed (2026-11-28, post-split):
+// Line-budget guards (audit 2026-11-27 #14): started as the four structural
+// hotspots from the audit's growth table; since the 2026-12-19 arch-slimming
+// A1 batch (plan §3.1) every src file at 800 lines or more is budgeted, and
+// app.mjs is additionally under a down-only ratchet (see the 2026-12-19 entry
+// before BUDGETS). The caps equal the measured sizes when this guard landed
+// (2026-11-28, post-split):
 //   app.mjs 11074 / styles.css 5134 / useMessageSender 877 / WorldInfoPanel 400
 // Growth beyond a cap must be a conscious decision: bump the number here AND
 // note the reason in the change (the audit's止涨 rule — 新功能优先抽独立模块).
@@ -141,16 +144,41 @@
 // src/modules/preset-export.mjs, PresetExportModal.vue is an SFC and not
 // budgeted).
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const countLines = async (path) => {
-    const source = await readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+const TEST_DIR = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = join(TEST_DIR, '..');
+const SRC_ROOT = join(REPO_ROOT, 'src');
+
+const countLinesIn = async (path) => {
+    const source = await readFile(path, 'utf8');
     // Same convention as `wc -l`: count newline-terminated lines (a trailing
     // newline does not start a new line).
     const withoutTrailingNewline = source.replace(/\r?\n$/, '');
     return withoutTrailingNewline === '' ? 0 : withoutTrailingNewline.split(/\r?\n/).length;
 };
+
+const countLines = async (path) => countLinesIn(new URL(`../${path}`, import.meta.url));
+
+// Every .mjs/.js/.vue file under src/; relative paths are repo-rooted with
+// forward slashes so they compare equal to the BUDGETS keys on any platform.
+const collectSrcFiles = async () => {
+    const files = [];
+    const walk = async (dir) => {
+        for (const entry of await readdir(dir, { withFileTypes: true })) {
+            const child = join(dir, entry.name);
+            if (entry.isDirectory()) await walk(child);
+            else if (/\.(mjs|js|vue)$/.test(entry.name)) files.push(child);
+        }
+    };
+    await walk(SRC_ROOT);
+    return files.sort();
+};
+
+const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 
 // 2026-12-06 (dark entry splash): styles.css 6282 → 6325 (+43) — data-theme
 // dark overrides for the entry-transition boot animation (10 elements).
@@ -351,11 +379,31 @@ const countLines = async (path) => {
 // .settings-link-row + .settings-accordion adjacency rule and its dark-theme
 // border colour, so an accordion row following a link row gets the same
 // hairline as link-to-link rows (About 更新日志 / 开源许可声明).
+// 2026-12-19 (arch slimming A1, plan §3.1): the guard widens from the four
+// audited hotspots to every src file at 800 lines or more — seven more files
+// pinned at their measured sizes (useStatusDock 1194, request-diagnostics
+// 1174, ApiConfigPage 1132, MemoryPanel 975, card-utils 874, MessageList 858,
+// useDataIO 839) — and a scanner test keeps future hotspots from escaping the
+// table. The other caps may be raised with a dated note above, as before.
+// app.mjs alone is under a down-only ratchet: its cap is bounded by the low
+// water mark plus the ledger. Extraction lowers the mark to the new measured
+// size; raising the cap needs a maintainer-approved ledger entry (date, lines,
+// reason). Agents never add ledger entries.
+const APP_MJS_LOW_WATER_MARK = 12215;
+const APPROVED_APP_MJS_BUMPS = [];
+
 const BUDGETS = [
-    ['src/modules/app.mjs', 12216],
+    ['src/modules/app.mjs', 12215],
     ['assets/css/styles.css', 6983],
     ['src/composables/useMessageSender.mjs', 886],
     ['src/components/views/WorldInfoPanel.vue', 469],
+    ['src/composables/useStatusDock.mjs', 1194],
+    ['src/modules/request-diagnostics.mjs', 1174],
+    ['src/components/views/ApiConfigPage.vue', 1132],
+    ['src/components/views/MemoryPanel.vue', 975],
+    ['src/modules/card-utils.mjs', 874],
+    ['src/components/chat/MessageList.vue', 858],
+    ['src/composables/useDataIO.mjs', 839],
 ];
 
 test('structural hotspots stay within their line budgets', async () => {
@@ -364,8 +412,12 @@ test('structural hotspots stay within their line budgets', async () => {
         assert.ok(
             lines <= cap,
             `${file} is ${lines} lines, over its budget of ${cap}. ` +
-            `If the growth is deliberate, raise the cap in tests/line-budget-contract.test.mjs ` +
-            `and note why in the change — do not shrink files to pass this test.`
+            (file === 'src/modules/app.mjs'
+                ? 'app.mjs is under the down-only ratchet: put the new wiring into a thin composable ' +
+                  'or module, or ask the maintainer for an APPROVED_APP_MJS_BUMPS entry — agents do ' +
+                  'not raise this cap themselves.'
+                : 'If the growth is deliberate, raise the cap in tests/line-budget-contract.test.mjs ' +
+                  'and note why in the change — do not shrink files to pass this test.')
         );
     }
 });
@@ -374,9 +426,44 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12216],
+        ['src/modules/app.mjs', 12215],
         ['assets/css/styles.css', 6983],
         ['src/composables/useMessageSender.mjs', 886],
         ['src/components/views/WorldInfoPanel.vue', 469],
+        ['src/composables/useStatusDock.mjs', 1194],
+        ['src/modules/request-diagnostics.mjs', 1174],
+        ['src/components/views/ApiConfigPage.vue', 1132],
+        ['src/components/views/MemoryPanel.vue', 975],
+        ['src/modules/card-utils.mjs', 874],
+        ['src/components/chat/MessageList.vue', 858],
+        ['src/composables/useDataIO.mjs', 839],
     ]);
+});
+
+test('the app.mjs cap never exceeds the low water mark plus approved bumps', () => {
+    const approvedLines = APPROVED_APP_MJS_BUMPS.reduce((sum, entry) => sum + entry.lines, 0);
+    const cap = BUDGETS.find(([file]) => file === 'src/modules/app.mjs')[1];
+    assert.ok(
+        cap <= APP_MJS_LOW_WATER_MARK + approvedLines,
+        `app.mjs cap ${cap} exceeds the low water mark ${APP_MJS_LOW_WATER_MARK} + ` +
+        `${approvedLines} approved lines. Extraction work lowers the water mark instead; ` +
+        `raising the cap requires a maintainer-approved APPROVED_APP_MJS_BUMPS entry ` +
+        `(date, lines, reason) — agents must not add ledger entries.`
+    );
+});
+
+test('every src file at 800 lines or more is budgeted', async () => {
+    const untracked = [];
+    for (const file of await collectSrcFiles()) {
+        const lines = await countLinesIn(file);
+        if (lines < 800) continue;
+        const rel = srcRelative(file);
+        if (!BUDGETS.some(([budgeted]) => budgeted === rel)) untracked.push(`${rel} (${lines} lines)`);
+    }
+    assert.deepEqual(
+        untracked,
+        [],
+        `src files at 800+ lines missing from BUDGETS — pin them at their measured size ` +
+        `or split them: ${untracked.join(', ')}`
+    );
 });
