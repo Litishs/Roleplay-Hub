@@ -842,24 +842,6 @@ export const normalizeApiUsage = (usage) => {
             return { inputTokens, outputTokens, totalTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens, reported };
         };
 
-export const isDatabaseClosingError = () => false;
-
-/**
- * @param {Uint8Array | ArrayBufferView} bytes A typed-array view over the bytes to encode.
- * @returns {string}
- */
-export const bytesToBase64 = (bytes) => {
-            const source = bytes instanceof Uint8Array
-                ? bytes
-                : new Uint8Array(bytes.buffer, bytes.byteOffset || 0, bytes.byteLength);
-            let binary = '';
-            const chunkSize = 0x8000;
-            for (let i = 0; i < source.length; i += chunkSize) {
-                binary += String.fromCharCode(...source.subarray(i, i + chunkSize));
-            }
-            return btoa(binary);
-        };
-
 /**
  * The part of a conversation-turn snapshot (built by app.mjs's
  * buildConversationTurnSnapshot) that turn lookup reads.

@@ -14,62 +14,6 @@ import { FACT_KIND_CHARACTER, FACT_KIND_PLOT } from './memory-ledger.mjs';
 export const getTimelineCharCount = (text) => Array.from(String(text || '')).length;
 
 /**
- * A memory fact as the older timeline UI shapes it, keyed by `kind`. Not the
- * same shape as the ledger's own rows (see MemoryFact below): this is the
- * per-kind display record. Every field is optional because each kind reads a
- * different subset and the function tolerates missing ones.
- *
- * @typedef {Object} TimelineMemoryFact
- * @property {'entity'|'relation'|'event'|'state'|'plot'|'quote'|'arc'|'audit'|'meta'|string} kind
- * @property {string} [name] entity
- * @property {string} [from] relation
- * @property {string} [to] relation
- * @property {string} [relKind] relation
- * @property {number|string} [sourceTurn] event
- * @property {string} [summary] event, plot
- * @property {string} [subject] state
- * @property {string} [aspect] state
- * @property {string} [value] state
- * @property {string} [speaker] quote
- * @property {string} [text] quote
- * @property {number|string} [startTurn] arc
- * @property {number|string} [endTurn] arc
- * @property {string} [action] audit
- */
-
-/**
- * One-line preview of a fact, in the wording its kind calls for.
- *
- * @param {TimelineMemoryFact|null|undefined} fact
- * @returns {string} Empty for a missing fact or an unknown kind.
- */
-export const factPreviewText = (fact) => {
-            if (!fact) return '';
-            switch (fact.kind) {
-                case 'entity':
-                    return String(fact.name || '');
-                case 'relation':
-                    return `${fact.from || ''} → ${fact.relKind || fact.kind || ''} → ${fact.to || ''}`;
-                case 'event':
-                    return `[第${fact.sourceTurn || '?'}轮] ${String(fact.summary || '')}`;
-                case 'state':
-                    return `${fact.subject || ''}·${fact.aspect || ''}：${String(fact.value || '')}`;
-                case 'plot':
-                    return String(fact.summary || '');
-                case 'quote':
-                    return `${fact.speaker || ''}：「${String(fact.text || '')}」`;
-                case 'arc':
-                    return `第${fact.startTurn || '?'}-${fact.endTurn || '?'}轮剧情弧`;
-                case 'audit':
-                    return `审计:${String(fact.action || '')}`;
-                case 'meta':
-                    return '元数据';
-                default:
-                    return '';
-            }
-        };
-
-/**
  * Pulls search terms out of a query: lower-cased latin/number tokens and
  * Han n-grams of 1 to 4 characters, longest grams first, stop words dropped.
  *

@@ -184,7 +184,7 @@ import { useRegexPipeline } from '../composables/useRegexPipeline.mjs';
 import { useStoryBranching } from '../composables/useStoryBranching.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
-import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
+import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, normalizeMemoryFactPayload, parseMemoryToolTurnRange, trimMemoryText } from './memory-utils.mjs';
 import { normalizeWorldInfoEntry as normalizeWorldInfoEntryModule, parseWorldInfoKeysText } from './world-info-normalize.mjs';
@@ -2866,8 +2866,7 @@ const __app = createApp({
 
         const isRetryableChatStorageError = (error) => {
             const name = String(error?.name || '');
-            return isDatabaseClosingError(error)
-                || ['AbortError', 'UnknownError', 'InvalidStateError', 'TransactionInactiveError'].includes(name);
+            return ['AbortError', 'UnknownError', 'InvalidStateError', 'TransactionInactiveError'].includes(name);
         };
 
         const notifyChatSaveFailure = (error) => {

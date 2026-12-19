@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-    getTimelineCharCount, factPreviewText, extractVectorQueryTerms,
+    getTimelineCharCount, extractVectorQueryTerms,
     getClassicMemoryKey, trimMemoryText, normalizeKeepFloors,
     normalizeMemoryFactPayload, parseMemoryToolTurnRange
 } from '../src/modules/memory-utils.mjs';
@@ -14,19 +14,6 @@ test('getTimelineCharCount counts code points, not utf-16 units', () => {
     assert.equal(getTimelineCharCount('abc'), 3);
     assert.equal(getTimelineCharCount('🐇🐇'), 2);
     assert.equal(getTimelineCharCount(null), 0);
-});
-
-test('factPreviewText renders a label per fact kind', () => {
-    assert.equal(factPreviewText({ kind: 'entity', name: '晴人' }), '晴人');
-    assert.equal(factPreviewText({ kind: 'relation', from: 'A', relKind: '姊妹', to: 'B' }), 'A → 姊妹 → B');
-    assert.equal(factPreviewText({ kind: 'event', sourceTurn: 4, summary: '离家' }), '[第4轮] 离家');
-    assert.equal(factPreviewText({ kind: 'state', subject: '天气', aspect: '晴雨', value: '雨' }), '天气·晴雨：雨');
-    assert.equal(factPreviewText({ kind: 'quote', speaker: '樱', text: '不要' }), '樱：「不要」');
-    assert.equal(factPreviewText({ kind: 'arc', startTurn: 1, endTurn: 9 }), '第1-9轮剧情弧');
-    assert.equal(factPreviewText({ kind: 'audit', action: 'rollup' }), '审计:rollup');
-    assert.equal(factPreviewText({ kind: 'meta' }), '元数据');
-    assert.equal(factPreviewText({ kind: 'unknown' }), '');
-    assert.equal(factPreviewText(null), '');
 });
 
 test('extractVectorQueryTerms keeps 2-grams on long CJK runs (recall regression)', () => {
