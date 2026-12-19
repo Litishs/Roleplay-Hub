@@ -395,11 +395,14 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-19 (arch slimming B1a, step 2): app.mjs 12078 → 11786 (−292) —
 // 18 result-formatting and tool-call metadata helpers (formatActiveToolResultContext
 // is the largest) moved verbatim to src/modules/active-tools-format.mjs.
-const APP_MJS_LOW_WATER_MARK = 11786;
+// 2026-12-19 (arch slimming B1a, step 3): app.mjs 11786 → 11707 (−79) — the
+// four UI-model helpers moved verbatim to src/modules/active-tools-ui.mjs. The
+// pure layer of the active-tool family is now out: 12215 → 11707 (−508).
+const APP_MJS_LOW_WATER_MARK = 11707;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11786],
+    ['src/modules/app.mjs', 11707],
     ['assets/css/styles.css', 6983],
     ['src/composables/useMessageSender.mjs', 886],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -432,7 +435,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11786],
+        ['src/modules/app.mjs', 11707],
         ['assets/css/styles.css', 6983],
         ['src/composables/useMessageSender.mjs', 886],
         ['src/components/views/WorldInfoPanel.vue', 469],
