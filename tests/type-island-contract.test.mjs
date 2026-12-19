@@ -26,7 +26,8 @@ const PINNED_ISLAND = [
     'src/modules/memory-ledger.mjs',
     'src/modules/utils.mjs',
     'src/modules/runtime-policy.mjs',
-    'src/modules/world-info-normalize.mjs'
+    'src/modules/world-info-normalize.mjs',
+    'src/modules/regex-normalize.mjs'
 ];
 const PINNED_DECLARATIONS = ['src/types/globals.d.ts'];
 

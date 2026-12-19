@@ -188,6 +188,7 @@ import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHA
 import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, normalizeMemoryFactPayload, parseMemoryToolTurnRange, trimMemoryText } from './memory-utils.mjs';
 import { normalizeWorldInfoEntry as normalizeWorldInfoEntryModule, parseWorldInfoKeysText } from './world-info-normalize.mjs';
+import { normalizeRegexScript, systemRegexNames } from './regex-normalize.mjs';
 import { buildBalanceRequests, evaluateBalanceGuard, formatBalance, isBalanceStale, parseBalanceResponses, resolveBalanceProfile } from './provider-balance.mjs';
 import {
     ACTIVE_TOOL_AGGRESSIVENESS_ACTIVE,
@@ -305,7 +306,6 @@ const __app = createApp({
         };
 
         // --- Constants ---
-        const systemRegexNames = ['Auto Replace {{user}}', 'NAI画图正则'];
         const { systemWorldInfoNames } = worldInfoState;
 
         // --- Image generation config ---
@@ -3516,32 +3516,6 @@ const __app = createApp({
             { value: 'character', label: '绑定当前角色卡', disabled: !currentCharacter.value },
             { value: 'global', label: '全局生效' }
         ]);
-
-        const normalizeRegexScript = (script = {}, fallbackScope = 'character') => {
-            const normalized = { ...script };
-            if (normalized.disabled !== undefined) {
-                normalized.enabled = !normalized.disabled;
-            } else if (normalized.enabled === undefined) {
-                normalized.enabled = true;
-            }
-            if (!normalized.name && normalized.scriptName) normalized.name = normalized.scriptName;
-            if (!normalized.regex && normalized.findRegex) normalized.regex = normalized.findRegex;
-            if (!normalized.replacement && normalized.replaceString) normalized.replacement = normalized.replaceString;
-            if (!normalized.flags && normalized.regexFlags) normalized.flags = normalized.regexFlags;
-            if (!normalized.flags) normalized.flags = 'g';
-            if (!Array.isArray(normalized.placement)) normalized.placement = [1, 2];
-            if (normalized.markdownOnly === undefined) normalized.markdownOnly = false;
-            if (normalized.promptOnly === undefined) normalized.promptOnly = false;
-            if (normalized.markdownOnly && normalized.promptOnly) normalized.promptOnly = false;
-            if (normalized.runOnEdit === undefined) normalized.runOnEdit = false;
-            if (normalized.minDepth === undefined) normalized.minDepth = null;
-            if (normalized.maxDepth === undefined) normalized.maxDepth = null;
-            normalized.scope = normalized.scope === 'global' || fallbackScope === 'global' || systemRegexNames.includes(normalized.name || normalized.scriptName)
-                ? 'global'
-                : 'character';
-            delete normalized.disabled;
-            return normalized;
-        };
 
         const combineRegexScriptsForCharacter = (char = currentCharacter.value) => {
             const globalScripts = JSON.parse(JSON.stringify(globalRegexScripts.value || []))
