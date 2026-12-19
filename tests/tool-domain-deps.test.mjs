@@ -230,15 +230,10 @@ test('app.mjs hands both composables the domain object, never a loose family key
 
 test('app.mjs hands each composable exactly the keys it destructures', () => {
     assert.deepEqual(pipelineSite, pipelineDeps, 'useActiveToolPipeline call site');
-    // A key the sender destructures but app.mjs never hands would be
-    // undefined at runtime; three keys are handed the other way round and
-    // never destructured (memory / formatting leftovers from earlier moves,
-    // outside the tool domain). Pinned so neither list can quietly grow.
-    for (const name of senderDeps) assert.ok(senderSite.includes(name), `${name} is handed to useMessageSender`);
-    assert.deepEqual(
-        senderSite.filter(name => !senderDeps.includes(name)),
-        ['getRetainedRecentMemoryTurns', 'escapeXmlAttribute', 'indentXmlText']
-    );
+    // Both ways: a key the sender destructures but app.mjs never hands would
+    // be undefined at runtime, and a handed key it never destructures is dead
+    // wiring (three such leftovers were removed on 2026-12-19).
+    assert.deepEqual(sorted(senderSite), sorted(senderDeps), 'useMessageSender call site');
 });
 
 test('app.mjs keeps the tool queue entry late-bound inside the domain object', () => {

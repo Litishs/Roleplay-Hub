@@ -8624,7 +8624,6 @@ const __app = createApp({
             extractMemoryFromChat,
             buildMemoryContextForPrompt,
             getLastMemoryRecallStats,
-            getRetainedRecentMemoryTurns,
             // Steward A2: the same ledger/live projection the reconcile
             // schedules against — covered turns may leave the verbatim window.
             getCoveredTurnRanges: () => projectCoveredRanges(memoryLedger.value, buildLiveTurnIndex()),
@@ -8643,8 +8642,6 @@ const __app = createApp({
             collapseActiveNativeReasoning,
             createCharacterErrorReply,
             appendAssistantResponseError,
-            escapeXmlAttribute,
-            indentXmlText,
             toggleSpeakMessage,
             // API request helpers
             getChatProvider,

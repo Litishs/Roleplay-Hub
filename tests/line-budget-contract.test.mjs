@@ -417,11 +417,14 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // useMessageSender.mjs 886 → 898 (+12) — the composable takes that one key
 // and destructures the ten family names from it locally (the growth is the
 // local destructure replacing nine flat deps keys).
-const APP_MJS_LOW_WATER_MARK = 11514;
+// 2026-12-19 (B1b review, maintainer's ruling delegated): app.mjs 11514 →
+// 11511 (−3) — three keys app.mjs handed useMessageSender that the composable
+// never destructured are gone.
+const APP_MJS_LOW_WATER_MARK = 11511;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11514],
+    ['src/modules/app.mjs', 11511],
     ['assets/css/styles.css', 6983],
     ['src/composables/useMessageSender.mjs', 898],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -454,7 +457,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11514],
+        ['src/modules/app.mjs', 11511],
         ['assets/css/styles.css', 6983],
         ['src/composables/useMessageSender.mjs', 898],
         ['src/components/views/WorldInfoPanel.vue', 469],
