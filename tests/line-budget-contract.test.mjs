@@ -389,11 +389,14 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // water mark plus the ledger. Extraction lowers the mark to the new measured
 // size; raising the cap needs a maintainer-approved ledger entry (date, lines,
 // reason). Agents never add ledger entries.
-const APP_MJS_LOW_WATER_MARK = 12215;
+// 2026-12-19 (arch slimming B1a, step 1): app.mjs 12215 → 12078 (−137) —
+// 39 active-tool definition constants and normalizers moved verbatim to
+// src/modules/active-tools-definitions.mjs; the low water mark follows.
+const APP_MJS_LOW_WATER_MARK = 12078;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 12215],
+    ['src/modules/app.mjs', 12078],
     ['assets/css/styles.css', 6983],
     ['src/composables/useMessageSender.mjs', 886],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -426,7 +429,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 12215],
+        ['src/modules/app.mjs', 12078],
         ['assets/css/styles.css', 6983],
         ['src/composables/useMessageSender.mjs', 886],
         ['src/components/views/WorldInfoPanel.vue', 469],

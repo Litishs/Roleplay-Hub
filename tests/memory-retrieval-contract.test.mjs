@@ -12,6 +12,9 @@ import { buildMemoryRecall } from '../src/modules/memory-view.mjs';
 const appSource = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
 const senderSource = await readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8');
 const viewerStageSource = await readFile(new URL('../src/composables/send-pipeline/context-viewer-snapshot.mjs', import.meta.url), 'utf8');
+// The active-tool definition constants left app.mjs for their own module
+// (architecture slimming B1a); the prompt copy is unchanged.
+const definitionsSource = await readFile(new URL('../src/modules/active-tools-definitions.mjs', import.meta.url), 'utf8');
 
 const digest = (id, text, covers, meta = {}) => ({
     id,
@@ -116,9 +119,9 @@ test('tool_memory reads ledger entries instead of embedding shards', () => {
 });
 
 test('tool_memory description teaches the memory_toc turn-range contract', () => {
-    const start = appSource.indexOf('const ACTIVE_TOOL_DEFAULT_DESCRIPTION');
-    const end = appSource.indexOf('const ACTIVE_TOOL_DEFAULT_DISPLAY_DESCRIPTION', start);
-    const description = appSource.slice(start, end);
+    const start = definitionsSource.indexOf('const ACTIVE_TOOL_DEFAULT_DESCRIPTION');
+    const end = definitionsSource.indexOf('const ACTIVE_TOOL_DEFAULT_DISPLAY_DESCRIPTION', start);
+    const description = definitionsSource.slice(start, end);
     assert.ok(description.includes('<memory_toc>'), 'description references the TOC');
     assert.ok(description.includes('轮次区间'), 'description explains turn ranges');
     assert.ok(description.includes('条目编号'), 'description explains entry ids');
