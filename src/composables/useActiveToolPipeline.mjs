@@ -20,6 +20,9 @@
 
 import { cleanupActiveToolCaptureState, stripActiveToolCallsFromAssistant } from '../modules/utils.mjs';
 import { RPHRequestDiagnostics } from '../modules/request-diagnostics.mjs';
+// resultText is what the tool step shows the user; the prompt keeps the
+// escaped block, so the display copy is decoded.
+import { decodeXmlText } from '../modules/active-tools-format.mjs';
 
 export function useActiveToolPipeline(deps) {
     const {
@@ -204,7 +207,7 @@ export function useActiveToolPipeline(deps) {
                     );
                     toolUi.status = 'done';
                     toolUi.resultCount = Array.isArray(results) ? results.length : 0;
-                    toolUi.resultText = resultContext;
+                    toolUi.resultText = decodeXmlText(resultContext);
                     toolJournal?.behavior?.({
                         name: `tool_${toolName}`,
                         result: 'ok',
@@ -236,7 +239,7 @@ export function useActiveToolPipeline(deps) {
                     toolUi.status = 'error';
                     toolUi.error = err.message || '工具检索失败';
                     toolUi.resultCount = 0;
-                    toolUi.resultText = resultContext;
+                    toolUi.resultText = decodeXmlText(resultContext);
                     toolJournal?.behavior?.({
                         name: `tool_${toolName}`,
                         result: 'failed',

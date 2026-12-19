@@ -123,6 +123,9 @@ export const getActiveToolResultCountMin = () => ACTIVE_TOOL_MIN_RESULT_COUNT;
 export const getActiveToolResultCountMax = () => ACTIVE_TOOL_MAX_RESULT_COUNT;
 
 export const normalizeActiveTool = (tool = {}) => {
+    // Anything that is not a tool object is dropped by the callers' filter
+    // instead of taking the whole stored list down with a TypeError.
+    if (!tool || typeof tool !== 'object') return null;
     const resultCount = Number(tool.resultCount);
     const rawCallName = normalizeActiveToolBaseCallName(tool.callName || tool.callPattern || 'tool_memory');
     const removedWorldToolNames = [
@@ -139,13 +142,20 @@ export const normalizeActiveTool = (tool = {}) => {
     if (isRemovedWorldTool) {
         return null;
     }
-    const isLegacyWebTool = rawCallName === 'tool_web'
+    // A plugin tool is dispatched, toggled and told apart from host tools by
+    // its plugin id; it never takes the legacy-web shortcuts below.
+    const isPluginTool = tool.type === 'plugin' && !!tool.pluginId;
+    const isLegacyWebTool = !isPluginTool && (rawCallName === 'tool_web'
         || ['web_search', 'tavily', 'tavily_search'].includes(tool.type)
         || ['tool_web', 'tool_web_add', 'tool_web_cover'].includes(tool.id)
-        || /tavily|联网搜索/i.test(String(tool.name || ''));
+        || /tavily|联网搜索/i.test(String(tool.name || '')));
     const callName = isLegacyWebTool ? 'tool_web' : rawCallName;
-    const defaultTool = getDefaultActiveToolDefinitions()
-        .find(item => item.id === (isLegacyWebTool ? 'tool_web' : tool.id) || item.callName === callName);
+    // The id decides first. Matched in one pass, the memory definition won
+    // through the call-name fallback before a stored default tool's own id
+    // was reached (an id-only grep entry came back as the memory tool).
+    const definitions = getDefaultActiveToolDefinitions();
+    const defaultTool = definitions.find(item => item.id === (isLegacyWebTool ? 'tool_web' : tool.id))
+        || definitions.find(item => item.callName === callName);
     const fallback = defaultTool || createDefaultActiveTool();
     const normalizedCallName = defaultTool ? defaultTool.callName : callName;
     const resultCountVersion = Number(tool.resultCountVersion) || 1;
@@ -182,6 +192,7 @@ export const normalizeActiveTool = (tool = {}) => {
     if (normalizedType === ACTIVE_TOOL_WEB_TYPE) {
         normalized.tavilyApiKey = String(tool.tavilyApiKey || tool.apiKey || fallback.tavilyApiKey || '').trim();
     }
+    if (isPluginTool) normalized.pluginId = String(tool.pluginId);
     return normalized;
 };
 

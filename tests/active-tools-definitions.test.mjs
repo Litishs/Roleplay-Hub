@@ -424,16 +424,16 @@ test('normalizeActiveTool: fills defaults for a minimal definition', () => {
     assert.deepEqual(normalizeActiveTool({}), expected);
 });
 
-test('normalizeActiveTool: treats a primitive input like an empty definition', () => {
-    const expected = normalizedDefault(createDefaultActiveTool);
-    for (const input of [undefined, '', 0, 7, true]) {
-        assert.deepEqual(normalizeActiveTool(input), expected, `input ${String(input)}`);
-    }
+test('normalizeActiveTool: an undefined entry reads as the default memory tool', () => {
+    assert.deepEqual(normalizeActiveTool(), normalizedDefault(createDefaultActiveTool));
 });
 
-test('normalizeActiveTool: throws on null', () => {
-    // The default parameter only covers undefined; null reaches property access.
-    assert.throws(() => normalizeActiveTool(null), TypeError);
+test('normalizeActiveTool: returns null for null and other non-object entries', () => {
+    // normalizeActiveTools filters these out. Until 2026-12-19 null threw and
+    // took the whole stored list down; the primitives came back as a memory tool.
+    for (const input of [null, '', 0, 7, true]) {
+        assert.equal(normalizeActiveTool(input), null, `input ${String(input)}`);
+    }
 });
 
 test('normalizeActiveTool: enables a tool unless enabled is literally false', () => {
@@ -475,15 +475,18 @@ test('normalizeActiveTool: discards edits to the canonical fields of a default t
     assert.deepEqual(normalized, normalizedDefault(createDefaultActiveTool, { enabled: false, resultCount: 8 }));
 });
 
-test('normalizeActiveTool: falls back to the memory tool when callName is missing, even if id names another default', () => {
-    // The call-name fallback is tool_memory and the memory definition is
-    // searched first, so an id-only grep tool is rebuilt as the memory tool.
-    assert.deepEqual(normalizeActiveTool({ id: 'tool_grep', type: ACTIVE_TOOL_KEYWORD_TYPE }), normalizedDefault(createDefaultActiveTool));
+test('normalizeActiveTool: an id names its default tool even without a call name', () => {
+    // Until 2026-12-19 the lookup ran in one pass and the memory definition
+    // won through the call-name fallback before the grep id was reached.
+    assert.deepEqual(normalizeActiveTool({ id: 'tool_grep', type: ACTIVE_TOOL_KEYWORD_TYPE }), normalizedDefault(createDefaultGrepTool));
+    assert.deepEqual(normalizeActiveTool({ id: 'tool_web' }), normalizedDefault(createDefaultWebTool));
 });
 
-test('normalizeActiveTool: resolves an id/callName conflict in favour of the first matching default', () => {
-    assert.equal(normalizeActiveTool({ id: 'tool_grep', callName: 'tool_memory' }).id, 'tool_memory');
+test('normalizeActiveTool: the id wins over a conflicting call name', () => {
+    assert.equal(normalizeActiveTool({ id: 'tool_grep', callName: 'tool_memory' }).id, 'tool_grep');
     assert.equal(normalizeActiveTool({ id: 'tool_memory', callName: 'tool_grep' }).id, 'tool_memory');
+    // A custom id gives way to the call name.
+    assert.equal(normalizeActiveTool({ id: 'custom-1', callName: 'tool_grep' }).id, 'tool_grep');
 });
 
 // ---- normalizeActiveTool: custom tools ----
@@ -535,12 +538,27 @@ test('normalizeActiveTool: replaces blank custom copy with the default copy', ()
     assert.equal(normalized.displayDescription, ACTIVE_TOOL_DEFAULT_DISPLAY_DESCRIPTION);
 });
 
-test('normalizeActiveTool: returns a fixed key set and drops unknown fields such as pluginId', () => {
-    // NB: pluginId is not carried over, although isPluginActiveTool needs it.
-    const normalized = normalizeActiveTool({ id: 'custom-1', type: 'plugin', pluginId: 'demo', callName: 'tool_demo' });
-    assert.deepEqual(Object.keys(normalized), [
+test('normalizeActiveTool: returns a fixed key set and drops unknown fields', () => {
+    assert.deepEqual(Object.keys(normalizeActiveTool({ id: 'custom-1', type: 'plugin', callName: 'tool_demo', extra: 1 })), [
         'id', 'name', 'enabled', 'type', 'callName', 'resultCount', 'resultCountVersion', 'description', 'displayDescription'
     ]);
+});
+
+test('normalizeActiveTool: a plugin tool keeps its plugin id and is never taken for the legacy web tool', () => {
+    // The pipeline dispatches a plugin call, and the host-tool filter tells it
+    // apart from the built-ins, by pluginId. Until 2026-12-19 the normalizer
+    // dropped the id, so a contributed tool came back as a plain custom tool.
+    const normalized = normalizeActiveTool({
+        id: 'tool_semantic', type: 'plugin', pluginId: 'semantic', callName: 'tool_semantic',
+        name: 'Tavily 语义检索', description: 'd', displayDescription: 'dd'
+    });
+    assert.equal(normalized.pluginId, 'semantic');
+    assert.equal(normalized.id, 'tool_semantic');
+    assert.equal(normalized.type, 'plugin');
+    assert.equal(normalized.callName, 'tool_semantic');
+    assert.equal(isPluginActiveTool(normalized), true);
+    // A plugin id on a tool that is not of the plugin type is not kept.
+    assert.ok(!('pluginId' in normalizeActiveTool(customTool({ pluginId: 'orphan' }))));
 });
 
 test('normalizeActiveTool: falls back to callPattern when callName is missing', () => {

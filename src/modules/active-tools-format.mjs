@@ -43,7 +43,9 @@ export const formatActiveToolNoticeContext = (tool, query, mode = 'add', status 
 
 export const normalizeActiveToolResultContext = (resultContext, tool, query, mode = 'add') => {
     const text = String(resultContext || '').trim();
-    const hasResultBody = /<(?:description|error|memory_fragment|dialogue_fragment|web_source|web_page|failed_page)\b/i.test(text);
+    // Every element the formatter below can emit as the body of a block.
+    // memory_fragment is kept for contexts written by older builds.
+    const hasResultBody = /<(?:description|error|memory_fragment|memory_entry|semantic_fragment|dialogue_fragment|web_source|web_page|failed_page)\b/i.test(text);
     if (!text || text === '</active_tool_result>' || !text.includes('<active_tool_result') || !hasResultBody) {
         return formatActiveToolNoticeContext(
             tool,
@@ -56,8 +58,24 @@ export const normalizeActiveToolResultContext = (resultContext, tool, query, mod
     return text;
 };
 
+// What to print for a thrown value that has no message: an Error without one
+// falls through to the generic wording, a plain object is shown as JSON.
+const describeThrownValue = (err) => {
+    if (err == null) return '';
+    if (typeof err !== 'object') return String(err || '');
+    if (err instanceof Error) return '';
+    try {
+        const json = JSON.stringify(err);
+        return json && json !== '{}' ? json : '';
+    } catch {
+        return '';
+    }
+};
+
 export const formatActiveToolErrorContext = (tool, query, err, mode = 'add') => {
-    const message = err?.message || String(err || '') || '工具调用失败';
+    const message = err?.message
+        || describeThrownValue(err)
+        || '工具调用失败';
     return formatActiveToolNoticeContext(
         tool,
         query,
@@ -74,7 +92,7 @@ export const formatWebResultItems = (items, tagName, getExtraAttributes = () => 
         `url="${escapeXmlAttribute(item.url || '')}"`,
         ...getExtraAttributes(item)
     ];
-    const contentText = indentXmlText(item.content || '', 4);
+    const contentText = indentXmlText(escapeXmlText(item.content || ''), 4);
     return [
         `  <${tagName} ${attributes.join(' ')}>`,
         contentText ? `    <content>\n${contentText}\n    </content>` : '',
@@ -83,7 +101,7 @@ export const formatWebResultItems = (items, tagName, getExtraAttributes = () => 
 }).join('\n\n');
 
 export const formatActiveToolResultContext = (tool, query, results, mode = 'add') => {
-    const title = escapeXmlAttribute(tool.name || '工具');
+    const title = escapeXmlAttribute(tool?.name || '工具');
     const modeValue = mode === 'cover' ? 'cover' : 'add';
     const labels = getActiveToolCallLabels(tool);
     const callName = escapeXmlAttribute(modeValue === 'cover' ? labels.cover : labels.add);
@@ -151,7 +169,7 @@ export const formatActiveToolResultContext = (tool, query, results, mode = 'add'
             const roleValue = escapeXmlAttribute(item.role || 'unknown');
             const speakerValue = escapeXmlAttribute(item.speaker || '');
             const matchedValue = escapeXmlAttribute((item.matchedTerms || []).join(', '));
-            const fragmentText = indentXmlText(item.dialogueText || '', 4);
+            const fragmentText = indentXmlText(escapeXmlText(item.dialogueText || ''), 4);
             return [
                 `  <dialogue_fragment turn="${turnValue}" role="${roleValue}" speaker="${speakerValue}" matched="${matchedValue}">`,
                 fragmentText,
@@ -180,7 +198,7 @@ export const formatActiveToolResultContext = (tool, query, results, mode = 'add'
             const roleValue = escapeXmlAttribute(item.role || 'unknown');
             const speakerValue = escapeXmlAttribute(item.speaker || '');
             const scoreValue = Number.isFinite(item.score) ? ` score="${item.score.toFixed(4)}"` : '';
-            const fragmentText = indentXmlText(item.dialogueText || '', 4);
+            const fragmentText = indentXmlText(escapeXmlText(item.dialogueText || ''), 4);
             return [
                 `  <semantic_fragment turn="${turnValue}" role="${roleValue}" speaker="${speakerValue}"${scoreValue}>`,
                 fragmentText,
@@ -204,10 +222,13 @@ export const formatActiveToolResultContext = (tool, query, results, mode = 'add'
     }
 
     const formattedResults = results.map(entry => {
-        const turns = entry.fromTurn
-            ? (entry.fromTurn === entry.toTurn ? `第 ${entry.fromTurn} 轮` : `第 ${entry.fromTurn}–${entry.toTurn} 轮`)
+        const fromTurn = Number(entry.fromTurn) || 0;
+        const toTurn = Number(entry.toTurn) || 0;
+        // A from turn without a to turn labels the one turn it names.
+        const turns = fromTurn
+            ? (toTurn && toTurn !== fromTurn ? `第 ${fromTurn}–${toTurn} 轮` : `第 ${fromTurn} 轮`)
             : '历史';
-        const entryText = indentXmlText(entry.text || '', 4);
+        const entryText = indentXmlText(escapeXmlText(entry.text || ''), 4);
         const refAttr = Number(entry.ref) > 0 ? ` ref="M${Number(entry.ref)}"` : '';
         return [
             `  <memory_entry entry_id="${escapeXmlAttribute(entry.entryId || '')}"${refAttr} turns="${escapeXmlAttribute(turns)}" level="${Number(entry.level) || 0}">`,
@@ -226,8 +247,12 @@ export const formatActiveToolResultContext = (tool, query, results, mode = 'add'
 
 export const getActiveToolCallReasonMeta = (content, callIndex) => {
     const beforeCall = String(content || '').slice(0, Math.max(0, callIndex));
-    const match = beforeCall.match(/<\s*reason\s*[:：]\s*([\s\S]*?)(?:>\s*|<\/\s*reason\s*>?\s*)$/i)
-        || beforeCall.match(/<\s*reason\s*>\s*([\s\S]*?)<\/\s*reason\s*>\s*$/i);
+    // The lazy group still starts at the FIRST opener in the text, so with two
+    // reasoned calls in one scan the second reason swallowed the first call.
+    // The group may not cross a later opener: the match then starts at the
+    // reason that was written for this call.
+    const match = beforeCall.match(/<\s*reason\s*[:：]\s*((?:(?!<\s*reason)[\s\S])*?)(?:>\s*|<\/\s*reason\s*>?\s*)$/i)
+        || beforeCall.match(/<\s*reason\s*>\s*((?:(?!<\s*reason)[\s\S])*?)<\/\s*reason\s*>\s*$/i);
     const reason = cleanActiveToolCallReason(match?.[1]);
     if (!match || !reason) return { reason: '', rawPrefix: '', mainIndex: callIndex };
     return {
@@ -303,7 +328,13 @@ export const getToolCallModeText = (toolCall) => {
         return mode === 'cover' ? '覆盖关键词检索' : '关键词检索';
     }
 
-    return mode === 'cover' ? '覆盖记忆检索' : '记忆检索';
+    if (groupKey === ACTIVE_TOOL_MEMORY_TYPE) {
+        return mode === 'cover' ? '覆盖记忆检索' : '记忆检索';
+    }
+
+    // Anything else is a plugin tool: it goes by its own display name.
+    const pluginLabel = String(toolCall?.name || '').trim() || '工具调用';
+    return mode === 'cover' ? `覆盖${pluginLabel}` : pluginLabel;
 };
 
 export const TOOL_CALL_RUNNING_STATUSES = ['running', 'receiving', 'queued'];
@@ -334,5 +365,15 @@ export const getAssistantReasoningText = (message) => {
 
 export const getToolCallStepText = (toolCall) => {
     const modeText = getToolCallModeText(toolCall);
-    return `${modeText}: ${toolCall.query}`;
+    return `${modeText}: ${toolCall?.query ?? ''}`;
 };
+
+// The formatter escapes result bodies for the prompt (a quote or a tag inside
+// retrieved text must not read as part of the block). The tool step shows the
+// same block to the user, so it gets the text back.
+export const decodeXmlText = (value) => String(value ?? '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
