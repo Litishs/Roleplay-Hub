@@ -36,7 +36,8 @@ const stripComments = (source) => source
     .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
 // Every import specifier: static `... from '...'`, side-effect `import '...'`
-// and dynamic `import('...')`. No backtick dynamic imports exist in src/.
+// and dynamic `import('...')`. Only quoted specifiers are matched — a tripwire
+// test below keeps template-literal imports out of src/.
 const importSpecifiers = (source) =>
     [...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])([^'"\n]+)\1/g)].map(match => match[2]);
 
@@ -46,7 +47,9 @@ test('only src/main.js may import app.mjs', async () => {
     for (const file of await collectSourceFiles()) {
         const rel = repoRelative(file);
         const specs = importSpecifiers(stripComments(await readFile(file, 'utf8')));
-        if (!specs.some(spec => /app\.mjs$/.test(spec))) continue;
+        // Anchored at a path separator so a look-alike such as `chat-app.mjs`
+        // is not mistaken for the composition root.
+        if (!specs.some(spec => /(^|\/)app\.mjs([?#]|$)/.test(spec))) continue;
         if (rel === 'src/main.js') mainImportsIt = true;
         else offenders.push(rel);
     }
@@ -99,5 +102,18 @@ test('composables do not import components', async () => {
         [],
         `composables must not import components (pure modules and state only) — ` +
         `offenders: ${offenders.join(', ')}`
+    );
+});
+
+test('no template-literal dynamic imports in src (they would evade this guard)', async () => {
+    const offenders = [];
+    for (const file of await collectSourceFiles()) {
+        if (/import\s*\(\s*`/.test(await readFile(file, 'utf8'))) offenders.push(repoRelative(file));
+    }
+    assert.deepEqual(
+        offenders,
+        [],
+        `import(\`...\`) is invisible to the layering guard, which matches quoted specifiers ` +
+        `only — use a plain string specifier here. Offenders: ${offenders.join(', ')}`
     );
 });

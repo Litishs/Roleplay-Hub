@@ -383,14 +383,12 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // audited hotspots to every src file at 800 lines or more — seven more files
 // pinned at their measured sizes (useStatusDock 1194, request-diagnostics
 // 1174, ApiConfigPage 1132, MemoryPanel 975, card-utils 874, MessageList 858,
-// useDataIO 839). app.mjs gains a down-only ratchet: APP_MJS_LOW_WATER_MARK
-// plus the maintainer-approved APPROVED_APP_MJS_BUMPS ledger bounds its cap;
-// extraction work lowers the mark, and agents never add ledger entries. A
-// scanner test keeps future hotspots from escaping the table.
-// Down-only ratchet for app.mjs: the cap is bounded by the low water mark
-// plus explicitly approved bumps. Extraction lowers the mark to the new
-// measured size; raising the cap requires a maintainer-approved ledger entry
-// (date, lines, reason). Agents must not add ledger entries.
+// useDataIO 839) — and a scanner test keeps future hotspots from escaping the
+// table. The other caps may be raised with a dated note above, as before.
+// app.mjs alone is under a down-only ratchet: its cap is bounded by the low
+// water mark plus the ledger. Extraction lowers the mark to the new measured
+// size; raising the cap needs a maintainer-approved ledger entry (date, lines,
+// reason). Agents never add ledger entries.
 const APP_MJS_LOW_WATER_MARK = 12215;
 const APPROVED_APP_MJS_BUMPS = [];
 
@@ -414,8 +412,12 @@ test('structural hotspots stay within their line budgets', async () => {
         assert.ok(
             lines <= cap,
             `${file} is ${lines} lines, over its budget of ${cap}. ` +
-            `If the growth is deliberate, raise the cap in tests/line-budget-contract.test.mjs ` +
-            `and note why in the change — do not shrink files to pass this test.`
+            (file === 'src/modules/app.mjs'
+                ? 'app.mjs is under the down-only ratchet: put the new wiring into a thin composable ' +
+                  'or module, or ask the maintainer for an APPROVED_APP_MJS_BUMPS entry — agents do ' +
+                  'not raise this cap themselves.'
+                : 'If the growth is deliberate, raise the cap in tests/line-budget-contract.test.mjs ' +
+                  'and note why in the change — do not shrink files to pass this test.')
         );
     }
 });
