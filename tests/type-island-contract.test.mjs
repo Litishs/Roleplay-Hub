@@ -28,7 +28,10 @@ const PINNED_ISLAND = [
     'src/modules/runtime-policy.mjs',
     'src/modules/world-info-normalize.mjs',
     'src/modules/regex-normalize.mjs',
-    'src/modules/chat-serialize.mjs'
+    'src/modules/chat-serialize.mjs',
+    'src/modules/cache-adaptive-tier.mjs',
+    'src/modules/memory-detail-levels.mjs',
+    'src/modules/model-context-window.mjs'
 ];
 const PINNED_DECLARATIONS = ['src/types/globals.d.ts'];
 
@@ -82,7 +85,11 @@ test('the island is closed under imports (no file is half-checked)', async () =>
     const island = new Set(config.include.map(file => file.split(sep).join('/')));
     const outside = [];
     for (const file of config.include) {
-        if (!file.endsWith('.mjs')) continue;
+        // Every island file counts, the declaration file included: a
+        // `typeof import('../modules/x.mjs')` in globals.d.ts puts x into the
+        // program just like a value import does. Skipping .d.ts here once left
+        // three checked modules out of the pinned list.
+        if (!/\.(mjs|js|ts)$/.test(file)) continue;
         const source = await readFile(join(REPO_ROOT, file), 'utf8');
         const specifiers = [...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])([^'"\n]+)\1/g)]
             .map(match => match[2])

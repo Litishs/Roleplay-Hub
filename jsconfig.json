@@ -37,6 +37,9 @@
         "src/modules/runtime-policy.mjs",
         "src/modules/world-info-normalize.mjs",
         "src/modules/regex-normalize.mjs",
-        "src/modules/chat-serialize.mjs"
+        "src/modules/chat-serialize.mjs",
+        "src/modules/cache-adaptive-tier.mjs",
+        "src/modules/memory-detail-levels.mjs",
+        "src/modules/model-context-window.mjs"
     ]
 }
