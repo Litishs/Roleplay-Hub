@@ -165,3 +165,63 @@ test('light gradient stops used as panel headers flip in dark mode', async () =>
     assert.match(css, /\[data-theme='dark'\] \.hover\\:from-primary-100:hover/);
     assert.match(css, /\[data-theme='dark'\] \.hover\\:to-blue-100:hover/);
 });
+
+test('the Thinking panel has a dark twin for every light surface it hardcodes', async () => {
+    // Same failure family as the bubble, found 2026-12-19. The panel inside an
+    // assistant bubble hardcoded a white body, a white header and a blue-50
+    // open header, while its step titles are tokenized (text-gray-700).
+    // Measured in dark mode before the fix: the title sat at 1.26:1 (#e5e5e5 on
+    // #ffffff) once the panel was expanded; the folded header stayed legible,
+    // which is why it went unnoticed.
+    const css = await read('assets/css/styles.css');
+    const surfaces = [
+        ['.cot-ui', 'background-color'],
+        ['.cot-ui.is-open', 'background'],
+        ['.cot-header', 'background-color'],
+        ['.cot-ui.is-open .cot-header', 'background-color']
+    ];
+    for (const [selector, property] of surfaces) {
+        const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const rule = css.match(new RegExp(`\\[data-theme='dark'\\] ${escaped}\\s*\\{([^}]*)\\}`));
+        assert.ok(rule, `${selector} needs a [data-theme='dark'] counterpart`);
+        // The dark fill comes from the dark palette (a --d-* variable or a
+        // blend), never from a light literal.
+        assert.match(rule[1], new RegExp(`${property}:\\s*(?:var\\(--d-[a-z0-9-]+\\)|rgba?\\()`),
+            `${selector}: the dark surface must come from the dark palette`);
+    }
+    assert.match(css, /\[data-theme='dark'\] \.cot-ui\.is-open \.cot-header\s*\{[^}]*color:\s*var\(--d-accent\)/,
+        'the open header text follows the dark accent');
+    // Desktop hover must not snap the header back to a light fill.
+    assert.match(css, /\[data-theme='dark'\] \.cot-header:hover\s*\{[^}]*background-color:\s*var\(--d-hover\)/);
+});
+
+test('the Thinking panel titles clear WCAG AA on the dark surface', async () => {
+    // Measured in the running app (2026-12-19): title 13.82:1, open header
+    // 7.64:1. The numbers come from the stylesheets, so a palette change that
+    // breaks the pair fails here: the panel fill is --d-surface, the step
+    // titles are text-gray-700, and both are read at their dark values.
+    const css = await read('assets/css/styles.css');
+    const tokens = (await read('assets/css/tokens.css')).replace(/\/\*[\s\S]*?\*\//g, '');
+    const list = await read('src/components/chat/MessageList.vue');
+    assert.match(list, /class="timeline-step-title-row text-sm font-bold text-gray-700 select-none"/,
+        'the step titles are text-gray-700');
+
+    const surface = css.match(/\[data-theme='dark'\] \{[^}]*--d-surface:\s*#([0-9a-f]{6})/i);
+    assert.ok(surface, 'the dark palette defines --d-surface');
+    const darkStart = tokens.indexOf("[data-theme='dark']");
+    const title = tokens.slice(darkStart).match(/--text-gray-700:\s*(\d+)\s+(\d+)\s+(\d+)/);
+    assert.ok(title, 'tokens.css has a dark value for --text-gray-700');
+
+    const hex = (value) => [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16));
+    const luminance = ([r, g, b]) => {
+        const channel = (value) => {
+            const c = value / 255;
+            return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    };
+    const a = luminance(hex(surface[1]));
+    const b = luminance(title.slice(1, 4).map(Number));
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    assert.ok(ratio >= 4.5, `step titles on the dark panel surface are ${ratio.toFixed(2)}:1, below AA`);
+});
