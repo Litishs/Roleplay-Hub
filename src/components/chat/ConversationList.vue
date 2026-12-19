@@ -578,6 +578,7 @@ export default {
 
     return {
       staggerOpen,
+      endStaggerOnStart,
       endStaggerOnLast,
       query,
       importInputRef,

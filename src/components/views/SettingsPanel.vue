@@ -387,7 +387,7 @@ export default {
       return mode === 'dark' ? '深色' : (mode === 'light' ? '浅色' : '跟随系统');
     });
 
-    return { ...(ctx || {}), diagnosticsHelpOpen, diagnosticsShowAll, apiBadge, themeModeLabel, staggerOpen, endStaggerOnLast };
+    return { ...(ctx || {}), diagnosticsHelpOpen, diagnosticsShowAll, apiBadge, themeModeLabel, staggerOpen, endStaggerOnStart, endStaggerOnLast };
   }
 };
 </script>

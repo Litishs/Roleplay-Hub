@@ -398,6 +398,10 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-19 (arch slimming B1a, step 3): app.mjs 11786 → 11707 (−79) — the
 // four UI-model helpers moved verbatim to src/modules/active-tools-ui.mjs. The
 // pure layer of the active-tool family is now out: 12215 → 11707 (−508).
+// 2026-12-19 (stagger fallback): ApiConfigPage 1132 → 1133 (+1) —
+// endStaggerOnStart is returned from setup. It had been defined but never
+// returned since c5cd359, so the template handler was unbound (a Vue warning
+// per render) and the 700 ms fallback that closes the stagger window never ran.
 const APP_MJS_LOW_WATER_MARK = 11707;
 const APPROVED_APP_MJS_BUMPS = [];
 
@@ -408,7 +412,7 @@ const BUDGETS = [
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
     ['src/modules/request-diagnostics.mjs', 1174],
-    ['src/components/views/ApiConfigPage.vue', 1132],
+    ['src/components/views/ApiConfigPage.vue', 1133],
     ['src/components/views/MemoryPanel.vue', 975],
     ['src/modules/card-utils.mjs', 874],
     ['src/components/chat/MessageList.vue', 858],
@@ -441,7 +445,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],
         ['src/modules/request-diagnostics.mjs', 1174],
-        ['src/components/views/ApiConfigPage.vue', 1132],
+        ['src/components/views/ApiConfigPage.vue', 1133],
         ['src/components/views/MemoryPanel.vue', 975],
         ['src/modules/card-utils.mjs', 874],
         ['src/components/chat/MessageList.vue', 858],

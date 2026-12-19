@@ -79,7 +79,7 @@ export default {
           const children = event.currentTarget.children;
           if (children.length && event.target === children[children.length - 1]) endStagger();
       };
-    return { ...(ctx || {}), entries: ENTRIES, staggerOpen, endStaggerOnLast };
+    return { ...(ctx || {}), entries: ENTRIES, staggerOpen, endStaggerOnStart, endStaggerOnLast };
   }
 };
 </script>

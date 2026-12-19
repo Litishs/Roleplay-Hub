@@ -1083,6 +1083,7 @@ export default {
         return {
             ...(ctx || {}),
             staggerOpen,
+            endStaggerOnStart,
             endStaggerOnLast,
             openExternal,
             chipsEl,
