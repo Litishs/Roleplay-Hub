@@ -1,4 +1,4 @@
-// active-tools-scan — finding tool calls in model text and turning UI tool calls back into pipeline calls. Moved out of app.mjs setup() (architecture slimming B1b) and parameterized on the tools list: the originals read getEnabledActiveTools() themselves, these take the enabled tools as their last argument, so they are pure over what they are given. buildActiveToolResultPayload(contexts) wraps the stored result blocks for the prompt. promoteActiveToolCallsFromAssistant stays in app.mjs: it also drives the chatState handoff flag. The list-bound wrappers live in useActiveTools. Locks: tests/active-tools-scan.test.mjs and tests/module-free-variables.test.mjs.
+// active-tools-scan — finding tool calls in model text and turning UI tool calls back into pipeline calls. Moved out of app.mjs setup() (architecture slimming B1b) and parameterized on the tools list: the originals read getEnabledActiveTools() themselves, these take the enabled tools as their last argument, so they are pure over what they are given. buildActiveToolResultPayload(contexts) wraps the stored result blocks for the prompt. promoteActiveToolCallsFromAssistant stays in app.mjs: it also drives the chatState handoff flag. The list-bound wrappers live in useActiveTools. resolveActiveToolForUi holds the one deliberate change (ruling 2026-12-19): the tool id decides before the call name. Locks: tests/active-tools-scan.test.mjs and tests/module-free-variables.test.mjs.
 
 import {
     createDefaultActiveTool,
@@ -103,20 +103,19 @@ export const findPendingActiveToolCallInText = (text, tools = []) => {
 };
 
 export const resolveActiveToolForUi = (toolUi, tools = []) => {
-    const baseCallName = normalizeActiveToolBaseCallName(
-        toolUi?.baseCallName
-        || toolUi?.callName
-        || 'tool_memory'
-    );
-    const enabledMatch = tools.find(tool => (
-        tool.id === toolUi?.toolId
-        || normalizeActiveToolBaseCallName(tool.callName) === baseCallName
-    ));
+    const toolId = toolUi?.toolId;
+    const ownCallName = toolUi?.baseCallName || toolUi?.callName;
+    // An entry without any call name is looked up by the default base name —
+    // unless it carries an id: the default ('tool_memory') used to answer for
+    // every such id, an id match further down the list never got a chance.
+    const baseCallName = normalizeActiveToolBaseCallName(ownCallName || 'tool_memory');
+    const byId = (list) => (toolId ? list.find(tool => tool.id === toolId) : undefined);
+    const byCallName = (list) => (ownCallName || !toolId
+        ? list.find(tool => normalizeActiveToolBaseCallName(tool.callName) === baseCallName)
+        : undefined);
+    const enabledMatch = byId(tools) || byCallName(tools);
     if (enabledMatch) return enabledMatch;
-    return getDefaultActiveToolDefinitions().find(tool => (
-        tool.id === toolUi?.toolId
-        || normalizeActiveToolBaseCallName(tool.callName) === baseCallName
-    )) || createDefaultActiveTool();
+    return byId(getDefaultActiveToolDefinitions()) || byCallName(getDefaultActiveToolDefinitions()) || createDefaultActiveTool();
 };
 
 export const buildActiveToolCallFromUi = (toolUi, tools = []) => {

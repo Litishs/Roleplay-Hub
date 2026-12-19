@@ -281,12 +281,21 @@ test('resolveActiveToolForUi: an entry with no names resolves to the memory tool
     assert.deepEqual(resolveActiveToolForUi(undefined, [grep]), createDefaultActiveTool());
 });
 
-test('resolveActiveToolForUi: an entry without a call name resolves by the default base name before the id (quirk)', () => {
-    // baseCallName / callName are both missing, so the base name defaults to
-    // 'tool_memory' and the first enabled tool with that call name wins over
-    // the id match. createActiveToolUi always writes a base call name, so a
-    // stored UI call never reaches this path.
-    assert.equal(resolveActiveToolForUi({ toolId: 'tool_grep' }, tools), memory);
+test('resolveActiveToolForUi: the id decides before the call name', () => {
+    // An entry carrying only a toolId (no baseCallName / callName) used to
+    // come back as whatever answered to the default base name 'tool_memory',
+    // because the single pass let an earlier tool win by call name.
+    assert.equal(resolveActiveToolForUi({ toolId: 'tool_grep' }, tools), grep);
+    assert.equal(resolveActiveToolForUi({ toolId: 'plug_x' }, tools), plugin);
+    assert.deepEqual(resolveActiveToolForUi({ toolId: 'tool_grep' }, [memory]), createDefaultGrepTool(), 'not enabled: the default definition with that id');
+    // When the id and the call name disagree, the id wins.
+    assert.equal(resolveActiveToolForUi({ toolId: 'tool_grep', baseCallName: 'tool_memory' }, tools), grep);
+    // An id that matches nothing leaves the call name to decide.
+    assert.equal(resolveActiveToolForUi({ toolId: 'gone', baseCallName: 'tool_grep' }, tools), grep);
+    // A missing id matches nothing by id: an entry without names still goes by
+    // the default base name, even against a malformed tool that has no id.
+    const idless = { callName: 'tool_memory' };
+    assert.equal(resolveActiveToolForUi({}, [idless]), idless);
 });
 
 // ---- buildActiveToolCallFromUi ----
