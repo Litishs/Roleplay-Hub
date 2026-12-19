@@ -75,6 +75,11 @@ export const CONTEXT_BUDGET_HEADROOM = 2000; // window − output − headroom
  * 4096 (the app's default maxOutputTokens) when the payload lacks one; the
  * remainder minus headroom is clamped into the app-wide budget range.
  *
+ * The floor wins over the window: below about 14k tokens of window the result
+ * is more than the window can hold (tests/model-context-window-contract.test.mjs
+ * pins 9000 -> 8000). That is the agreed range rather than an oversight; a
+ * manual budget takes priority over the derived one and is the way out.
+ *
  * @param {unknown} contextWindow
  * @param {unknown} [maxOutputTokens]
  * @returns {number|null} null when contextWindow is not a positive number.

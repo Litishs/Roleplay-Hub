@@ -151,11 +151,21 @@ test('stringifyErrorDetail and stringifyUiSchema handle primitives and objects',
 });
 
 test('readUsageNumber returns the first finite non-negative rounded value', () => {
-    // NB: null coerces to 0, so it short-circuits — documented quirk.
-    assert.equal(readUsageNumber(null), 0);
     assert.equal(readUsageNumber('12.6', 5), 13);
     assert.equal(readUsageNumber(undefined, -1, 3), 3);
     assert.equal(readUsageNumber('x'), null);
+});
+
+test('readUsageNumber skips null, undefined and the empty string instead of reading them as zero', () => {
+    // Number(null) and Number('') are 0; a count the provider left empty is
+    // "not reported", so it must not come back as a reported zero.
+    assert.equal(readUsageNumber(null), null);
+    assert.equal(readUsageNumber(''), null);
+    assert.equal(readUsageNumber(undefined), null);
+    assert.equal(readUsageNumber(null, '', undefined, 7), 7);
+    // a real zero is still a zero
+    assert.equal(readUsageNumber(0), 0);
+    assert.equal(readUsageNumber('0'), 0);
 });
 
 // --- normalizeApiUsage (moved from app.mjs, arch slimming B2) ---
@@ -262,11 +272,32 @@ test('normalizeApiUsage: counts are rounded and non-numeric or negative counts r
     assert.equal(usage.totalTokens, 100);
 });
 
-test('normalizeApiUsage: a field that is explicitly null counts as zero (readUsageNumber quirk)', () => {
-    // Documented on readUsageNumber: null coerces to 0 and short-circuits.
+test('normalizeApiUsage: a count the provider left empty reads as not reported, not as zero', () => {
+    // Some gateways send "cached_tokens": null. Reading that as 0 made the
+    // request count as a reported cache miss in the adaptive cache tier.
     const usage = normalizeApiUsage({ prompt_tokens: null, completion_tokens: 5 });
-    assert.equal(usage.inputTokens, 0);
-    assert.equal(usage.totalTokens, 5);
+    assert.equal(usage.inputTokens, null);
+    assert.equal(usage.outputTokens, 5);
+    assert.equal(usage.reported, true);
+});
+
+test('normalizeApiUsage: a null cache count alone is not a report', () => {
+    const usage = normalizeApiUsage({ prompt_tokens_details: { cached_tokens: null }, total_tokens: null });
+    assert.equal(usage.cacheReadTokens, null);
+    assert.equal(usage.totalTokens, null);
+    assert.equal(usage.reported, false);
+});
+
+test('normalizeApiUsage: a null cache count next to reported tokens stays null', () => {
+    const usage = normalizeApiUsage({ prompt_tokens: 100, prompt_tokens_details: { cached_tokens: null } });
+    assert.equal(usage.inputTokens, 100);
+    assert.equal(usage.cacheReadTokens, null);
+});
+
+test('normalizeApiUsage: an empty string reads as not reported and the next spelling is tried', () => {
+    const usage = normalizeApiUsage({ prompt_tokens: '', promptTokenCount: 100 });
+    assert.equal(usage.inputTokens, 100);
+    assert.equal(normalizeApiUsage({ prompt_tokens: '' }).reported, false);
 });
 
 test('normalizeApiUsage: the output count is read from every spelling', () => {

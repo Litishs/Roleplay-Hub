@@ -751,11 +751,18 @@ export const isDesktopSidebarViewport = () => window.matchMedia('(min-width: 768
 export const isDragSortViewport = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 640px)').matches;
 
 /**
+ * The first value that reads as a finite, non-negative number, rounded.
+ *
+ * null, undefined and '' mean "not reported" and are skipped. Number(null)
+ * and Number('') are 0, so reading them would turn a count the provider left
+ * empty into a reported zero (a null cache count then counted as a cache miss).
+ *
  * @param {...unknown} values
- * @returns {number | null}
+ * @returns {number | null} null when no value reads as a number.
  */
 export const readUsageNumber = (...values) => {
             for (const value of values) {
+                if (value === null || value === undefined || value === '') continue;
                 const number = Number(value);
                 if (Number.isFinite(number) && number >= 0) return Math.round(number);
             }

@@ -439,6 +439,8 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // from JSDoc alone — memory-ledger.mjs 789 → 1133, utils.mjs 707 → 976. Every
 // added line is a comment (the syntax trees are identical to before, compared
 // with espree), so both are pinned at their measured size rather than split.
+// 2026-12-20 (arch slimming B2, dead-code ruling): utils.mjs 976 → 965 — bytesToBase64
+// and the isDatabaseClosingError stub, neither of which had a caller, are removed.
 // 2026-12-20 (arch slimming B2, dead-code ruling): app.mjs 11207 → 11206 (−1) — the isDatabaseClosingError stub always returned false, so its line in isRetryableChatStorageError was dead; the stub is gone from utils.mjs too.
 const APP_MJS_LOW_WATER_MARK = 11206;
 const APPROVED_APP_MJS_BUMPS = [];
@@ -452,7 +454,7 @@ const BUDGETS = [
     ['src/modules/request-diagnostics.mjs', 1174],
     ['src/modules/memory-ledger.mjs', 1133],
     ['src/components/views/ApiConfigPage.vue', 1133],
-    ['src/modules/utils.mjs', 976],
+    ['src/modules/utils.mjs', 965],
     ['src/components/views/MemoryPanel.vue', 975],
     ['src/modules/card-utils.mjs', 874],
     ['src/components/chat/MessageList.vue', 858],
@@ -487,7 +489,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
         ['src/modules/request-diagnostics.mjs', 1174],
         ['src/modules/memory-ledger.mjs', 1133],
         ['src/components/views/ApiConfigPage.vue', 1133],
-        ['src/modules/utils.mjs', 976],
+        ['src/modules/utils.mjs', 965],
         ['src/components/views/MemoryPanel.vue', 975],
         ['src/modules/card-utils.mjs', 874],
         ['src/components/chat/MessageList.vue', 858],

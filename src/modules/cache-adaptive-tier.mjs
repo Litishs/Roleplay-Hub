@@ -75,7 +75,8 @@ export function ensureCacheAdaptiveState(settings) {
  *
  * @typedef {Object} CacheUsageReport
  * @property {boolean} [reported]
- * @property {number} [cacheReadTokens]
+ * @property {number | string | null} [cacheReadTokens] A count, or the same
+ *   as a numeric string. Absent, null or '' when the provider gave no count.
  */
 
 /**
@@ -91,7 +92,10 @@ export function ensureCacheAdaptiveState(settings) {
 const usageNumbers = (usage) => {
     if (!usage || typeof usage !== 'object') return { reported: false, cacheRead: null };
     const reported = usage.reported === true;
-    const cacheRead = Number(usage.cacheReadTokens);
+    // A count the provider left empty is "no number", not zero: Number(null)
+    // is 0, which would read as a reported cache miss.
+    const raw = usage.cacheReadTokens;
+    const cacheRead = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
     return { reported, cacheRead: Number.isFinite(cacheRead) ? cacheRead : null };
 };
 
