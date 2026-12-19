@@ -12,6 +12,12 @@ import { dirname, join } from 'node:path';
 import { isRef, isReactive, watch } from 'vue';
 import { useActiveTools } from '../src/composables/useActiveTools.mjs';
 import {
+    buildActiveToolCallFromUi,
+    findActiveToolCallsInAssistantMessage,
+    findActiveToolCallsInText,
+    findPendingActiveToolCallInText
+} from '../src/modules/active-tools-scan.mjs';
+import {
     createDefaultActiveTool,
     createDefaultGrepTool,
     createDefaultWebTool,
@@ -38,15 +44,20 @@ test('useActiveTools: a fresh instance holds the three default definitions', () 
     assert.equal(useActiveTools().activeTools.value[0].name, createDefaultActiveTool().name);
 });
 
-test('useActiveTools: exposes the settings flag and the editor draft', () => {
+test('useActiveTools: exposes the settings flag, the editor draft and the operations', () => {
     const tools = useActiveTools();
     assert.equal(isRef(tools.activeTools), true);
     assert.equal(isRef(tools.showActiveToolSettings), true);
     assert.equal(tools.showActiveToolSettings.value, false);
     assert.equal(isReactive(tools.editingActiveTool), true);
     assert.deepEqual({ ...tools.editingActiveTool }, { id: undefined, data: {} });
-    assert.equal(typeof tools.normalizeActiveTools, 'function');
-    assert.equal(typeof tools.getEnabledActiveTools, 'function');
+    for (const name of [
+        'normalizeActiveTools', 'getEnabledActiveTools', 'findActiveToolCallsInText',
+        'findActiveToolCallsInAssistantMessage', 'findPendingActiveToolCallInText', 'buildActiveToolCallFromUi'
+    ]) {
+        assert.equal(typeof tools[name], 'function', `${name} is returned`);
+    }
+    assert.equal(tools.resolveActiveToolForUi, undefined, 'only buildActiveToolCallFromUi needs the resolver');
 });
 
 test('useActiveTools: instances do not share state', () => {
@@ -208,7 +219,54 @@ test('getEnabledActiveTools: tools dropped by normalization never come back', ()
     assert.deepEqual(ids(tools.getEnabledActiveTools()), []);
 });
 
+// ---- scan helpers bound to the stored list ----
+
+test('bound scan helpers: scan for the enabled tools of this instance only', () => {
+    const tools = useActiveTools();
+    tools.activeTools.value = [{ ...createDefaultActiveTool(), enabled: true }];
+    const text = 'a<tool_memory_add:q1>b<tool_grep_add:q2>';
+    assert.deepEqual(tools.findActiveToolCallsInText(text).map(call => call.callLabel), ['tool_memory_add']);
+    assert.deepEqual(tools.findActiveToolCallsInAssistantMessage({ content: text }).map(call => call.callLabel), ['tool_memory_add']);
+    const pending = tools.findPendingActiveToolCallInText('a<tool_memory_add:q');
+    assert.deepEqual(tools.findPendingActiveToolCallInText('a<tool_memory_add:q'), pending, 'pure over the stored list');
+    assert.deepEqual([pending.tool.id, pending.query, pending.pending], ['tool_memory', 'q', true]);
+    assert.equal(tools.findPendingActiveToolCallInText('a<tool_grep_add:k'), null, 'the disabled keyword tool is not scanned for');
+    assert.equal(tools.buildActiveToolCallFromUi({ toolId: 'tool_grep', baseCallName: 'tool_grep', query: 'k' }).tool.id, 'tool_grep', 'a disabled tool still resolves to its default definition');
+});
+
+test('bound scan helpers: agree with the pure functions over getEnabledActiveTools()', () => {
+    const tools = useActiveTools();
+    tools.activeTools.value = [
+        { ...createDefaultActiveTool(), enabled: true },
+        { ...createDefaultGrepTool(), enabled: false },
+        { ...createDefaultWebTool(), enabled: true, tavilyApiKey: 'k' }
+    ];
+    const enabled = tools.getEnabledActiveTools();
+    const text = 'a<reason:r><tool_web_add:https://a.com>b<tool_grep_add:k>c<tool_memory_cover:q>';
+    const message = { content: text, _activeToolPendingText: 'd<tool_memory_add:q2>' };
+    assert.deepEqual(tools.findActiveToolCallsInText(text), findActiveToolCallsInText(text, enabled));
+    assert.deepEqual(tools.findActiveToolCallsInAssistantMessage(message), findActiveToolCallsInAssistantMessage(message, enabled));
+    assert.deepEqual(tools.findPendingActiveToolCallInText('a<tool_web_add:https://a.com'), findPendingActiveToolCallInText('a<tool_web_add:https://a.com', enabled));
+    const toolUi = { toolId: 'tool_web', baseCallName: 'tool_web', callName: 'tool_web_cover', mode: 'cover', query: '  https://a.com ' };
+    assert.deepEqual(tools.buildActiveToolCallFromUi(toolUi), buildActiveToolCallFromUi(toolUi, enabled));
+});
+
+test('bound scan helpers: see a tool enabled after the call site was written', () => {
+    const tools = useActiveTools();
+    assert.equal(tools.findActiveToolCallsInText('a<tool_grep_add:k').length, 0);
+    tools.activeTools.value = [{ ...createDefaultGrepTool(), enabled: true }];
+    assert.deepEqual(tools.findActiveToolCallsInText('a<tool_grep_add:k>').map(call => call.callLabel), ['tool_grep_add']);
+});
+
 // ---- wiring ----
+
+// What app.mjs destructures from useActiveTools() — state first, then the
+// operations, in the order the destructure lists them.
+const RETURNED_NAMES = [
+    'activeTools', 'showActiveToolSettings', 'editingActiveTool', 'normalizeActiveTools', 'getEnabledActiveTools',
+    'findActiveToolCallsInText', 'findActiveToolCallsInAssistantMessage', 'findPendingActiveToolCallInText',
+    'buildActiveToolCallFromUi'
+];
 
 test('app.mjs wires useActiveTools exactly once, at the original declaration site', () => {
     assert.ok(app.includes("import { useActiveTools } from '../composables/useActiveTools.mjs';"));
@@ -216,7 +274,7 @@ test('app.mjs wires useActiveTools exactly once, at the original declaration sit
     const callAt = app.indexOf('} = useActiveTools();');
     const destructureAt = app.lastIndexOf('const {', callAt);
     const destructure = app.slice(destructureAt, callAt);
-    for (const name of ['activeTools', 'showActiveToolSettings', 'editingActiveTool', 'normalizeActiveTools', 'getEnabledActiveTools']) {
+    for (const name of RETURNED_NAMES) {
         assert.match(destructure, new RegExp(`\\b${name}\\b`), `${name} is destructured from useActiveTools()`);
     }
     assert.ok(
@@ -232,16 +290,36 @@ test('app.mjs no longer declares the moved names itself', () => {
         'const normalizeActiveTools =',
         'const getEnabledActiveTools =',
         'const showActiveToolSettings = ref(',
-        'const editingActiveTool = reactive('
+        'const editingActiveTool = reactive(',
+        'const findActiveToolCallsInText =',
+        'const findActiveToolCallsInAssistantMessage =',
+        'const findPendingActiveToolCallInText =',
+        'const resolveActiveToolForUi =',
+        'const buildActiveToolCallFromUi ='
     ]) {
-        assert.ok(!app.includes(declaration), `${declaration} … moved into useActiveTools`);
+        assert.ok(!app.includes(declaration), `${declaration} … moved out of app.mjs`);
     }
+});
+
+test('app.mjs builds the tool result payload through the scan module', () => {
+    assert.ok(
+        app.includes('const buildActiveToolResultPayload = () => buildToolResultPayload(activeToolResultContexts.value);'),
+        'a one-line binding of the stored result contexts'
+    );
+    assert.ok(
+        app.includes("import { buildActiveToolResultPayload as buildToolResultPayload } from './active-tools-scan.mjs';"),
+        'the pure payload builder is imported from active-tools-scan.mjs'
+    );
+    // The two remaining mentions are the guards that skip envelopes already
+    // present in a message; the envelope itself is assembled in the module.
+    assert.ok(!app.includes("'<active_tool_results>',"), 'the envelope is not assembled in app.mjs');
+    assert.equal(app.split('<active_tool_results>').length - 1, 2, 'only the two skip guards mention it');
 });
 
 test('app.mjs never references the moved names before the composable creates them', () => {
     const callAt = app.indexOf('} = useActiveTools();');
     const head = app.slice(0, callAt);
-    for (const name of ['activeTools', 'showActiveToolSettings', 'editingActiveTool', 'normalizeActiveTools', 'getEnabledActiveTools']) {
+    for (const name of RETURNED_NAMES) {
         const firstUse = head.search(new RegExp(`\\b${name}\\b`));
         assert.ok(firstUse < 0 || firstUse > head.lastIndexOf('const {', callAt), `${name} is not used before useActiveTools() runs`);
     }

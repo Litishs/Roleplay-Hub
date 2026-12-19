@@ -27,8 +27,8 @@ const stripId = (toolUi) => {
 };
 const pick = (object, keys) => Object.fromEntries(keys.map(key => [key, object[key]]));
 
-// The built-in tool definitions as getEnabledActiveTools() (app.mjs) hands them
-// to the parser, plus a plugin-contributed one in the shape
+// The built-in tool definitions as getEnabledActiveTools() (useActiveTools)
+// hands them to the parser, plus a plugin-contributed one in the shape
 // plugin-registry.mjs getToolContributions() emits.
 const memoryTool = normalizeActiveTool({ ...createDefaultActiveTool(), enabled: true });
 const grepTool = normalizeActiveTool({ ...createDefaultGrepTool(), enabled: true });
@@ -37,7 +37,8 @@ const pluginTool = {
     id: 'plugin-dice', name: 'Dice roller', enabled: true, type: 'plugin', pluginId: 'dice', callName: 'roll_dice', resultCount: 5
 };
 
-// One parsed call, in the shape findActiveToolCallsInText (app.mjs) emits.
+// One parsed call, in the shape findActiveToolCallsInText
+// (active-tools-scan.mjs) emits.
 const parsedCall = (tool, overrides = {}) => ({
     tool,
     mode: 'add',
