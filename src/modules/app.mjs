@@ -79,7 +79,6 @@ import {
     shouldDowngrade,
     markDowngradeNoticed,
     resetProviderStreak,
-    downgradeTierFor,
     streakFor
 } from './cache-adaptive-tier.mjs';
 import { buildMemoryCitationItems, stripMemoryCitations } from './memory-citation.mjs';

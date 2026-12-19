@@ -5,9 +5,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
     buildSkeletonBlock,
-    SKELETON_WINDOW_TURNS,
-    SKELETON_USER_CHARS,
-    SKELETON_END_CHARS
+    SKELETON_USER_CHARS
 } from '../src/modules/story-skeleton.mjs';
 
 test('skeleton: one recap line per turn, in turn order, wrapped as a recap', () => {

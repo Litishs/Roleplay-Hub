@@ -260,7 +260,7 @@ test('replay target (M2): covered turns inside the skeleton window stay reachabl
     assert.ok(r60.skeletonText.includes('第19轮'), 'skeleton starts at the window edge');
     assert.ok(r60.skeletonText.includes('第48轮'), 'skeleton ends at the newest covered turn');
     assert.ok(!r60.skeletonText.includes('第18轮'), 'turns outside the recency window stay digest-only');
-    const gistTurns = [...r60.skeletonText.matchAll(/^  - 第(\d+)轮：/gm)].map(m => Number(m[1]));
+    const gistTurns = [...r60.skeletonText.matchAll(/^ {2}- 第(\d+)轮：/gm)].map(m => Number(m[1]));
     assert.equal(gistTurns.length, 30);
     // No skeleton before digests exist, and no double representation: gist
     // turns are never also verbatim.

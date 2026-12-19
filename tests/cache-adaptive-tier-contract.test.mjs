@@ -17,7 +17,6 @@ import {
     shouldDowngrade,
     resetProviderStreak
 } from '../src/modules/cache-adaptive-tier.mjs';
-import { DETAIL_TIER_IDS } from '../src/modules/memory-detail-levels.mjs';
 
 test('streak constants and the tier ladder', () => {
     assert.equal(CACHE_DOWNGRADE_STREAK, 3);

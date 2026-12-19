@@ -356,6 +356,6 @@ test('contract: the settings loader restores all four persisted WI knobs', async
     // were silently reset to defaults on every boot).
     const panel = await readFile(new URL('../src/components/views/WorldInfoPanel.vue', import.meta.url), 'utf8');
     for (const key of ['scanDepth', 'maxDepth', 'stickyTurns', 'recursionDepth']) {
-        assert.match(panel, new RegExp(`worldInfoSettings\.${key}`));
+        assert.match(panel, new RegExp(`worldInfoSettings\\.${key}`));
     }
 });

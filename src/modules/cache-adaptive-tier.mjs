@@ -16,7 +16,7 @@
 //
 // Contract locks: tests/cache-adaptive-tier-contract.test.mjs.
 
-import { DETAIL_TIER_IDS, applyDetailTier } from './memory-detail-levels.mjs';
+import { DETAIL_TIER_IDS } from './memory-detail-levels.mjs';
 
 export const CACHE_DOWNGRADE_STREAK = 3;
 
