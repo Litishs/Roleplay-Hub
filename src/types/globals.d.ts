@@ -81,18 +81,15 @@ declare global {
 
     // ---- UMD libraries loaded by index.html <script defer> ----------------------
     // Removed together with the three script tags when D1 turns them into ESM
-    // imports. Only the members the source actually calls are declared.
+    // imports. marked and DOMPurify ship their own types, so the globals reuse
+    // them instead of a hand-written shape (marked.parse is overloaded and may
+    // return a Promise — a guess here would invent type errors later).
 
     /** marked — app.mjs and useTemplateRenderer.mjs call parse/use. */
-    const marked: {
-        parse(src: string, options?: any): string;
-        use(extension: any): void;
-    };
-    /** DOMPurify — sanitize() only. */
-    const DOMPurify: {
-        sanitize(dirty: string | Node, config?: any): string;
-    };
-    /** SortableJS — `new Sortable(element, options)` in app.mjs and PresetsPanel.vue. */
+    const marked: typeof import('marked');
+    /** DOMPurify — the default export is the sanitizer instance. */
+    const DOMPurify: typeof import('dompurify')['default'];
+    /** SortableJS ships no types and has no @types package; only what the source calls. */
     const Sortable: new (element: HTMLElement, options?: any) => { destroy(): void };
 }
 
