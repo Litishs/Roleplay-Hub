@@ -4441,6 +4441,50 @@ opacity: 0;
             border-bottom-right-radius: 0;
         }
 
+        /* Dark theme for the Thinking panel (2026-12-19). The rules above
+           hardcode light surfaces — a white body, a blue-50 open header, a
+           blue-200 open border — while the text inside is tokenized and turns
+           light in dark mode. Without a dark twin the step titles sat light on
+           white and could not be read once the panel was expanded; the folded
+           header stayed legible, which is how it went unnoticed. The two blue
+           tints reuse the theme's own dark mappings of blue-50 / blue-200. */
+        [data-theme='dark'] .cot-ui {
+            background-color: var(--d-surface);
+            border-color: var(--d-border);
+        }
+
+        [data-theme='dark'] .cot-ui.is-open {
+            background: var(--d-surface);
+            border-color: #33507a;
+        }
+
+        [data-theme='dark'] .cot-header {
+            background-color: var(--d-surface);
+            color: var(--d-text-4);
+        }
+
+        @media (hover: hover) and (pointer: fine) {
+            [data-theme='dark'] .cot-header:hover {
+                background-color: var(--d-hover);
+                color: var(--d-accent);
+            }
+        }
+
+        [data-theme='dark'] .cot-ui.is-open .cot-header {
+            color: var(--d-accent);
+            background-color: rgba(30, 64, 175, 0.42);
+        }
+
+        [data-theme='dark'] .native-thinking-card.is-live {
+            border-color: #33507a;
+        }
+
+        /* Connector lines of a tree-list step are hardcoded slate above. */
+        [data-theme='dark'] .native-thinking-body .markdown-body ul > li::before,
+        [data-theme='dark'] .native-thinking-body .markdown-body ul > li::after {
+            background-color: var(--d-border-strong);
+        }
+
         .thinking-summary-dots {
             width: 0.875rem;
             height: 0.875rem;

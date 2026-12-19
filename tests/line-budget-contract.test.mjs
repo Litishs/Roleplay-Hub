@@ -428,12 +428,15 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 11511 → 11510 (−1) — the three lines that filed a stopped call as an error
 // became one call into active-tools-ui.mjs; the timeline step gained a
 // `cancelled` flag.
+// 2026-12-19 (dark Thinking panel): styles.css 6983 → 7027 (+44) — the panel's
+// light surfaces (white body, blue-50 open header) get their dark counterparts;
+// its tokenized step titles were 1.26:1 on the white card in dark mode.
 const APP_MJS_LOW_WATER_MARK = 11510;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
     ['src/modules/app.mjs', 11510],
-    ['assets/css/styles.css', 6983],
+    ['assets/css/styles.css', 7027],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
@@ -466,7 +469,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 11510],
-        ['assets/css/styles.css', 6983],
+        ['assets/css/styles.css', 7027],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],
