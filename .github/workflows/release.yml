@@ -23,6 +23,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Same gate as test.yml, placed before the long build: a tag can be cut
+      # from a commit that never waited for the Tests workflow (v3.5.0 shipped
+      # on 2026-12-18 while its push had the Lint step red).
+      - name: Lint
+        run: npm run lint
+
       - name: Build web assets & vendor
         run: npm run build:web
 
