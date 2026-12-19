@@ -207,7 +207,6 @@ import {
     getActiveToolResultCountMax,
     getActiveToolResultCountMin,
     isKeywordActiveTool,
-    isMemoryActiveTool,
     isPluginActiveTool,
     isWebActiveTool,
     normalizeActiveTool,
@@ -216,16 +215,13 @@ import {
 import {
     TOOL_CALL_RUNNING_STATUSES,
     extractWebUrlsFromToolQuery,
-    formatActiveToolErrorContext,
-    formatActiveToolResultContext,
     getAssistantReasoningText,
     getToolCallDisplayName,
     getToolCallEffectiveStatus,
     getToolCallModeText,
-    getToolCallStepText,
-    normalizeActiveToolResultContext
+    getToolCallStepText
 } from './active-tools-format.mjs';
-import { appendActiveToolCallsToAssistant, attachActiveToolCallsToAssistant, upsertPendingActiveToolCallToAssistant } from './active-tools-ui.mjs';
+import { appendActiveToolCallsToAssistant, upsertPendingActiveToolCallToAssistant } from './active-tools-ui.mjs';
 import { buildActiveToolResultPayload as buildToolResultPayload } from './active-tools-scan.mjs';
 import { createPluginRegistry } from '../plugins/plugin-registry.mjs';
 
@@ -8547,6 +8543,41 @@ const __app = createApp({
         // happen at runtime only (send / regenerate / tool continuation / triggered
         // sends), never during setup().
         let activeToolPipeline = null;
+
+        // Shared-guard accessors: the tool run stores its AbortController back
+        // into the chatState binding (destructured with let above) so that
+        // stopGeneration can abort an in-flight tool queue.
+        const setActiveToolQueueAbortController = (value) => {
+            activeToolQueueAbortController = value;
+        };
+        const getActiveToolQueueAbortController = () => activeToolQueueAbortController;
+
+        // The active-tool domain as one object — its chatState refs, the queue
+        // abort bridge and its operations. The two tool composables take it
+        // whole: a domain object that holds this domain only, not a deps bag.
+        const activeToolsDomain = {
+            pendingActiveToolContext,
+            activeToolContinuationMessageId,
+            activeToolContinuationToolCallId,
+            activeToolContinuationHasResponse,
+            activeToolHandoffPending,
+            activeToolQueueRunning,
+            activeToolContinuationPending,
+            getActiveToolQueueAbortController,
+            setActiveToolQueueAbortController,
+            promoteActiveToolCallsFromAssistant,
+            buildActiveToolCallFromUi,
+            findActiveToolCallsInAssistantMessage,
+            appendActiveToolReminderToLatestUserMessage,
+            buildActiveToolSystemPrompt,
+            buildActiveToolResultPayload,
+            resetActiveToolResultContext,
+            updateActiveToolResultContext,
+            markActiveToolInlineWorkCancelled,
+            // late-bound tool queue entry (mutual recursion, resolved below)
+            handleActiveToolCallFromAssistant: (...args) => activeToolPipeline.handleActiveToolCallFromAssistant(...args),
+        };
+
         const { generateResponse } = useMessageSender({
             // chat state / generation flags
             abortController,
@@ -8556,10 +8587,6 @@ const __app = createApp({
             isReceiving,
             isRemoteGenerating,
             isThinking,
-            pendingActiveToolContext,
-            activeToolContinuationMessageId,
-            activeToolContinuationToolCallId,
-            activeToolContinuationHasResponse,
             lastContextMessages,
             lastTriggeredWorldInfos,
             recentGenerationTimes,
@@ -8608,13 +8635,8 @@ const __app = createApp({
             buildUiTemplateContextSystemPrompt,
             buildMainModelUiTemplateUpdatePrompt,
             applyMainModelUiTemplateUpdates,
-            // active tools
-            appendActiveToolReminderToLatestUserMessage,
-            buildActiveToolSystemPrompt,
-            buildActiveToolResultPayload,
-            resetActiveToolResultContext,
-            promoteActiveToolCallsFromAssistant,
-            handleActiveToolCallFromAssistant: (...args) => activeToolPipeline.handleActiveToolCallFromAssistant(...args),
+            // active tools (one domain object, see activeToolsDomain above)
+            activeToolsDomain,
             // rendering / message formatting helpers
             extractNativeReasoning,
             collapseNativeReasoning,
@@ -8649,47 +8671,22 @@ const __app = createApp({
             buildDiagnosticsToastAction,
         });
 
-        // Shared-guard accessors: the tool run stores its AbortController back
-        // into the chatState binding (destructured with let above) so that
-        // stopGeneration can abort an in-flight tool queue.
-        const setActiveToolQueueAbortController = (value) => {
-            activeToolQueueAbortController = value;
-        };
-        const getActiveToolQueueAbortController = () => activeToolQueueAbortController;
-
         const { handleActiveToolCallFromAssistant } = useActiveToolPipeline({
-            // chat state / generation flags
-            activeToolHandoffPending,
-            activeToolQueueRunning,
-            activeToolContinuationPending,
-            activeToolContinuationHasResponse,
+            // active-tool state and operations as one domain object
+            activeToolsDomain,
+            // search backends behind the tool kinds
+            toolSearchers: {
+                executePluginToolSearch,
+                searchDialogueByKeywordForTool,
+                searchWebByTavilyForTool,
+                searchMemoryLedgerForTool
+            },
             memorySettings,
-            // shared guard bridge
-            getActiveToolQueueAbortController,
-            setActiveToolQueueAbortController,
-            // tool parsing / attachment helpers
-            promoteActiveToolCallsFromAssistant,
-            buildActiveToolCallFromUi,
-            findActiveToolCallsInAssistantMessage,
-            attachActiveToolCallsToAssistant,
+            currentCharacter,
             createAbortReason,
-            // tool predicates + search backends
-            isMemoryActiveTool,
-            isKeywordActiveTool,
-            isWebActiveTool,
-            isPluginActiveTool,
-            executePluginToolSearch,
-            searchDialogueByKeywordForTool,
-            searchWebByTavilyForTool,
-            searchMemoryLedgerForTool,
-            // result context helpers / orchestration
-            updateActiveToolResultContext,
-            normalizeActiveToolResultContext,
-            formatActiveToolResultContext,
-            formatActiveToolErrorContext,
-            markActiveToolInlineWorkCancelled,
             appendAssistantResponseError,
             saveChatHistoryNow,
+            getCurrentChatStorageScopeId,
             // late-bound generation entry
             generateResponse
         });

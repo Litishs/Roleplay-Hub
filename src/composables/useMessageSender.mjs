@@ -19,6 +19,11 @@
 //   only ever invoked at runtime, so the late binding is safe.
 // - The moved code is byte-identical to the app.mjs original except for
 //   the deps destructuring at the top.
+// - The active-tool domain is not spread over the deps bag: it arrives as one
+//   object (activeToolsDomain — the continuation state refs and the
+//   operations of that domain only, assembled in app.mjs) and is
+//   destructured locally right below (AGENTS.md §2.3, locked by
+//   tests/tool-domain-deps.test.mjs).
 
 import { nextTick } from 'vue';
 import { RPHRequestDiagnostics } from '../modules/request-diagnostics.mjs';
@@ -43,10 +48,6 @@ export function useMessageSender(deps) {
         isReceiving,
         isRemoteGenerating,
         isThinking,
-        pendingActiveToolContext,
-        activeToolContinuationMessageId,
-        activeToolContinuationToolCallId,
-        activeToolContinuationHasResponse,
         lastContextMessages,
         lastTriggeredWorldInfos,
         recentGenerationTimes,
@@ -93,13 +94,9 @@ export function useMessageSender(deps) {
         buildUiTemplateContextSystemPrompt,
         buildMainModelUiTemplateUpdatePrompt,
         applyMainModelUiTemplateUpdates,
-        // active tools
-        appendActiveToolReminderToLatestUserMessage,
-        buildActiveToolSystemPrompt,
-        buildActiveToolResultPayload,
-        resetActiveToolResultContext,
-        promoteActiveToolCallsFromAssistant,
-        handleActiveToolCallFromAssistant,
+        // active tools: one domain object (assembled in app.mjs) holding the
+        // continuation state refs and the operations of that domain only
+        activeToolsDomain = {},
         // rendering / message formatting helpers
         extractNativeReasoning,
         collapseNativeReasoning,
@@ -131,6 +128,21 @@ export function useMessageSender(deps) {
         getCurrentChatStorageScopeId,
         buildDiagnosticsToastAction,
     } = deps;
+    const {
+        // chat state / generation flags
+        pendingActiveToolContext,
+        activeToolContinuationMessageId,
+        activeToolContinuationToolCallId,
+        activeToolContinuationHasResponse,
+        // tool prompt / result context helpers
+        appendActiveToolReminderToLatestUserMessage,
+        buildActiveToolSystemPrompt,
+        buildActiveToolResultPayload,
+        resetActiveToolResultContext,
+        promoteActiveToolCallsFromAssistant,
+        // late-bound tool queue entry (mutual recursion with useActiveToolPipeline)
+        handleActiveToolCallFromAssistant
+    } = activeToolsDomain;
 
     // Generation wait-timer handle (private: all uses are in this pipeline)
     let waitTimer = null;

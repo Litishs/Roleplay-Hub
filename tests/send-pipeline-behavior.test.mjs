@@ -182,10 +182,6 @@ function createHarness(options = {}) {
         isReceiving: state.isReceiving,
         isRemoteGenerating: state.isRemoteGenerating,
         isThinking: state.isThinking,
-        pendingActiveToolContext: state.pendingActiveToolContext,
-        activeToolContinuationMessageId: state.activeToolContinuationMessageId,
-        activeToolContinuationToolCallId: state.activeToolContinuationToolCallId,
-        activeToolContinuationHasResponse: state.activeToolContinuationHasResponse,
         lastContextMessages: state.lastContextMessages,
         lastTriggeredWorldInfos: state.lastTriggeredWorldInfos,
         recentGenerationTimes: state.recentGenerationTimes,
@@ -234,15 +230,21 @@ function createHarness(options = {}) {
             calls.applyMainModel.push({ messageId: message?.id, model });
             return options.applyMainModelResult || {};
         },
-        // active tools
-        appendActiveToolReminderToLatestUserMessage: (messages) => messages,
-        buildActiveToolSystemPrompt: () => '',
-        buildActiveToolResultPayload: () => '',
-        resetActiveToolResultContext: () => { calls.resetActiveTool += 1; },
-        promoteActiveToolCallsFromAssistant: () => { },
-        handleActiveToolCallFromAssistant: async (message, depth) => {
-            calls.handleActiveTool.push({ messageId: message?.id, depth });
-            return options.activeToolContinued || false;
+        // active tools: the one domain object useMessageSender takes
+        activeToolsDomain: {
+            pendingActiveToolContext: state.pendingActiveToolContext,
+            activeToolContinuationMessageId: state.activeToolContinuationMessageId,
+            activeToolContinuationToolCallId: state.activeToolContinuationToolCallId,
+            activeToolContinuationHasResponse: state.activeToolContinuationHasResponse,
+            appendActiveToolReminderToLatestUserMessage: (messages) => messages,
+            buildActiveToolSystemPrompt: () => '',
+            buildActiveToolResultPayload: () => '',
+            resetActiveToolResultContext: () => { calls.resetActiveTool += 1; },
+            promoteActiveToolCallsFromAssistant: () => { },
+            handleActiveToolCallFromAssistant: async (message, depth) => {
+                calls.handleActiveTool.push({ messageId: message?.id, depth });
+                return options.activeToolContinued || false;
+            }
         },
         // rendering / message formatting helpers
         extractNativeReasoning: RPHubCardUtils.extractNativeReasoning,

@@ -411,13 +411,19 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // five tool-call scanners and the result payload builder moved to
 // src/modules/active-tools-scan.mjs as functions parameterized on the tools
 // list; useActiveTools binds the scanners onto the stored list.
-const APP_MJS_LOW_WATER_MARK = 11517;
+// 2026-12-19 (arch slimming B1b, step 3): app.mjs 11517 → 11514 (−3) — the
+// active-tool domain is assembled as one object (activeToolsDomain) and handed
+// to useMessageSender and useActiveToolPipeline instead of 38 loose keys;
+// useMessageSender.mjs 886 → 898 (+12) — the composable takes that one key
+// and destructures the ten family names from it locally (the growth is the
+// local destructure replacing nine flat deps keys).
+const APP_MJS_LOW_WATER_MARK = 11514;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11517],
+    ['src/modules/app.mjs', 11514],
     ['assets/css/styles.css', 6983],
-    ['src/composables/useMessageSender.mjs', 886],
+    ['src/composables/useMessageSender.mjs', 898],
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
     ['src/modules/request-diagnostics.mjs', 1174],
@@ -448,9 +454,9 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11517],
+        ['src/modules/app.mjs', 11514],
         ['assets/css/styles.css', 6983],
-        ['src/composables/useMessageSender.mjs', 886],
+        ['src/composables/useMessageSender.mjs', 898],
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],
         ['src/modules/request-diagnostics.mjs', 1174],
