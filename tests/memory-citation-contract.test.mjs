@@ -131,7 +131,10 @@ test('injection carries refs in TOC, recall and tool results', async () => {
     const app = await read('src/modules/app.mjs');
     assert.match(app, /const refTag = Number\(item\.ref\) > 0 \? `\[M\$\{Number\(item\.ref\)\}\] ` : '';/);
     assert.match(app, /const refAttr = Number\(item\.ref\) > 0 \? ` ref="M\$\{Number\(item\.ref\)\}"` : '';/);
-    assert.match(app, /entry_id="\$\{escapeXmlAttribute\(entry\.entryId \|\| ''\)\}"\$\{refAttr\}/);
+    // The tool-result formatter moved to its own module (architecture
+    // slimming B1a); the entry element it emits is unchanged.
+    const format = await read('src/modules/active-tools-format.mjs');
+    assert.match(format, /entry_id="\$\{escapeXmlAttribute\(entry\.entryId \|\| ''\)\}"\$\{refAttr\}/);
     const view = await read('src/modules/memory-view.mjs');
     assert.match(view, /ref: Number\(item\.entry\.ref\) \|\| 0/);
 });
