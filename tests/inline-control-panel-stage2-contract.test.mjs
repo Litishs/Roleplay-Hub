@@ -75,8 +75,11 @@ test('app.mjs defines the reasoning slider and latest-main-usage computed', asyn
   assert.match(source, /const reasoningEffortSlider = computed\(\{\s*get: \(\) => Math\.max\(0, reasoningEffortOptions\.findIndex\(option => option\.value === settings\.reasoningEffort\)\),\s*set: index => \{ settings\.reasoningEffort = reasoningEffortOptions\[index\]\?\.value \|\| ''; \}\s*\}\);/);
   assert.match(source, /const reasoningEffortLabel = computed\(\(\) => reasoningEffortOptions\[reasoningEffortSlider\.value\]\.label\);/);
   assert.match(source, /const latestMainTokenUsage = computed\(\(\) => \(\s*tokenUsageHistory\.value\.find\(entry => entry\.type === 'chat'\) \|\| null\s*\)\);/);
-  // Runtime-only: style filter hits never persist to chat storage
-  assert.match(source, /'styleFilterHits'/);
+  // Runtime-only: style filter hits never persist to chat storage. The set
+  // lives in chat-serialize.mjs (arch slimming B2); the behavior itself is
+  // locked in tests/chat-serialize.test.mjs.
+  const serializeModule = await readFile(new URL('../src/modules/chat-serialize.mjs', import.meta.url), 'utf8');
+  assert.match(serializeModule, /'styleFilterHits'/);
   // Exposed to appContext for MessageInput passthrough
   assert.match(source, /reasoningEffortSlider, reasoningEffortLabel, latestMainTokenUsage, showNoMemoryNeededModal/);
   assert.match(source, /formatLatestTokenCount, formatTokenAggregate/);

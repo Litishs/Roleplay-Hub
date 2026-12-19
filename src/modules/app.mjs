@@ -189,6 +189,7 @@ import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, normalizeMemoryFactPayload, parseMemoryToolTurnRange, trimMemoryText } from './memory-utils.mjs';
 import { normalizeWorldInfoEntry as normalizeWorldInfoEntryModule, parseWorldInfoKeysText } from './world-info-normalize.mjs';
 import { normalizeRegexScript, systemRegexNames } from './regex-normalize.mjs';
+import { serializeChatMessage as serializeChatMessageModule } from './chat-serialize.mjs';
 import { buildBalanceRequests, evaluateBalanceGuard, formatBalance, isBalanceStale, parseBalanceResponses, resolveBalanceProfile } from './provider-balance.mjs';
 import {
     ACTIVE_TOOL_AGGRESSIVENESS_ACTIVE,
@@ -2818,23 +2819,9 @@ const __app = createApp({
         let persistedChatSignatures = new Map();
         let draftPersistenceTimer = null;
 
-        const CHAT_RUNTIME_ONLY_FIELDS = new Set([
-            'shouldAnimate', 'skipReveal', 'isEditing_Message', 'editContent',
-            'isCotOpen', 'isReasoningOpen', 'isReasoningUserToggled', 'isReasoningAutoCollapsed',
-            'styleFilterHits'
-        ]);
-
-        const serializeChatMessage = (message, statusOverride = null) => {
-            const plain = unwrapForStorage(message || {});
-            if (!plain.id) {
-                plain.id = generateUUID();
-                if (message && typeof message === 'object') message.id = plain.id;
-            }
-            CHAT_RUNTIME_ONLY_FIELDS.forEach(field => delete plain[field]);
-            Object.keys(plain).filter(key => key.startsWith('_')).forEach(key => delete plain[key]);
-            plain.storageStatus = statusOverride || plain.storageStatus || 'final';
-            return plain;
-        };
+        // Supplies the app's Vue-aware unwrap; the stored shape itself lives in
+        // chat-serialize.mjs.
+        const serializeChatMessage = (message, statusOverride = null) => serializeChatMessageModule(message, unwrapForStorage, statusOverride);
 
         const getChatMessageSignature = (message, position) => RPHChatPersistence.signature(message, position);
 

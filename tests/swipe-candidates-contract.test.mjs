@@ -174,12 +174,12 @@ test('activateCandidate: lazy-capture four-piece + whole-segment swap + timing +
     assert.ok(app.includes('const restoreLastMessage = (tailSnapshot) => {'));
 });
 
-test('persistence passthrough: swipes / activeSwipeIndex are NOT runtime-only fields', () => {
-    const setStart = app.indexOf('const CHAT_RUNTIME_ONLY_FIELDS = new Set([');
-    const setEnd = app.indexOf(']);', setStart);
-    const setBody = app.slice(setStart, setEnd);
-    assert.ok(!setBody.includes('swipes'), 'swipes must serialize into storage');
-    assert.ok(!setBody.includes('activeSwipeIndex'), 'activeSwipeIndex must serialize into storage');
+test('persistence passthrough: swipes / activeSwipeIndex are NOT runtime-only fields', async () => {
+    // The set moved to chat-serialize.mjs (arch slimming B2); check the real
+    // set instead of slicing its source text out of app.mjs.
+    const { CHAT_RUNTIME_ONLY_FIELDS } = await import('../src/modules/chat-serialize.mjs');
+    assert.ok(!CHAT_RUNTIME_ONLY_FIELDS.has('swipes'), 'swipes must serialize into storage');
+    assert.ok(!CHAT_RUNTIME_ONLY_FIELDS.has('activeSwipeIndex'), 'activeSwipeIndex must serialize into storage');
     // loaded messages get pairing repaired
     assert.ok(app.includes("if (msg.role === 'assistant') normalizeSwipes(msg);"), 'normalizeSwipes on the load path');
 });

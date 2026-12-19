@@ -27,7 +27,8 @@ const PINNED_ISLAND = [
     'src/modules/utils.mjs',
     'src/modules/runtime-policy.mjs',
     'src/modules/world-info-normalize.mjs',
-    'src/modules/regex-normalize.mjs'
+    'src/modules/regex-normalize.mjs',
+    'src/modules/chat-serialize.mjs'
 ];
 const PINNED_DECLARATIONS = ['src/types/globals.d.ts'];
 

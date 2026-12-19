@@ -434,11 +434,12 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-20 (arch slimming B2, step 1): app.mjs 11510 → 11421 (−89) — normalizeApiUsage moved to utils.mjs; normalizeMemoryFactPayload and parseMemoryToolTurnRange moved to memory-utils.mjs; the imports they left behind (FACT_KIND_CHARACTER, readUsageNumber) are gone.
 // 2026-12-20 (arch slimming B2, step 2): app.mjs 11421 → 11246 (−175) — normalizeWorldInfoEntry and parseWorldInfoKeysText moved to world-info-normalize.mjs; the entry normalizer stays in app.mjs as a one-line wrapper bound to the system entry list.
 // 2026-12-20 (arch slimming B2, step 3): app.mjs 11246 → 11220 (−26) — normalizeRegexScript and the systemRegexNames constant moved to regex-normalize.mjs.
-const APP_MJS_LOW_WATER_MARK = 11220;
+// 2026-12-20 (arch slimming B2, step 4): app.mjs 11220 → 11207 (−13) — CHAT_RUNTIME_ONLY_FIELDS and serializeChatMessage moved to chat-serialize.mjs; the serializer stays in app.mjs as a one-line wrapper that supplies the Vue-aware unwrap.
+const APP_MJS_LOW_WATER_MARK = 11207;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11220],
+    ['src/modules/app.mjs', 11207],
     ['assets/css/styles.css', 7027],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -471,7 +472,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11220],
+        ['src/modules/app.mjs', 11207],
         ['assets/css/styles.css', 7027],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
