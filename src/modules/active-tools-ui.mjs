@@ -1,4 +1,4 @@
-// active-tools-ui — the UI model of a tool call (createActiveToolUi) and attaching or upserting calls on an assistant message. Moved verbatim out of app.mjs setup() (architecture slimming B1a); pure over the objects it is given (it mutates the message passed in, as before). Sits above active-tools-format, which holds the UI group key. Locks: tests/active-tools-ui.test.mjs and tests/module-free-variables.test.mjs.
+// active-tools-ui — the UI model of a tool call (createActiveToolUi) and attaching or upserting calls on an assistant message. Moved verbatim out of app.mjs setup() (architecture slimming B1a); pure over the objects it is given (it mutates the message passed in, as before). The cancelled-call pair at the end was added on 2026-12-19. Sits above active-tools-format, which holds the UI group key. Locks: tests/active-tools-ui.test.mjs and tests/module-free-variables.test.mjs.
 
 import { ACTIVE_TOOL_DEFAULT_RESULT_COUNT, ACTIVE_TOOL_MEMORY_TYPE } from './active-tools-definitions.mjs';
 import { getPendingToolCallQueryPreview } from './active-tools-format.mjs';
@@ -85,3 +85,17 @@ export const attachActiveToolCallsToAssistant = (message, toolCalls, options = {
     stripActiveToolCallsFromAssistant(message, toolCalls);
     return toolUis;
 };
+
+// What a call carries after the user stopped the generation while it was still
+// working. History and the pipeline only know done, error and the working
+// states, so the call is filed as an error; isCancelledActiveToolCall lets the
+// step list show it as cancelled instead of failed.
+export const ACTIVE_TOOL_CANCELLED_ERROR = '生成已中止';
+
+export const markActiveToolCallCancelled = (toolUi) => {
+    toolUi.status = 'error';
+    toolUi.error = ACTIVE_TOOL_CANCELLED_ERROR;
+    toolUi.resultText = toolUi.resultText || toolUi.error;
+};
+
+export const isCancelledActiveToolCall = (toolUi) => !!toolUi && toolUi.status === 'error' && toolUi.error === ACTIVE_TOOL_CANCELLED_ERROR;

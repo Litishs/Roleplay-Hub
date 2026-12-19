@@ -424,11 +424,15 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // useMessageSender.mjs 898 → 901 (+3) — the continuation cleanup also clears a
 // state the user's stop already emptied (a flush in the same finally could
 // re-raise the has-response flag over it); three comment lines.
-const APP_MJS_LOW_WATER_MARK = 11511;
+// 2026-12-19 (stopped tool call reads "已中止", maintainer's ruling): app.mjs
+// 11511 → 11510 (−1) — the three lines that filed a stopped call as an error
+// became one call into active-tools-ui.mjs; the timeline step gained a
+// `cancelled` flag.
+const APP_MJS_LOW_WATER_MARK = 11510;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11511],
+    ['src/modules/app.mjs', 11510],
     ['assets/css/styles.css', 6983],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -461,7 +465,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11511],
+        ['src/modules/app.mjs', 11510],
         ['assets/css/styles.css', 6983],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],

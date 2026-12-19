@@ -221,7 +221,7 @@ import {
     getToolCallModeText,
     getToolCallStepText
 } from './active-tools-format.mjs';
-import { appendActiveToolCallsToAssistant, upsertPendingActiveToolCallToAssistant } from './active-tools-ui.mjs';
+import { appendActiveToolCallsToAssistant, isCancelledActiveToolCall, markActiveToolCallCancelled, upsertPendingActiveToolCallToAssistant } from './active-tools-ui.mjs';
 import { buildActiveToolResultPayload as buildToolResultPayload } from './active-tools-scan.mjs';
 import { createPluginRegistry } from '../plugins/plugin-registry.mjs';
 
@@ -5496,9 +5496,7 @@ const __app = createApp({
                 if (!msg || msg.role !== 'assistant' || !Array.isArray(msg.toolCalls)) return;
                 msg.toolCalls.forEach(toolCall => {
                     if (!toolCall || !['receiving', 'queued', 'running', 'continuing'].includes(toolCall.status)) return;
-                    toolCall.status = 'error';
-                    toolCall.error = '生成已中止';
-                    toolCall.resultText = toolCall.resultText || toolCall.error;
+                    markActiveToolCallCancelled(toolCall);
                     changed = true;
                 });
             });
@@ -8457,7 +8455,8 @@ const __app = createApp({
                         toolCall: toolCall,
                         title: getToolCallDisplayName(toolCall),
                         text: getToolCallStepText(toolCall),
-                        status
+                        status,
+                        cancelled: isCancelledActiveToolCall(toolCall)
                     });
                 });
             }
