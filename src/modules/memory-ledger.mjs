@@ -29,17 +29,166 @@ export const FACT_KIND_PLOT = 'plot';
 export const PIN_TEXT_LIMIT = 500;
 export const PIN_ENABLED_LIMIT = 10;
 
+/**
+ * Content-addressed cover of one consumed message: the message id plus the
+ * hash of its canonical text at consume time. A cover matches the live
+ * timeline again only while both parts are unchanged.
+ *
+ * @typedef {Object} LedgerCover
+ * @property {string} id Message id.
+ * @property {string} h Canonical content hash of that message.
+ */
+
+/**
+ * Entry kinds of the ledger: digests are model summaries, facts are
+ * projected info-card rows and pins are user-authored notes.
+ *
+ * @typedef {'digest' | 'fact' | 'pin'} LedgerEntryKind
+ */
+
+/**
+ * Dedup family of a fact entry (FACT_KIND_CHARACTER / FACT_KIND_PLOT).
+ *
+ * @typedef {'character' | 'plot'} FactKind
+ */
+
+/**
+ * Bookkeeping flags of an entry. This is the only mutable part of an entry;
+ * text, covers and base never change after the append.
+ *
+ * @typedef {Object} LedgerEntryMeta
+ * @property {number} at Creation time (epoch ms).
+ * @property {string} model Model that produced the entry; '' when none did.
+ * @property {number} tokens
+ * @property {boolean} stale A consumed message changed or disappeared.
+ * @property {boolean} folded Superseded by a newer entry; kept for traceability.
+ * @property {boolean} legacy Adopted from a pre-ledger (v4) store.
+ * @property {boolean} manual Written by the user, not by reconcile.
+ * @property {boolean} enabled Off once the user disabled the entry.
+ * @property {FactKind | ''} factKind Fact family; '' for non-fact entries.
+ * @property {string} factKey Dedup key within the fact family.
+ * @property {'open' | 'closed' | ''} factStatus Plot status; '' otherwise.
+ * @property {string} factDeadline
+ */
+
+/**
+ * One immutable memory entry of the ledger.
+ *
+ * @typedef {Object} LedgerEntry
+ * @property {string} id
+ * @property {number} ref Display-only handle for [Mref] citations; 0 = not assigned yet.
+ * @property {LedgerEntryKind} kind
+ * @property {number} level Compaction level; 0 for entries that are not fold parents.
+ * @property {LedgerCover[]} covers Consumed messages; empty = never invalidated.
+ * @property {string[]} base Ids of the entries folded into this one.
+ * @property {string} text
+ * @property {LedgerEntryMeta} meta
+ */
+
+/**
+ * The stored ledger object.
+ *
+ * @typedef {Object} Ledger
+ * @property {number} version
+ * @property {number} hashVersion
+ * @property {number} updatedAt
+ * @property {LedgerEntry[]} entries
+ * @property {boolean} profileAdopted
+ */
+
+/**
+ * A contiguous run of covered turns, shaped like a v4 batch range.
+ *
+ * @typedef {Object} TurnRange
+ * @property {number} fromTurn
+ * @property {number} toTurn
+ */
+
+/**
+ * A v4 batch record as stored with the rolling summaries. Stored JSON is
+ * untrusted, so every field is optional and validated at runtime.
+ *
+ * @typedef {Object} LegacyBatch
+ * @property {string} [status]
+ * @property {number} [fromTurn]
+ * @property {number} [toTurn]
+ */
+
+/**
+ * The v4 rolling-summaries record: batch ranges plus the final long and
+ * short text.
+ *
+ * @typedef {Object} LegacySummaries
+ * @property {LegacyBatch[]} [batches]
+ * @property {string} [long]
+ * @property {string} [short]
+ */
+
+/**
+ * A character row of a profile payload (model output or stored v4 data).
+ * Untrusted input: every field is optional and validated at runtime.
+ *
+ * @typedef {Object} ProfileCharacterRow
+ * @property {*} [name]
+ * @property {*} [status]
+ */
+
+/**
+ * An open-plot row of a profile payload (model output or stored v4 data).
+ * Untrusted input: every field is optional and validated at runtime.
+ *
+ * @typedef {Object} ProfilePlotRow
+ * @property {*} [summary]
+ * @property {*} [status]
+ * @property {*} [deadline]
+ */
+
+/**
+ * The per-batch profile delta: character status rows and open plot rows.
+ *
+ * @typedef {Object} ProfileData
+ * @property {ProfileCharacterRow[]} [characters]
+ * @property {ProfilePlotRow[]} [openPlots]
+ */
+
+/**
+ * One v4 vector shard (an item of the v4 export "memories" array).
+ *
+ * @typedef {Object} LegacyFragment
+ * @property {string} [summary]
+ * @property {string} [paragraph]
+ * @property {number} [turn]
+ * @property {boolean} [enabled]
+ */
+
+/**
+ * @param {*} value
+ * @param {number} [fallback]
+ * @returns {number}
+ */
 const asCount = (value, fallback = 0) => {
     const number = Math.floor(Number(value));
     return Number.isFinite(number) && number >= 0 ? number : fallback;
 };
 
+/**
+ * @param {*} value
+ * @returns {FactKind | ''}
+ */
 const normalizeFactKind = (value) => (
     value === FACT_KIND_CHARACTER || value === FACT_KIND_PLOT ? value : ''
 );
 
+/**
+ * @param {*} value
+ * @returns {'open' | 'closed' | ''}
+ */
 const normalizeFactStatus = (value) => (value === 'closed' ? 'closed' : value === 'open' ? 'open' : '');
 
+/**
+ * @param {*} rawCover
+ * @returns {LedgerCover | null}
+ */
 const normalizeCover = (rawCover) => {
     if (!rawCover || typeof rawCover !== 'object') return null;
     const id = String(rawCover.id || '').trim();
@@ -47,6 +196,13 @@ const normalizeCover = (rawCover) => {
     return id && h ? { id, h } : null;
 };
 
+/**
+ * Normalizes a stored or incoming entry. Anything that is not an object with
+ * a non-empty id yields null.
+ *
+ * @param {*} rawEntry
+ * @returns {LedgerEntry | null}
+ */
 export const normalizeEntry = (rawEntry) => {
     if (!rawEntry || typeof rawEntry !== 'object') return null;
     const id = String(rawEntry.id || '').trim();
@@ -60,7 +216,7 @@ export const normalizeEntry = (rawEntry) => {
         level: asCount(rawEntry.level),
         covers: (Array.isArray(rawEntry.covers) ? rawEntry.covers : []).map(normalizeCover).filter(Boolean),
         base: (Array.isArray(rawEntry.base) ? rawEntry.base : [])
-            .map(entryId => String(entryId || '').trim())
+            .map(/** @param {*} entryId */ entryId => String(entryId || '').trim())
             .filter(Boolean),
         text: String(rawEntry.text || ''),
         meta: {
@@ -82,6 +238,9 @@ export const normalizeEntry = (rawEntry) => {
     };
 };
 
+/**
+ * @returns {Ledger}
+ */
 export const createEmptyLedger = () => ({
     version: LEDGER_VERSION,
     hashVersion: HASH_VERSION,
@@ -102,6 +261,14 @@ export const createEmptyLedger = () => ({
 // across a multi-minute model call, and manual pin/fact CRUD mutates the same
 // object. Returning a detached copy here would let the next save overwrite a
 // user edit made while a batch was in flight.
+/**
+ * Normalizes a stored ledger in place. Returns null when the input is not a
+ * ledger-shaped object, and a fresh empty ledger when its hashVersion is
+ * outdated (controlled full invalidation).
+ *
+ * @param {*} rawLedger
+ * @returns {Ledger | null}
+ */
 export const normalizeLedger = (rawLedger) => {
     if (!rawLedger || typeof rawLedger !== 'object' || !Array.isArray(rawLedger.entries)) return null;
     if (asCount(rawLedger.hashVersion) !== HASH_VERSION) return createEmptyLedger();
@@ -114,6 +281,19 @@ export const normalizeLedger = (rawLedger) => {
     return rawLedger;
 };
 
+/**
+ * @param {Object} param0
+ * @param {string} param0.id
+ * @param {LedgerCover[]} [param0.covers]
+ * @param {string} [param0.text]
+ * @param {number} [param0.level]
+ * @param {string[]} [param0.base]
+ * @param {string} [param0.model]
+ * @param {number} [param0.tokens]
+ * @param {number} [param0.at]
+ * @param {boolean} [param0.legacy]
+ * @returns {LedgerEntry | null}
+ */
 export const makeDigestEntry = ({ id, covers = [], text = '', level = 0, base = [], model = '', tokens = 0, at = Date.now(), legacy = false }) => normalizeEntry({
     id,
     kind: 'digest',
@@ -127,6 +307,23 @@ export const makeDigestEntry = ({ id, covers = [], text = '', level = 0, base = 
 // A fact is one projected info-card row (character status or open plot).
 // covers is the batch that produced it; an empty covers set is the manual
 // lock (never invalidated by timeline edits, design doc §10).
+/**
+ * @param {Object} param0
+ * @param {string} param0.id
+ * @param {FactKind} param0.factKind
+ * @param {string} param0.factKey
+ * @param {string} [param0.text]
+ * @param {'open' | 'closed' | ''} [param0.status]
+ * @param {string} [param0.deadline]
+ * @param {LedgerCover[]} [param0.covers]
+ * @param {string[]} [param0.base]
+ * @param {boolean} [param0.manual]
+ * @param {boolean} [param0.legacy]
+ * @param {string} [param0.model]
+ * @param {number} [param0.tokens]
+ * @param {number} [param0.at]
+ * @returns {LedgerEntry | null}
+ */
 export const makeFactEntry = ({
     id,
     factKind,
@@ -164,6 +361,14 @@ export const makeFactEntry = ({
 });
 
 // Pins are user-authored: only user CRUD writes them, never reconcile.
+/**
+ * @param {Object} param0
+ * @param {string} param0.id
+ * @param {string} [param0.text]
+ * @param {boolean} [param0.enabled]
+ * @param {number} [param0.at]
+ * @returns {LedgerEntry | null}
+ */
 export const makePinEntry = ({ id, text = '', enabled = true, at = Date.now() }) => normalizeEntry({
     id,
     kind: 'pin',
@@ -174,12 +379,28 @@ export const makePinEntry = ({ id, text = '', enabled = true, at = Date.now() })
     meta: { at, enabled }
 });
 
+/**
+ * @param {Ledger | null | undefined} ledger
+ * @param {string} entryId
+ * @returns {LedgerEntry | null}
+ */
 export const findEntry = (ledger, entryId) => (Array.isArray(ledger?.entries)
     ? ledger.entries.find(entry => entry.id === entryId) || null
     : null);
 
+/**
+ * @param {string} factKind
+ * @param {string} factKey
+ * @returns {string}
+ */
 const factGroupKey = (factKind, factKey) => `${factKind}:${String(factKey || '').trim()}`;
 
+/**
+ * @param {LedgerEntry} entry
+ * @param {string} factKind
+ * @param {string} factKey
+ * @returns {boolean}
+ */
 const isSameFactGroup = (entry, factKind, factKey) => (
     entry.kind === 'fact'
     && entry.meta.factKind === factKind
@@ -189,6 +410,12 @@ const isSameFactGroup = (entry, factKind, factKey) => (
 // Merging a fact never rewrites the old row: the previous visible entry for
 // the same dedup key is folded (kept for traceability) and a new immutable
 // entry is appended (design doc §10).
+/**
+ * @param {Ledger} ledger
+ * @param {string} factKind
+ * @param {string} factKey
+ * @returns {number} Number of entries newly folded.
+ */
 export const foldFactsForKey = (ledger, factKind, factKey) => {
     let changed = 0;
     for (const entry of ledger.entries) {
@@ -199,6 +426,12 @@ export const foldFactsForKey = (ledger, factKind, factKey) => {
     return changed;
 };
 
+/**
+ * @param {Ledger} ledger
+ * @param {string} factKind
+ * @param {string} factKey
+ * @returns {boolean}
+ */
 const hasLiveManualFact = (ledger, factKind, factKey) => ledger.entries.some(entry => (
     !entry.meta.folded
     && !entry.meta.stale
@@ -207,12 +440,26 @@ const hasLiveManualFact = (ledger, factKind, factKey) => ledger.entries.some(ent
     && isSameFactGroup(entry, factKind, factKey)
 ));
 
+/**
+ * @param {*} value
+ * @returns {string}
+ */
 const asTrimmedText = (value) => String(value ?? '').trim();
 
 // Turn the model's per-batch profile delta into immutable fact entries.
 // Unchanged rows are still appended: covers carry the freshness of the
 // batch that just re-affirmed them (design doc §5.4 / §10). Rows locked by
 // the user (manual, covers:[]) are skipped, exactly like v5's merge skip.
+/**
+ * @param {Ledger} ledger
+ * @param {ProfileData | null | undefined} profileData
+ * @param {Object} [param2]
+ * @param {LedgerCover[]} [param2.covers]
+ * @param {number} [param2.at]
+ * @param {string} [param2.model]
+ * @param {MakeId} [param2.makeId]
+ * @returns {number} Number of fact entries appended.
+ */
 export const appendProfileFacts = (ledger, profileData, {
     covers = [],
     at = Date.now(),
@@ -268,8 +515,16 @@ export const appendProfileFacts = (ledger, profileData, {
 // Adopt the v4 memory_profile key as fact entries. Legacy rows keep covers:[]
 // so the text survives until the next batch supersedes it; they are not
 // marked manual, so a fresh auto fact can take the key over.
+/**
+ * @param {Object} [param0]
+ * @param {ProfileData | null | undefined} [param0.profile]
+ * @param {MakeId} [param0.makeId]
+ * @param {number} [param0.now]
+ * @returns {LedgerEntry[]}
+ */
 export const adoptLegacyProfile = ({ profile, makeId, now = Date.now() } = {}) => {
     if (!profile || typeof profile !== 'object' || typeof makeId !== 'function') return [];
+    /** @type {LedgerEntry[]} */
     const entries = [];
     (Array.isArray(profile.characters) ? profile.characters : []).forEach(rawCharacter => {
         const name = asTrimmedText(rawCharacter?.name);
@@ -305,8 +560,18 @@ export const adoptLegacyProfile = ({ profile, makeId, now = Date.now() } = {}) =
 
 // --- Pins ------------------------------------------------------------------
 
+/**
+ * @param {*} value
+ * @returns {string}
+ */
 export const normalizePinText = (value) => String(value ?? '').trim();
 
+/**
+ * Returns '' when the text is a valid pin, otherwise a user-facing reason.
+ *
+ * @param {*} value
+ * @returns {string}
+ */
 export const validatePinText = (value) => {
     const text = normalizePinText(value);
     if (!text) return '手动记忆内容不能为空';
@@ -314,6 +579,10 @@ export const validatePinText = (value) => {
     return '';
 };
 
+/**
+ * @param {Ledger | null | undefined} ledger
+ * @returns {number}
+ */
 export const countEnabledPins = (ledger) => (Array.isArray(ledger?.entries)
     ? ledger.entries.filter(entry => entry.kind === 'pin'
         && !entry.meta.folded
@@ -321,6 +590,10 @@ export const countEnabledPins = (ledger) => (Array.isArray(ledger?.entries)
         && normalizePinText(entry.text)).length
     : 0);
 
+/**
+ * @param {Ledger | null | undefined} ledger
+ * @returns {number}
+ */
 export const nextEntryRef = (ledger) => (Array.isArray(ledger?.entries)
     ? ledger.entries.reduce((max, entry) => Math.max(max, asCount(entry.ref)), 0) + 1
     : 1);
@@ -328,6 +601,10 @@ export const nextEntryRef = (ledger) => (Array.isArray(ledger?.entries)
 // Legacy ledgers (pre-citation) have no refs. Assign them in entry order once;
 // survivors keep their numbers from then on because appendEntry only ever
 // allocates max+1.
+/**
+ * @param {Ledger | null | undefined} ledger
+ * @returns {number}
+ */
 const backfillEntryRefs = (ledger) => {
     if (!ledger || !Array.isArray(ledger.entries)) return 0;
     let next = nextEntryRef(ledger);
@@ -341,6 +618,14 @@ const backfillEntryRefs = (ledger) => {
     return changed;
 };
 
+/**
+ * Appends a normalized entry unless its id already exists. Assigns the next
+ * display ref when the entry carries none.
+ *
+ * @param {Ledger} ledger
+ * @param {*} rawEntry
+ * @returns {LedgerEntry | null} The stored entry (existing one on a duplicate id), or null when rawEntry is invalid.
+ */
 export const appendEntry = (ledger, rawEntry) => {
     const entry = normalizeEntry(rawEntry);
     if (!entry) return null;
@@ -355,12 +640,25 @@ export const appendEntry = (ledger, rawEntry) => {
 
 // --- Staleness -------------------------------------------------------------
 
+/**
+ * A cover is broken when its message is gone from the live timeline or its
+ * canonical text changed.
+ *
+ * @param {LedgerCover} cover
+ * @param {Map<string, string>} liveIndex Message id -> current canonical hash.
+ * @returns {boolean}
+ */
 const coverBroken = (cover, liveIndex) => !liveIndex.has(cover.id)
     || String(liveIndex.get(cover.id)) !== cover.h;
 
 // Reconcile step 1: pure local invalidation, no network. covers:[] is the
 // natural encoding of "pinned / never invalidated": an empty set can never
 // mismatch (design doc §4).
+/**
+ * @param {Ledger} ledger
+ * @param {Map<string, string>} liveIndex Message id -> current canonical hash.
+ * @returns {number} Number of entries newly marked stale.
+ */
 export const invalidateEntries = (ledger, liveIndex) => {
     let changed = 0;
     for (const entry of ledger.entries) {
@@ -375,6 +673,10 @@ export const invalidateEntries = (ledger, liveIndex) => {
 
 // level>0 entries fold lower levels through base[]; a stale base taints
 // everything that consumed it (design doc §6.1 step 1).
+/**
+ * @param {Ledger} ledger
+ * @returns {number} Number of entries newly marked stale.
+ */
 export const propagateStaleUpward = (ledger) => {
     const staleIds = new Set(ledger.entries.filter(entry => entry.meta.stale).map(entry => entry.id));
     let changed = 0;
@@ -399,6 +701,11 @@ export const propagateStaleUpward = (ledger) => {
 // snapshot. Turn numbers are positional and are never persisted: deleting
 // a floor shifts every later turn, and covers are content-addressed
 // precisely so that shift is harmless (design doc §5.3).
+/**
+ * @param {LedgerEntry} entry
+ * @param {Map<string, number>} liveTurnIndex Message id -> current turn number.
+ * @returns {number[]} Turn numbers covered by the entry, in cover order.
+ */
 export const projectEntryTurns = (entry, liveTurnIndex) => {
     const turns = [];
     for (const cover of entry.covers) {
@@ -413,6 +720,11 @@ export const projectEntryTurns = (entry, liveTurnIndex) => {
 // done ranges, so a min/max projection would paint over failed holes and
 // the hole-fill mechanism would never retry them (design doc §6.1 step 2).
 // Contiguous runs are merged so computePendingBatch sees done-range shape.
+/**
+ * @param {Ledger} ledger
+ * @param {Map<string, number>} liveTurnIndex Message id -> current turn number.
+ * @returns {TurnRange[]}
+ */
 export const projectCoveredRanges = (ledger, liveTurnIndex) => {
     const coveredTurns = new Set();
     for (const entry of ledger.entries) {
@@ -437,6 +749,10 @@ export const projectCoveredRanges = (ledger, liveTurnIndex) => {
 
 // The v4 hole computation consumes done batches; ledger coverage is
 // projected into the same shape so computePendingBatch is reused as-is.
+/**
+ * @param {TurnRange[]} ranges
+ * @returns {(TurnRange & { status: string })[]}
+ */
 export const rangesToDoneBatches = (ranges) => ranges.map(range => ({ ...range, status: 'done' }));
 
 // --- Compaction (design doc §9.1) ------------------------------------------
@@ -452,6 +768,10 @@ export const COMPACT_FANOUT_MAX = 8;
 // coverage. Text-less legacy coverage markers contribute nothing to a fold;
 // covers:[] legacy text must never become stale-able by being merged into a
 // parent (it is the only surviving record, design doc §11).
+/**
+ * @param {LedgerEntry} entry
+ * @returns {boolean}
+ */
 const isFoldable = (entry) => entry.kind === 'digest'
     && !entry.meta.stale
     && !entry.meta.folded
@@ -462,6 +782,13 @@ const isFoldable = (entry) => entry.kind === 'digest'
 // first, so repeated triggers converge on the same shape. liveTurnIndex
 // orders the group by story position — append order is not story order once
 // stale ranges have been rewritten (design doc §5.3).
+/**
+ * @param {Ledger} ledger
+ * @param {Map<string, number>} liveTurnIndex Message id -> current turn number.
+ * @param {Object} [param2]
+ * @param {number} [param2.fanout]
+ * @returns {{ level: number, entries: LedgerEntry[] } | null} The over-full group to fold, or null when no level is over the threshold.
+ */
 export const selectCompactionGroup = (ledger, liveTurnIndex, { fanout = COMPACT_FANOUT } = {}) => {
     const threshold = Math.max(2, Math.floor(Number(fanout) || COMPACT_FANOUT));
     const byLevel = new Map();
@@ -491,6 +818,16 @@ export const selectCompactionGroup = (ledger, liveTurnIndex, { fanout = COMPACT_
 // synchronous step (one save follows). The parent is written first: a crash
 // between the model call and persistence leaves the ledger flat, never a
 // fold whose sources disappeared (design doc §6.1 step 4).
+/**
+ * @param {Ledger} ledger
+ * @param {Object} param1
+ * @param {LedgerEntry[]} [param1.entries] Sources to fold; invalid items are dropped.
+ * @param {string} param1.text
+ * @param {string} param1.id
+ * @param {string} [param1.model]
+ * @param {number} [param1.at]
+ * @returns {LedgerEntry | null} The appended fold parent, or null when nothing was appended.
+ */
 export const applyCompaction = (ledger, { entries, text, id, model = '', at = Date.now() }) => {
     const sources = Array.isArray(entries) ? entries.filter(Boolean) : [];
     const body = String(text || '').trim();
@@ -531,6 +868,10 @@ export const applyCompaction = (ledger, { entries, text, id, model = '', at = Da
 // falls back to a flat shape for that range and the next pass re-compacts it
 // (design doc §9.1 rollback boundary). Fact folds are excluded: they are
 // superseded by a newer row of the same key, not by a base[] parent.
+/**
+ * @param {Ledger} ledger
+ * @returns {number} Number of entries unfolded.
+ */
 export const releaseOrphanedFolds = (ledger) => {
     // Multi-level chains matter: a folded parent still represents its
     // children — the content lives on in the grandparent. Only a *stale*
@@ -554,6 +895,11 @@ export const releaseOrphanedFolds = (ledger) => {
 // Entries whose covers are entirely gone keep their text — there is
 // nothing left to regenerate from and the summary is the only record
 // (design doc §17 Q2).
+/**
+ * @param {Ledger} ledger
+ * @param {Map<string, number>} liveTurnIndex Message id -> current turn number.
+ * @returns {number} Number of entries removed.
+ */
 export const pruneRewrittenStaleEntries = (ledger, liveTurnIndex) => {
     const coveredTurns = new Set();
     for (const entry of ledger.entries) {
@@ -572,6 +918,11 @@ export const pruneRewrittenStaleEntries = (ledger, liveTurnIndex) => {
 
 // Folded entries stay for traceability (base[] can be expanded in the UI)
 // but the ledger must stay bounded: keep the newest FOLDED_ENTRY_LIMIT.
+/**
+ * @param {Ledger} ledger
+ * @param {number} [limit]
+ * @returns {number} Number of entries removed.
+ */
 export const pruneFoldedEntries = (ledger, limit = FOLDED_ENTRY_LIMIT) => {
     const folded = ledger.entries.filter(entry => entry.meta.folded);
     if (folded.length <= limit) return 0;
@@ -586,6 +937,10 @@ export const pruneFoldedEntries = (ledger, limit = FOLDED_ENTRY_LIMIT) => {
 
 // --- Legacy adoption (v4 -> v6) --------------------------------------------
 
+/**
+ * @param {LegacyBatch[] | null | undefined} batches
+ * @returns {(number)[][]} Done [fromTurn, toTurn] pairs, sorted by fromTurn.
+ */
 const collectDoneRanges = (batches) => (Array.isArray(batches) ? batches : [])
     .filter(batch => batch && batch.status === 'done')
     .map(batch => [asCount(batch.fromTurn), asCount(batch.toTurn)])
@@ -601,6 +956,30 @@ const collectDoneRanges = (batches) => (Array.isArray(batches) ? batches : [])
 //     keeps their memory (design doc §11);
 //   - a range with unreachable messages is marked stale so the hole-fill
 //     mechanism regenerates whatever is still live.
+/**
+ * The id source every adoption path needs. It is passed in rather than
+ * imported so the ledger stays free of storage and Vue.
+ *
+ * @typedef {() => string} MakeId
+ */
+
+/**
+ * Cover hashes by turn number: which message ids and content hashes a turn
+ * consumed. A turn missing from the map has no cover.
+ *
+ * @typedef {Map<number, LedgerCover[]>} TurnCovers
+ */
+
+/**
+ * Adopts the v4 rolling summaries as digest entries.
+ *
+ * @param {Object} param0
+ * @param {LegacySummaries | null | undefined} [param0.summaries]
+ * @param {TurnCovers} param0.turnCovers
+ * @param {MakeId} param0.makeId
+ * @param {number} [param0.now]
+ * @returns {LedgerEntry[]}
+ */
 export const adoptLegacySummaries = ({ summaries, turnCovers, makeId, now = Date.now() }) => {
     const entries = [];
     const covered = [];
@@ -641,6 +1020,16 @@ export const adoptLegacySummaries = ({ summaries, turnCovers, makeId, now = Date
 // live timeline, and falls back to covers:[] (never invalidated) once the
 // history is gone. Disabled shards stay disabled instead of silently
 // re-entering the injection.
+/**
+ * Adopts the v4 semantic fragments as digest entries.
+ *
+ * @param {Object} param0
+ * @param {LegacyFragment[] | null | undefined} [param0.fragments]
+ * @param {TurnCovers} param0.turnCovers
+ * @param {MakeId} param0.makeId
+ * @param {number} [param0.now]
+ * @returns {LedgerEntry[]}
+ */
 export const adoptLegacyFragments = ({ fragments, turnCovers, makeId, now = Date.now() }) => {
     if (!Array.isArray(fragments)) return [];
     const entries = [];
@@ -662,6 +1051,17 @@ export const adoptLegacyFragments = ({ fragments, turnCovers, makeId, now = Date
 // ledgers. Pure: reads nothing, writes nothing; the caller persists the
 // returned ledger in one atomic save. Returns null when there is nothing
 // to adopt (already adopted, or no legacy content).
+/**
+ * @param {Object} [param0]
+ * @param {Ledger | null | undefined} [param0.ledger]
+ * @param {LegacySummaries | null | undefined} [param0.summaries]
+ * @param {ProfileData | null | undefined} [param0.profile]
+ * @param {LegacyFragment[] | null | undefined} [param0.fragments]
+ * @param {TurnCovers} [param0.turnCovers]
+ * @param {MakeId} [param0.makeId]
+ * @param {number} [param0.now]
+ * @returns {Ledger | null} The adopted ledger (the same object when one was passed in), or null when there was nothing to adopt.
+ */
 export const adoptScopeLegacy = ({
     ledger = null,
     summaries = null,
@@ -711,6 +1111,11 @@ export const adoptScopeLegacy = ({
 // An entry survives a fork iff every message it consumed survived. Pins
 // (covers:[]) follow the branch by definition. Structural guarantee: text
 // produced from post-fork floors cannot leak into the child ledger.
+/**
+ * @param {Ledger} ledger
+ * @param {Iterable<string>} survivorIds Ids of the messages kept on the branch.
+ * @returns {Ledger} A new ledger; the input ledger is not mutated.
+ */
 export const filterLedgerForBranch = (ledger, survivorIds) => {
     const survivors = survivorIds instanceof Set ? survivorIds : new Set(survivorIds || []);
     const child = {

@@ -10,7 +10,7 @@ import {
     escapeRegexText, normalizeTavilyExtractUrl, stripCodeBlocksForToolDetection,
     removeActiveToolCallRawsFromText, stripUiTemplateContextInjection,
     runWithConcurrency, collapseNativeReasoning, throwApiError, stringifyErrorDetail,
-    readUsageNumber, debounce, buildKeywordToolSnippet, stringifyUiSchema
+    readUsageNumber, debounce, buildKeywordToolSnippet, stringifyUiSchema, normalizeApiUsage
 } from '../src/modules/utils.mjs';
 
 test('generateUUID produces canonical v4-shaped ids', () => {
@@ -151,11 +151,167 @@ test('stringifyErrorDetail and stringifyUiSchema handle primitives and objects',
 });
 
 test('readUsageNumber returns the first finite non-negative rounded value', () => {
-    // NB: null coerces to 0, so it short-circuits — documented quirk.
-    assert.equal(readUsageNumber(null), 0);
     assert.equal(readUsageNumber('12.6', 5), 13);
     assert.equal(readUsageNumber(undefined, -1, 3), 3);
     assert.equal(readUsageNumber('x'), null);
+});
+
+test('readUsageNumber skips null, undefined and the empty string instead of reading them as zero', () => {
+    // Number(null) and Number('') are 0; a count the provider left empty is
+    // "not reported", so it must not come back as a reported zero.
+    assert.equal(readUsageNumber(null), null);
+    assert.equal(readUsageNumber(''), null);
+    assert.equal(readUsageNumber(undefined), null);
+    assert.equal(readUsageNumber(null, '', undefined, 7), 7);
+    // a real zero is still a zero
+    assert.equal(readUsageNumber(0), 0);
+    assert.equal(readUsageNumber('0'), 0);
+});
+
+// --- normalizeApiUsage (moved from app.mjs, arch slimming B2) ---
+
+const NO_USAGE = {
+    inputTokens: null, outputTokens: null, totalTokens: null, cacheReadTokens: null,
+    cacheWriteTokens: 0, reasoningTokens: null, reported: false
+};
+
+test('normalizeApiUsage: no usage object reports nothing', () => {
+    assert.deepEqual(normalizeApiUsage(undefined), NO_USAGE);
+    assert.deepEqual(normalizeApiUsage(null), NO_USAGE);
+    assert.deepEqual(normalizeApiUsage({}), NO_USAGE);
+    assert.deepEqual(normalizeApiUsage('not an object'), NO_USAGE);
+});
+
+test('normalizeApiUsage: reads the OpenAI field names', () => {
+    assert.deepEqual(normalizeApiUsage({
+        prompt_tokens: 100, completion_tokens: 20, total_tokens: 120,
+        prompt_tokens_details: { cached_tokens: 40 },
+        completion_tokens_details: { reasoning_tokens: 7 }
+    }), {
+        inputTokens: 100, outputTokens: 20, totalTokens: 120, cacheReadTokens: 40,
+        cacheWriteTokens: 0, reasoningTokens: 7, reported: true
+    });
+});
+
+test('normalizeApiUsage: reads the Anthropic field names and rebuilds the input from its parts', () => {
+    // Anthropic reports input_tokens without the cache reads and writes.
+    const usage = normalizeApiUsage({
+        input_tokens: 100, output_tokens: 20,
+        cache_read_input_tokens: 40, cache_creation_input_tokens: 10
+    });
+    assert.equal(usage.inputTokens, 150);
+    assert.equal(usage.cacheReadTokens, 40);
+    assert.equal(usage.cacheWriteTokens, 10);
+    assert.equal(usage.totalTokens, 170, 'total is input plus output when not reported');
+});
+
+test('normalizeApiUsage: reads the Gemini field names', () => {
+    const usage = normalizeApiUsage({
+        promptTokenCount: 100, candidatesTokenCount: 20, totalTokenCount: 120, thoughtsTokenCount: 5
+    });
+    assert.deepEqual(usage, {
+        inputTokens: 100, outputTokens: 20, totalTokens: 120, cacheReadTokens: null,
+        cacheWriteTokens: 0, reasoningTokens: 5, reported: true
+    });
+});
+
+test('normalizeApiUsage: the prompt count wins over a native input count', () => {
+    assert.equal(normalizeApiUsage({ prompt_tokens: 100, input_tokens: 900 }).inputTokens, 100);
+});
+
+test('normalizeApiUsage: the cache counts are read from every spelling', () => {
+    const spellings = [
+        [{ prompt_tokens_details: { cached_tokens: 1 } }, 1],
+        [{ prompt_tokens_details: { cache_read_tokens: 2 } }, 2],
+        [{ cache_read_input_tokens: 3 }, 3],
+        [{ cache_read_tokens: 4 }, 4],
+        [{ cachedContentTokenCount: 5 }, 5],
+        [{ cached_content_token_count: 6 }, 6]
+    ];
+    for (const [usage, expected] of spellings) {
+        assert.equal(normalizeApiUsage(usage).cacheReadTokens, expected, JSON.stringify(usage));
+    }
+});
+
+test('normalizeApiUsage: the cache write count is read from every spelling', () => {
+    const spellings = [
+        [{ prompt_tokens_details: { cache_creation_tokens: 1 } }, 1],
+        [{ prompt_tokens_details: { cache_write_tokens: 2 } }, 2],
+        [{ cache_creation_input_tokens: 3 }, 3],
+        [{ cache_creation_tokens: 4 }, 4],
+        [{ cache_write_input_tokens: 5 }, 5],
+        [{ cache_write_tokens: 6 }, 6]
+    ];
+    for (const [usage, expected] of spellings) {
+        assert.equal(normalizeApiUsage(usage).cacheWriteTokens, expected, JSON.stringify(usage));
+    }
+});
+
+test('normalizeApiUsage: the total is computed from input and output when it is not reported', () => {
+    assert.equal(normalizeApiUsage({ prompt_tokens: 100, completion_tokens: 20 }).totalTokens, 120);
+    assert.equal(normalizeApiUsage({ prompt_tokens: 100 }).totalTokens, 100);
+    assert.equal(normalizeApiUsage({ completion_tokens: 20 }).totalTokens, 20);
+});
+
+test('normalizeApiUsage: a reported total is kept even when it disagrees with the parts', () => {
+    assert.equal(normalizeApiUsage({ prompt_tokens: 100, completion_tokens: 20, total_tokens: 999 }).totalTokens, 999);
+});
+
+test('normalizeApiUsage: a cache count alone counts as a report but does not make an input count', () => {
+    // The input is rebuilt from cache counts only when a native input_tokens
+    // is there to add them to.
+    const usage = normalizeApiUsage({ cache_read_input_tokens: 10 });
+    assert.equal(usage.reported, true);
+    assert.equal(usage.inputTokens, null);
+});
+
+test('normalizeApiUsage: counts are rounded and non-numeric or negative counts read as missing', () => {
+    const usage = normalizeApiUsage({ prompt_tokens: 100.4, completion_tokens: -5, total_tokens: 'abc' });
+    assert.equal(usage.inputTokens, 100);
+    assert.equal(usage.outputTokens, null);
+    assert.equal(usage.totalTokens, 100);
+});
+
+test('normalizeApiUsage: a count the provider left empty reads as not reported, not as zero', () => {
+    // Some gateways send "cached_tokens": null. Reading that as 0 made the
+    // request count as a reported cache miss in the adaptive cache tier.
+    const usage = normalizeApiUsage({ prompt_tokens: null, completion_tokens: 5 });
+    assert.equal(usage.inputTokens, null);
+    assert.equal(usage.outputTokens, 5);
+    assert.equal(usage.reported, true);
+});
+
+test('normalizeApiUsage: a null cache count alone is not a report', () => {
+    const usage = normalizeApiUsage({ prompt_tokens_details: { cached_tokens: null }, total_tokens: null });
+    assert.equal(usage.cacheReadTokens, null);
+    assert.equal(usage.totalTokens, null);
+    assert.equal(usage.reported, false);
+});
+
+test('normalizeApiUsage: a null cache count next to reported tokens stays null', () => {
+    const usage = normalizeApiUsage({ prompt_tokens: 100, prompt_tokens_details: { cached_tokens: null } });
+    assert.equal(usage.inputTokens, 100);
+    assert.equal(usage.cacheReadTokens, null);
+});
+
+test('normalizeApiUsage: an empty string reads as not reported and the next spelling is tried', () => {
+    const usage = normalizeApiUsage({ prompt_tokens: '', promptTokenCount: 100 });
+    assert.equal(usage.inputTokens, 100);
+    assert.equal(normalizeApiUsage({ prompt_tokens: '' }).reported, false);
+});
+
+test('normalizeApiUsage: the output count is read from every spelling', () => {
+    const spellings = ['completion_tokens', 'output_tokens', 'candidatesTokenCount', 'outputTokenCount'];
+    for (const field of spellings) {
+        assert.equal(normalizeApiUsage({ [field]: 20 }).outputTokens, 20, field);
+    }
+});
+
+test('normalizeApiUsage: the reasoning count is read from the details object or the top level', () => {
+    assert.equal(normalizeApiUsage({ completion_tokens_details: { reasoning_tokens: 7 } }).reasoningTokens, 7);
+    assert.equal(normalizeApiUsage({ output_tokens_details: { reasoning_tokens: 7 } }).reasoningTokens, 7);
+    assert.equal(normalizeApiUsage({ reasoning_tokens: 7 }).reasoningTokens, 7);
+    assert.equal(normalizeApiUsage({ thoughtsTokenCount: 7 }).reasoningTokens, 7);
 });
 
 test('debounce coalesces bursts into a single trailing call', async () => {

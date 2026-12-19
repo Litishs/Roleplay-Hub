@@ -431,17 +431,30 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-19 (dark Thinking panel): styles.css 6983 → 7027 (+44) — the panel's
 // light surfaces (white body, blue-50 open header) get their dark counterparts;
 // its tokenized step titles were 1.26:1 on the white card in dark mode.
-const APP_MJS_LOW_WATER_MARK = 11510;
+// 2026-12-20 (arch slimming B2, step 1): app.mjs 11510 → 11421 (−89) — normalizeApiUsage moved to utils.mjs; normalizeMemoryFactPayload and parseMemoryToolTurnRange moved to memory-utils.mjs; the imports they left behind (FACT_KIND_CHARACTER, readUsageNumber) are gone.
+// 2026-12-20 (arch slimming B2, step 2): app.mjs 11421 → 11246 (−175) — normalizeWorldInfoEntry and parseWorldInfoKeysText moved to world-info-normalize.mjs; the entry normalizer stays in app.mjs as a one-line wrapper bound to the system entry list.
+// 2026-12-20 (arch slimming B2, step 3): app.mjs 11246 → 11220 (−26) — normalizeRegexScript and the systemRegexNames constant moved to regex-normalize.mjs.
+// 2026-12-20 (arch slimming B2, step 4): app.mjs 11220 → 11207 (−13) — CHAT_RUNTIME_ONLY_FIELDS and serializeChatMessage moved to chat-serialize.mjs; the serializer stays in app.mjs as a one-line wrapper that supplies the Vue-aware unwrap.
+// 2026-12-20 (arch slimming B2, noImplicitAny): two modules cross 800 lines
+// from JSDoc alone — memory-ledger.mjs 789 → 1133, utils.mjs 707 → 976. Every
+// added line is a comment (the syntax trees are identical to before, compared
+// with espree), so both are pinned at their measured size rather than split.
+// 2026-12-20 (arch slimming B2, dead-code ruling): utils.mjs 976 → 965 — bytesToBase64
+// and the isDatabaseClosingError stub, neither of which had a caller, are removed.
+// 2026-12-20 (arch slimming B2, dead-code ruling): app.mjs 11207 → 11206 (−1) — the isDatabaseClosingError stub always returned false, so its line in isRetryableChatStorageError was dead; the stub is gone from utils.mjs too.
+const APP_MJS_LOW_WATER_MARK = 11206;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11510],
+    ['src/modules/app.mjs', 11206],
     ['assets/css/styles.css', 7027],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
     ['src/modules/request-diagnostics.mjs', 1174],
+    ['src/modules/memory-ledger.mjs', 1133],
     ['src/components/views/ApiConfigPage.vue', 1133],
+    ['src/modules/utils.mjs', 965],
     ['src/components/views/MemoryPanel.vue', 975],
     ['src/modules/card-utils.mjs', 874],
     ['src/components/chat/MessageList.vue', 858],
@@ -468,13 +481,15 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11510],
+        ['src/modules/app.mjs', 11206],
         ['assets/css/styles.css', 7027],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],
         ['src/modules/request-diagnostics.mjs', 1174],
+        ['src/modules/memory-ledger.mjs', 1133],
         ['src/components/views/ApiConfigPage.vue', 1133],
+        ['src/modules/utils.mjs', 965],
         ['src/components/views/MemoryPanel.vue', 975],
         ['src/modules/card-utils.mjs', 874],
         ['src/components/chat/MessageList.vue', 858],

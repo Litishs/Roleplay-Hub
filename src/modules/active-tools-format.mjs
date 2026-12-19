@@ -15,6 +15,13 @@ import {
 import { trimMemoryText } from './memory-utils.mjs';
 import { cleanActiveToolCallReason, escapeXmlAttribute, escapeXmlText, indentXmlText, normalizeTavilyExtractUrl } from './utils.mjs';
 
+/**
+ * The http(s) and www links in a search query or a tag body, normalized and
+ * deduplicated, at most ACTIVE_TOOL_TAVILY_EXTRACT_MAX_URLS of them.
+ *
+ * @param {unknown} query Coerced with String().
+ * @returns {string[]}
+ */
 export const extractWebUrlsFromToolQuery = (query) => {
     const matches = String(query || '').match(/https?:\/\/[^\s<>"'，。；、）)\]]+|www\.[^\s<>"'，。；、）)\]]+/gi) || [];
     const urls = matches
@@ -23,6 +30,17 @@ export const extractWebUrlsFromToolQuery = (query) => {
     return [...new Set(urls)].slice(0, ACTIVE_TOOL_TAVILY_EXTRACT_MAX_URLS);
 };
 
+/**
+ * The `<active_tool_result>` block used for an empty or a failed call, and
+ * whenever no result block of its own was produced.
+ *
+ * @param {?{ name?: string, callName?: string }} tool The default memory tool answers for a missing one.
+ * @param {unknown} query Coerced with String(), trimmed to 800 characters.
+ * @param {string} [mode]
+ * @param {string} [status]
+ * @param {unknown} [message]
+ * @returns {string}
+ */
 export const formatActiveToolNoticeContext = (tool, query, mode = 'add', status = 'empty', message = '') => {
     const title = escapeXmlAttribute(tool?.name || '工具');
     const modeValue = mode === 'cover' ? 'cover' : 'add';
@@ -41,6 +59,17 @@ export const formatActiveToolNoticeContext = (tool, query, mode = 'add', status 
     ].join('\n');
 };
 
+/**
+ * Keeps a result block that has a body and answers the standard empty notice
+ * for anything else (an empty string, a block without a body element or a
+ * block that only kept its closing tag).
+ *
+ * @param {unknown} resultContext Coerced with String().
+ * @param {import('./active-tools-definitions.mjs').ActiveTool | null | undefined} tool
+ * @param {unknown} query
+ * @param {string} [mode]
+ * @returns {string}
+ */
 export const normalizeActiveToolResultContext = (resultContext, tool, query, mode = 'add') => {
     const text = String(resultContext || '').trim();
     // Every element the formatter below can emit as the body of a block.
@@ -60,6 +89,10 @@ export const normalizeActiveToolResultContext = (resultContext, tool, query, mod
 
 // What to print for a thrown value that has no message: an Error without one
 // falls through to the generic wording, a plain object is shown as JSON.
+/**
+ * @param {unknown} err
+ * @returns {string}
+ */
 const describeThrownValue = (err) => {
     if (err == null) return '';
     if (typeof err !== 'object') return String(err || '');
@@ -72,8 +105,18 @@ const describeThrownValue = (err) => {
     }
 };
 
+/**
+ * The error block for a failed call. Whatever was thrown is accepted: the
+ * message of an Error, else the JSON of a plain object, else a generic text.
+ *
+ * @param {?{ name?: string, callName?: string }} tool
+ * @param {unknown} query
+ * @param {unknown} err
+ * @param {string} [mode]
+ * @returns {string}
+ */
 export const formatActiveToolErrorContext = (tool, query, err, mode = 'add') => {
-    const message = err?.message
+    const message = /** @type {{ message?: unknown } | null | undefined} */ (err)?.message
         || describeThrownValue(err)
         || '工具调用失败';
     return formatActiveToolNoticeContext(
@@ -107,16 +150,90 @@ export const formatWebResultItems = (items, tagName, getExtraAttributes = () => 
 }).join('\n\n');
 
 /**
- * The web tool hands back its result list with extra members hung on the
- * same array (response time, mode, the pages Extract could not read).
+ * One entry of the result list the web, keyword, plugin and memory tools
+ * hand to formatActiveToolResultContext. The four tools return different
+ * records, and the formatter picks the fields of the branch it is in, so
+ * every field is optional here: the web search branch reads index, title,
+ * url, content, score and publishedDate; the page branch index, title, url
+ * and content; the keyword and plugin branches turn, role, speaker,
+ * dialogueText (and matchedTerms or score); the memory branch entryId, ref,
+ * fromTurn, toTurn, level and text.
  *
- * @typedef {any[] & { tavilyResponseTime?: number, tavilyMode?: string, tavilyFailedResults?: any[] }} WebToolResults
+ * @typedef {Object} ActiveToolResultItem
+ * @property {number} [index] Web: position in the result list.
+ * @property {string} [title] Web: page title.
+ * @property {string} [url] Web: page address.
+ * @property {string} [content] Web: page text or search summary.
+ * @property {number} [score] Web search and plugin: relevance.
+ * @property {string} [publishedDate] Web search: publish date.
+ * @property {number | string} [turn] Keyword and plugin: turn of the fragment.
+ * @property {string} [role] Keyword and plugin: role of the speaker.
+ * @property {string} [speaker] Keyword and plugin: name of the speaker.
+ * @property {string[]} [matchedTerms] Keyword: the terms that matched.
+ * @property {string} [dialogueText] Keyword and plugin: the fragment.
+ * @property {string} [entryId] Memory: entry id.
+ * @property {number} [ref] Memory: entry reference number.
+ * @property {number} [fromTurn] Memory: first turn of the batch.
+ * @property {number} [toTurn] Memory: last turn of the batch.
+ * @property {number} [level] Memory: detail level.
+ * @property {string} [text] Memory: entry text.
  */
 
 /**
- * @param {any} tool
- * @param {string} query
- * @param {WebToolResults} results
+ * A page Tavily Extract could not read.
+ *
+ * @typedef {Object} WebToolFailedPage
+ * @property {string} [url]
+ * @property {string} [error]
+ */
+
+/**
+ * The web tool hands back its result list with extra members hung on the
+ * same array (response time, mode, the pages Extract could not read).
+ *
+ * @typedef {ActiveToolResultItem[] & { tavilyResponseTime?: number, tavilyMode?: string, tavilyFailedResults?: WebToolFailedPage[] }} WebToolResults
+ */
+
+/**
+ * One dialogue fragment found by the keyword tool in the chat history.
+ *
+ * @typedef {Object} KeywordToolFragment
+ * @property {number | string} [turn]
+ * @property {string} [role]
+ * @property {string} [speaker]
+ * @property {string[]} [matchedTerms]
+ * @property {string} [dialogueText]
+ */
+
+/**
+ * One dialogue fragment found by a plugin tool; as a keyword fragment plus a
+ * relevance score.
+ *
+ * @typedef {KeywordToolFragment & { score?: number }} PluginToolFragment
+ */
+
+/**
+ * One memory ledger entry returned by the memory tool.
+ *
+ * @typedef {Object} MemoryToolEntry
+ * @property {string} [entryId]
+ * @property {number} [ref]
+ * @property {number} [fromTurn]
+ * @property {number} [toTurn]
+ * @property {number} [level]
+ * @property {string} [text]
+ */
+
+/**
+ * The result list of any tool, in the shape the formatter reads it.
+ *
+ * @typedef {ActiveToolResultItem[]} ActiveToolResults
+ */
+
+/**
+ * @param {import('./active-tools-definitions.mjs').ActiveTool} tool
+ * @param {unknown} query
+ * @param {WebToolResults} results The web tool's list carries the extra members; the other tools' lists are plain arrays.
  * @param {string} [mode]
  * @returns {string}
  */
@@ -265,6 +382,60 @@ export const formatActiveToolResultContext = (tool, query, results, mode = 'add'
     ].join('\n');
 };
 
+/**
+ * The reason written in front of one tool call, and where that puts the call
+ * in the text once the reason is cut off.
+ *
+ * @typedef {Object} ToolCallReasonMeta
+ * @property {string} reason The cleaned reason text; '' when there is none.
+ * @property {string} rawPrefix The text that has to be cut to remove the reason.
+ * @property {number} mainIndex Offset of the call in the text without its reason.
+ */
+
+/**
+ * Everything the UI model keeps about where a call sat in the assistant's
+ * text.
+ *
+ * @typedef {Object} ToolCallMeta
+ * @property {string} reason
+ * @property {string} raw The reason prefix and the tag together.
+ * @property {string} toolRaw The tag alone.
+ * @property {number} index Offset of `raw` (or of the tag) in the original text.
+ * @property {number} mainIndex
+ */
+
+/**
+ * The part of a shown tool call (ActiveToolUi in active-tools-ui.mjs) that
+ * the display helpers read. Every helper tolerates a missing field, so all of
+ * them are optional and a partly filled call object can be passed.
+ *
+ * @typedef {Object} ToolCallView
+ * @property {string} [query]
+ * @property {string} [baseCallName]
+ * @property {string} [callName]
+ * @property {string} [toolType]
+ * @property {string} [toolId]
+ * @property {string} [name]
+ * @property {string} [mode] 'add' or 'cover'.
+ * @property {string} [status]
+ */
+
+/**
+ * An assistant message, limited to the members the reasoning and detection
+ * helpers read.
+ *
+ * @typedef {Object} ToolCallMessage
+ * @property {unknown} [content]
+ * @property {string} [_activeToolPendingText] Text of a call still being received.
+ * @property {unknown} [reasoning]
+ * @property {unknown} [toolCalls]
+ */
+
+/**
+ * @param {unknown} content The assistant text the call sits in.
+ * @param {number} callIndex Offset of the call in that text.
+ * @returns {ToolCallReasonMeta}
+ */
 export const getActiveToolCallReasonMeta = (content, callIndex) => {
     const beforeCall = String(content || '').slice(0, Math.max(0, callIndex));
     // The lazy group still starts at the FIRST opener in the text, so with two
@@ -282,6 +453,15 @@ export const getActiveToolCallReasonMeta = (content, callIndex) => {
     };
 };
 
+/**
+ * Locates a call in the original assistant text, reason prefix included.
+ *
+ * @param {string} originalContent The text before tool calls were removed.
+ * @param {string} mainContent The text the call index refers to.
+ * @param {string} toolRaw The call's tag.
+ * @param {number} callIndex
+ * @returns {ToolCallMeta}
+ */
 export const buildActiveToolCallMeta = (originalContent, mainContent, toolRaw, callIndex) => {
     const reasonMeta = getActiveToolCallReasonMeta(mainContent, callIndex);
     const raw = `${reasonMeta.rawPrefix}${toolRaw}`;
@@ -296,17 +476,35 @@ export const buildActiveToolCallMeta = (originalContent, mainContent, toolRaw, c
     };
 };
 
+/**
+ * The text a tool call is looked for in: the message content plus whatever of
+ * a call is still streaming in.
+ *
+ * @param {ToolCallMessage} [message]
+ * @returns {string}
+ */
 export const getActiveToolDetectionText = (message) => [
     String(message?.content || ''),
     String(message?._activeToolPendingText || '')
 ].filter(Boolean).join('\n');
 
+/**
+ * @param {ToolCallView} [toolCall]
+ * @returns {string} A placeholder while the query is still empty.
+ */
 export const getPendingToolCallQueryPreview = (toolCall) => {
     const query = String(toolCall?.query || '').trim();
     if (!query) return '正在接收工具参数...';
     return trimMemoryText(query, 160);
 };
 
+/**
+ * Groups calls that belong to the same tool: the three built-in tools by
+ * type, anything else (a plugin tool) by its call name or tool id.
+ *
+ * @param {ToolCallView} [toolCall]
+ * @returns {string}
+ */
 export const getActiveToolUiGroupKey = (toolCall) => {
     const baseCallName = normalizeActiveToolBaseCallName(
         toolCall?.baseCallName
@@ -325,6 +523,10 @@ export const getActiveToolUiGroupKey = (toolCall) => {
     return baseCallName || toolCall?.toolId || ACTIVE_TOOL_MEMORY_TYPE;
 };
 
+/**
+ * @param {ToolCallView} [toolCall]
+ * @returns {string}
+ */
 export const getToolCallDisplayName = (toolCall) => {
     const groupKey = getActiveToolUiGroupKey(toolCall);
     if (groupKey === ACTIVE_TOOL_KEYWORD_TYPE) return '关键词检索';
@@ -333,6 +535,13 @@ export const getToolCallDisplayName = (toolCall) => {
     return toolCall?.name || '记忆账本主动检索';
 };
 
+/**
+ * What the call does, in the user's words: the tool, whether it reads a web
+ * page or searches, and whether it replaces earlier results.
+ *
+ * @param {ToolCallView} [toolCall]
+ * @returns {string}
+ */
 export const getToolCallModeText = (toolCall) => {
     const groupKey = getActiveToolUiGroupKey(toolCall);
     const mode = toolCall?.mode === 'cover' ? 'cover' : 'add';
@@ -357,20 +566,48 @@ export const getToolCallModeText = (toolCall) => {
     return mode === 'cover' ? `覆盖${pluginLabel}` : pluginLabel;
 };
 
+/**
+ * The statuses in which a call is shown as still working.
+ *
+ * @type {string[]}
+ */
 export const TOOL_CALL_RUNNING_STATUSES = ['running', 'receiving', 'queued'];
 
+/**
+ * A call that has gone on to a continuation counts as done: its result is in.
+ *
+ * @param {{ status?: string }} [toolCall]
+ * @returns {string}
+ */
 export const getToolCallEffectiveStatus = (toolCall) => (
     toolCall?.status === 'continuing' ? 'done' : (toolCall?.status || 'queued')
 );
 
+/**
+ * The reasoning texts of a list of calls, trimmed, in order, without repeats.
+ *
+ * @param {unknown} toolCalls Anything; a non-array reads as an empty list.
+ * @returns {string[]}
+ */
 export const getToolCallReasoningParts = (toolCalls) => (Array.isArray(toolCalls) ? toolCalls : [])
     .map(item => String(item?.reasoning || '').trim())
     .filter(Boolean)
     .filter((text, index, items) => items.indexOf(text) === index);
 
+/**
+ * The message's own reasoning followed by the reasoning of its tool calls,
+ * each text once, separated by blank lines.
+ *
+ * @param {ToolCallMessage} [message]
+ * @returns {string}
+ */
 export const getAssistantReasoningText = (message) => {
+    /** @type {string[]} */
     const parts = [];
     const seen = new Set();
+    /**
+     * @param {unknown} value
+     */
     const appendPart = (value) => {
         const text = String(value || '').trim();
         if (!text || seen.has(text)) return;
@@ -383,6 +620,10 @@ export const getAssistantReasoningText = (message) => {
     return parts.join('\n\n');
 };
 
+/**
+ * @param {ToolCallView} [toolCall]
+ * @returns {string} "<mode>: <query>"
+ */
 export const getToolCallStepText = (toolCall) => {
     const modeText = getToolCallModeText(toolCall);
     return `${modeText}: ${toolCall?.query ?? ''}`;
@@ -391,6 +632,10 @@ export const getToolCallStepText = (toolCall) => {
 // The formatter escapes result bodies for the prompt (a quote or a tag inside
 // retrieved text must not read as part of the block). The tool step shows the
 // same block to the user, so it gets the text back.
+/**
+ * @param {unknown} value
+ * @returns {string}
+ */
 export const decodeXmlText = (value) => String(value ?? '')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')

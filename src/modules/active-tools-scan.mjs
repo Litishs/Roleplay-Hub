@@ -9,6 +9,15 @@ import {
 import { buildActiveToolCallMeta, getActiveToolDetectionText } from './active-tools-format.mjs';
 import { cleanActiveToolCallReason, escapeRegexText, parseCot, stripCodeBlocksForToolDetection } from './utils.mjs';
 
+/**
+ * Every complete call (`<tool_x_add:...>` or `<tool_x_cover:...>`) in the
+ * text, sorted by position; a tool that appears twice or more is not
+ * deduplicated here.
+ *
+ * @param {unknown} text Coerced with String(); code blocks and the CoT part are skipped.
+ * @param {import('./active-tools-definitions.mjs').ActiveTool[]} [tools]
+ * @returns {import('./active-tools-definitions.mjs').ActiveToolCallInput[]}
+ */
 export const findActiveToolCallsInText = (text, tools = []) => {
     const originalContent = String(text || '');
     if (!originalContent) return [];
@@ -59,12 +68,28 @@ export const findActiveToolCallsInText = (text, tools = []) => {
     });
 };
 
+/**
+ * Same scan over an assistant message's content plus its pending text.
+ *
+ * @param {import('./active-tools-format.mjs').ToolCallMessage} [message]
+ * @param {import('./active-tools-definitions.mjs').ActiveTool[]} [tools]
+ * @returns {import('./active-tools-definitions.mjs').ActiveToolCallInput[]}
+ */
 export const findActiveToolCallsInAssistantMessage = (message, tools = []) => findActiveToolCallsInText(getActiveToolDetectionText(message), tools);
 
+/**
+ * The one call still being written at the end of the text (an unclosed tag),
+ * or null when the text ends with a closed call or with none at all.
+ *
+ * @param {unknown} text Coerced with String().
+ * @param {import('./active-tools-definitions.mjs').ActiveTool[]} [tools]
+ * @returns {import('./active-tools-definitions.mjs').ActiveToolCallInput | null}
+ */
 export const findPendingActiveToolCallInText = (text, tools = []) => {
     const originalContent = String(text || '');
     if (!originalContent) return null;
     const mainContent = stripCodeBlocksForToolDetection(parseCot(originalContent).main);
+    /** @type {import('./active-tools-definitions.mjs').ActiveToolCallInput[]} */
     const candidates = [];
 
     for (const tool of tools) {
@@ -102,6 +127,15 @@ export const findPendingActiveToolCallInText = (text, tools = []) => {
     })[0] || null;
 };
 
+/**
+ * The tool definition a UI entry belongs to: the enabled tool with its id,
+ * else the one with its call name, else among the default definitions, else
+ * the default memory tool.
+ *
+ * @param {?{ toolId?: string, baseCallName?: string, callName?: string }} [toolUi]
+ * @param {import('./active-tools-definitions.mjs').ActiveTool[]} [tools]
+ * @returns {import('./active-tools-definitions.mjs').ActiveTool}
+ */
 export const resolveActiveToolForUi = (toolUi, tools = []) => {
     const toolId = toolUi?.toolId;
     const ownCallName = toolUi?.baseCallName || toolUi?.callName;
@@ -109,7 +143,9 @@ export const resolveActiveToolForUi = (toolUi, tools = []) => {
     // unless it carries an id: the default ('tool_memory') used to answer for
     // every such id, an id match further down the list never got a chance.
     const baseCallName = normalizeActiveToolBaseCallName(ownCallName || 'tool_memory');
+    /** @type {(list: import('./active-tools-definitions.mjs').ActiveTool[]) => (import('./active-tools-definitions.mjs').ActiveTool | undefined)} */
     const byId = (list) => (toolId ? list.find(tool => tool.id === toolId) : undefined);
+    /** @type {(list: import('./active-tools-definitions.mjs').ActiveTool[]) => (import('./active-tools-definitions.mjs').ActiveTool | undefined)} */
     const byCallName = (list) => (ownCallName || !toolId
         ? list.find(tool => normalizeActiveToolBaseCallName(tool.callName) === baseCallName)
         : undefined);
@@ -118,6 +154,13 @@ export const resolveActiveToolForUi = (toolUi, tools = []) => {
     return byId(getDefaultActiveToolDefinitions()) || byCallName(getDefaultActiveToolDefinitions()) || createDefaultActiveTool();
 };
 
+/**
+ * A pipeline call for a UI entry. Unlike a scanned call it carries no offsets.
+ *
+ * @param {?{ toolId?: string, baseCallName?: string, callName?: string, mode?: string, query?: string, raw?: string, reason?: string }} [toolUi]
+ * @param {import('./active-tools-definitions.mjs').ActiveTool[]} [tools]
+ * @returns {{ tool: import('./active-tools-definitions.mjs').ActiveTool, mode: string, callLabel: string, query: string, raw: string, reason: string }}
+ */
 export const buildActiveToolCallFromUi = (toolUi, tools = []) => {
     const tool = resolveActiveToolForUi(toolUi, tools);
     return {
@@ -130,6 +173,13 @@ export const buildActiveToolCallFromUi = (toolUi, tools = []) => {
     };
 };
 
+/**
+ * Wraps the result blocks of one turn in the `<active_tool_results>` element
+ * that is appended to the last user message; falsy entries are skipped.
+ *
+ * @param {(string | null | undefined)[]} [contexts] Each a formatted `<active_tool_result>` block.
+ * @returns {string} Empty when there is no block.
+ */
 export const buildActiveToolResultPayload = (contexts = []) => {
     const blocks = (contexts || []).filter(Boolean);
     if (blocks.length === 0) return '';

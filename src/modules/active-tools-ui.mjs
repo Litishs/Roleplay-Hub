@@ -4,6 +4,47 @@ import { ACTIVE_TOOL_DEFAULT_RESULT_COUNT, ACTIVE_TOOL_MEMORY_TYPE } from './act
 import { getPendingToolCallQueryPreview } from './active-tools-format.mjs';
 import { cleanActiveToolCallReason, generateUUID, stripActiveToolCallsFromAssistant } from './utils.mjs';
 
+/**
+ * A tool call as it is shown on an assistant message (message.toolCalls). The
+ * pipeline writes status, resultCount, resultText and error on it while the
+ * call runs; everything else is filled in by createActiveToolUi.
+ *
+ * @typedef {Object} ActiveToolUi
+ * @property {string} id Fresh UUID, or the id of the pending entry it replaced.
+ * @property {string} toolId
+ * @property {string} toolType
+ * @property {number} toolResultCount
+ * @property {string} name
+ * @property {string} callName The add or cover tag name shown for the call.
+ * @property {string} baseCallName
+ * @property {string} mode
+ * @property {string} query
+ * @property {string} raw
+ * @property {string} reason
+ * @property {'queued'|'running'|'receiving'|'done'|'error'|'continuing'} status
+ * @property {boolean} isOpen
+ * @property {string} reasoning
+ * @property {boolean} isReasoningOpen
+ * @property {number} resultCount
+ * @property {string} resultText
+ * @property {string} error
+ */
+
+/**
+ * An assistant message that carries tool calls. Only the members this module
+ * reads or writes are listed.
+ *
+ * @typedef {Object} ActiveToolUiMessage
+ * @property {ActiveToolUi[]} [toolCalls] Created when missing.
+ * @property {string} [_activeToolPendingUiId] Set while a receiving call is on the message.
+ * @property {boolean} [skipReveal]
+ */
+
+/**
+ * @param {import('./active-tools-definitions.mjs').ActiveToolCallInput} toolCall
+ * @param {ActiveToolUi['status']} [initialStatus]
+ * @returns {ActiveToolUi}
+ */
 export const createActiveToolUi = (toolCall, initialStatus = 'queued') => ({
     id: generateUUID(),
     toolId: toolCall.tool?.id || '',
@@ -26,14 +67,18 @@ export const createActiveToolUi = (toolCall, initialStatus = 'queued') => ({
 });
 
 /**
- * @param {any} message
- * @param {any[]} toolCalls
- * @returns {any[]}
+ * Appends one UI entry per parsed call to message.toolCalls (replacing the
+ * receiving entry when the first call carries the pending id).
+ *
+ * @param {ActiveToolUiMessage} message
+ * @param {import('./active-tools-definitions.mjs').ActiveToolCallInput[]} toolCalls
+ * @returns {ActiveToolUi[]}
  */
 export const appendActiveToolCallsToAssistant = (message, toolCalls) => {
     if (!message || !Array.isArray(toolCalls) || toolCalls.length === 0) return [];
     if (!Array.isArray(message.toolCalls)) message.toolCalls = [];
 
+    /** @type {ActiveToolUi[]} */
     const toolUis = [];
     toolCalls.forEach((toolCall, index) => {
         const pendingUiId = message._activeToolPendingUiId;
@@ -59,6 +104,13 @@ export const appendActiveToolCallsToAssistant = (message, toolCalls) => {
     return toolUis;
 };
 
+/**
+ * Keeps one receiving entry on the message while a call is still streaming in.
+ *
+ * @param {ActiveToolUiMessage} message
+ * @param {import('./active-tools-definitions.mjs').ActiveToolCallInput} toolCall
+ * @returns {ActiveToolUi | null}
+ */
 export const upsertPendingActiveToolCallToAssistant = (message, toolCall) => {
     if (!message || !toolCall) return null;
     if (!Array.isArray(message.toolCalls)) message.toolCalls = [];
@@ -85,10 +137,10 @@ export const upsertPendingActiveToolCallToAssistant = (message, toolCall) => {
 };
 
 /**
- * @param {any} message
- * @param {any[]} toolCalls
+ * @param {ActiveToolUiMessage} message
+ * @param {import('./active-tools-definitions.mjs').ActiveToolCallInput[]} toolCalls
  * @param {any} [options]
- * @returns {any[]}
+ * @returns {ActiveToolUi[]}
  */
 export const attachActiveToolCallsToAssistant = (message, toolCalls, options = {}) => {
     // `options` is passed along but never read: appendActiveToolCallsToAssistant
@@ -107,10 +159,18 @@ export const attachActiveToolCallsToAssistant = (message, toolCalls, options = {
 // step list show it as cancelled instead of failed.
 export const ACTIVE_TOOL_CANCELLED_ERROR = '生成已中止';
 
+/**
+ * @param {ActiveToolUi} toolUi
+ * @returns {void}
+ */
 export const markActiveToolCallCancelled = (toolUi) => {
     toolUi.status = 'error';
     toolUi.error = ACTIVE_TOOL_CANCELLED_ERROR;
     toolUi.resultText = toolUi.resultText || toolUi.error;
 };
 
+/**
+ * @param {?ActiveToolUi} [toolUi]
+ * @returns {boolean}
+ */
 export const isCancelledActiveToolCall = (toolUi) => !!toolUi && toolUi.status === 'error' && toolUi.error === ACTIVE_TOOL_CANCELLED_ERROR;

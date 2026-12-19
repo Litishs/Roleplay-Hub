@@ -6,16 +6,19 @@
     // tests/type-island-contract.test.mjs pins it, and modules extracted from
     // app.mjs are added as they land.
     //
-    // `checkJs` implies `noImplicitAny`, which is what makes a non-strict
-    // setup still report ~175 implicit-any errors on the pilot modules. The
-    // island exists to catch misspelled properties, wrong argument counts and
-    // undefined references, so that flag is turned off; a parameter gets a
-    // JSDoc type when its inferred type is too narrow to check against.
+    // `noImplicitAny` is on (since 2026-12-20, arch slimming B2). While it was
+    // off, reading a misspelled property on an inferred object type resolved
+    // to any and passed silently; only a typedef made it an error. A module
+    // joins the island with every parameter typed.
+    //
+    // `strict` as a whole is still off: null checks and the rest are a
+    // separate decision, to be taken the same way as this one was — by the
+    // number of errors it reports on the island.
     "compilerOptions": {
         "allowJs": true,
         "checkJs": true,
         "noEmit": true,
-        "noImplicitAny": false,
+        "noImplicitAny": true,
         "target": "ES2022",
         "module": "ESNext",
         "moduleResolution": "Bundler",
@@ -31,7 +34,15 @@
         "src/modules/active-tools-ui.mjs",
         "src/modules/active-tools-scan.mjs",
         "src/modules/memory-utils.mjs",
+        "src/modules/content-hash.mjs",
+        "src/modules/memory-ledger.mjs",
         "src/modules/utils.mjs",
-        "src/modules/runtime-policy.mjs"
+        "src/modules/runtime-policy.mjs",
+        "src/modules/world-info-normalize.mjs",
+        "src/modules/regex-normalize.mjs",
+        "src/modules/chat-serialize.mjs",
+        "src/modules/cache-adaptive-tier.mjs",
+        "src/modules/memory-detail-levels.mjs",
+        "src/modules/model-context-window.mjs"
     ]
 }

@@ -97,7 +97,6 @@ import {
     COMPACT_FANOUT,
     COMPACT_FANOUT_MAX,
     COMPACT_FANOUT_MIN,
-    FACT_KIND_CHARACTER,
     FACT_KIND_PLOT,
     PIN_ENABLED_LIMIT,
     PIN_TEXT_LIMIT,
@@ -185,9 +184,12 @@ import { useRegexPipeline } from '../composables/useRegexPipeline.mjs';
 import { useStoryBranching } from '../composables/useStoryBranching.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
-import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDatabaseClosingError, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizePresetRole, readUsageNumber, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
+import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
-import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, trimMemoryText } from './memory-utils.mjs';
+import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, normalizeMemoryFactPayload, parseMemoryToolTurnRange, trimMemoryText } from './memory-utils.mjs';
+import { normalizeWorldInfoEntry as normalizeWorldInfoEntryModule, parseWorldInfoKeysText } from './world-info-normalize.mjs';
+import { normalizeRegexScript, systemRegexNames } from './regex-normalize.mjs';
+import { serializeChatMessage as serializeChatMessageModule } from './chat-serialize.mjs';
 import { buildBalanceRequests, evaluateBalanceGuard, formatBalance, isBalanceStale, parseBalanceResponses, resolveBalanceProfile } from './provider-balance.mjs';
 import {
     ACTIVE_TOOL_AGGRESSIVENESS_ACTIVE,
@@ -305,7 +307,6 @@ const __app = createApp({
         };
 
         // --- Constants ---
-        const systemRegexNames = ['Auto Replace {{user}}', 'NAI画图正则'];
         const { systemWorldInfoNames } = worldInfoState;
 
         // --- Image generation config ---
@@ -2759,57 +2760,6 @@ const __app = createApp({
             });
             return usage;
         };
-        const normalizeApiUsage = (usage) => {
-            const source = usage && typeof usage === 'object' ? usage : {};
-            const promptDetails = source.prompt_tokens_details || source.input_tokens_details || {};
-            const completionDetails = source.completion_tokens_details || source.output_tokens_details || {};
-            const cacheReadTokens = readUsageNumber(
-                promptDetails.cached_tokens,
-                promptDetails.cache_read_tokens,
-                source.cache_read_input_tokens,
-                source.cache_read_tokens,
-                source.cachedContentTokenCount,
-                source.cached_content_token_count
-            );
-            const reportedCacheWriteTokens = readUsageNumber(
-                promptDetails.cache_creation_tokens,
-                promptDetails.cache_write_tokens,
-                source.cache_creation_input_tokens,
-                source.cache_creation_tokens,
-                source.cache_write_input_tokens,
-                source.cache_write_tokens
-            );
-            const cacheWriteTokens = reportedCacheWriteTokens ?? 0;
-            const promptTokens = readUsageNumber(
-                source.prompt_tokens,
-                source.promptTokenCount,
-                source.inputTokenCount
-            );
-            const nativeInputTokens = readUsageNumber(source.input_tokens);
-            const inputTokens = promptTokens !== null
-                ? promptTokens
-                : nativeInputTokens !== null
-                    ? nativeInputTokens + (cacheReadTokens || 0) + (cacheWriteTokens || 0)
-                    : null;
-            const outputTokens = readUsageNumber(
-                source.completion_tokens,
-                source.output_tokens,
-                source.candidatesTokenCount,
-                source.outputTokenCount
-            );
-            const reasoningTokens = readUsageNumber(
-                completionDetails.reasoning_tokens,
-                source.reasoning_tokens,
-                source.thoughtsTokenCount
-            );
-            let totalTokens = readUsageNumber(source.total_tokens, source.totalTokenCount);
-            if (totalTokens === null && (inputTokens !== null || outputTokens !== null)) {
-                totalTokens = (inputTokens || 0) + (outputTokens || 0);
-            }
-            const reported = [inputTokens, outputTokens, totalTokens, cacheReadTokens, reasoningTokens, reportedCacheWriteTokens]
-                .some(value => value !== null);
-            return { inputTokens, outputTokens, totalTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens, reported };
-        };
         let tokenUsageSaveQueue = Promise.resolve();
         const saveTokenUsageHistoryNow = () => {
             const snapshot = cloneForStorage(tokenUsageHistory.value);
@@ -2869,23 +2819,9 @@ const __app = createApp({
         let persistedChatSignatures = new Map();
         let draftPersistenceTimer = null;
 
-        const CHAT_RUNTIME_ONLY_FIELDS = new Set([
-            'shouldAnimate', 'skipReveal', 'isEditing_Message', 'editContent',
-            'isCotOpen', 'isReasoningOpen', 'isReasoningUserToggled', 'isReasoningAutoCollapsed',
-            'styleFilterHits'
-        ]);
-
-        const serializeChatMessage = (message, statusOverride = null) => {
-            const plain = unwrapForStorage(message || {});
-            if (!plain.id) {
-                plain.id = generateUUID();
-                if (message && typeof message === 'object') message.id = plain.id;
-            }
-            CHAT_RUNTIME_ONLY_FIELDS.forEach(field => delete plain[field]);
-            Object.keys(plain).filter(key => key.startsWith('_')).forEach(key => delete plain[key]);
-            plain.storageStatus = statusOverride || plain.storageStatus || 'final';
-            return plain;
-        };
+        // Supplies the app's Vue-aware unwrap; the stored shape itself lives in
+        // chat-serialize.mjs.
+        const serializeChatMessage = (message, statusOverride = null) => serializeChatMessageModule(message, unwrapForStorage, statusOverride);
 
         const getChatMessageSignature = (message, position) => RPHChatPersistence.signature(message, position);
 
@@ -2930,8 +2866,7 @@ const __app = createApp({
 
         const isRetryableChatStorageError = (error) => {
             const name = String(error?.name || '');
-            return isDatabaseClosingError(error)
-                || ['AbortError', 'UnknownError', 'InvalidStateError', 'TransactionInactiveError'].includes(name);
+            return ['AbortError', 'UnknownError', 'InvalidStateError', 'TransactionInactiveError'].includes(name);
         };
 
         const notifyChatSaveFailure = (error) => {
@@ -3567,32 +3502,6 @@ const __app = createApp({
             { value: 'character', label: '绑定当前角色卡', disabled: !currentCharacter.value },
             { value: 'global', label: '全局生效' }
         ]);
-
-        const normalizeRegexScript = (script = {}, fallbackScope = 'character') => {
-            const normalized = { ...script };
-            if (normalized.disabled !== undefined) {
-                normalized.enabled = !normalized.disabled;
-            } else if (normalized.enabled === undefined) {
-                normalized.enabled = true;
-            }
-            if (!normalized.name && normalized.scriptName) normalized.name = normalized.scriptName;
-            if (!normalized.regex && normalized.findRegex) normalized.regex = normalized.findRegex;
-            if (!normalized.replacement && normalized.replaceString) normalized.replacement = normalized.replaceString;
-            if (!normalized.flags && normalized.regexFlags) normalized.flags = normalized.regexFlags;
-            if (!normalized.flags) normalized.flags = 'g';
-            if (!Array.isArray(normalized.placement)) normalized.placement = [1, 2];
-            if (normalized.markdownOnly === undefined) normalized.markdownOnly = false;
-            if (normalized.promptOnly === undefined) normalized.promptOnly = false;
-            if (normalized.markdownOnly && normalized.promptOnly) normalized.promptOnly = false;
-            if (normalized.runOnEdit === undefined) normalized.runOnEdit = false;
-            if (normalized.minDepth === undefined) normalized.minDepth = null;
-            if (normalized.maxDepth === undefined) normalized.maxDepth = null;
-            normalized.scope = normalized.scope === 'global' || fallbackScope === 'global' || systemRegexNames.includes(normalized.name || normalized.scriptName)
-                ? 'global'
-                : 'character';
-            delete normalized.disabled;
-            return normalized;
-        };
 
         const combineRegexScriptsForCharacter = (char = currentCharacter.value) => {
             const globalScripts = JSON.parse(JSON.stringify(globalRegexScripts.value || []))
@@ -7905,25 +7814,6 @@ const __app = createApp({
             return true;
         };
 
-        const normalizeMemoryFactPayload = (payload = {}) => {
-            const factKind = payload.factKind === FACT_KIND_PLOT ? FACT_KIND_PLOT : FACT_KIND_CHARACTER;
-            const factKey = String(payload.factKey || '').trim();
-            // For plots the summary *is* the row content; for characters the
-            // name is the key and the text is the dynamic status.
-            const text = String(factKind === FACT_KIND_PLOT ? (payload.text || factKey) : payload.text || '').trim();
-            const deadline = factKind === FACT_KIND_PLOT ? String(payload.deadline || '').trim() : '';
-            const status = factKind === FACT_KIND_PLOT
-                ? (payload.status === 'closed' ? 'closed' : 'open')
-                : '';
-            if (!factKey) {
-                return { error: factKind === FACT_KIND_PLOT ? '伏笔内容不能为空' : '角色名称不能为空' };
-            }
-            if (!text) {
-                return { error: factKind === FACT_KIND_PLOT ? '伏笔内容不能为空' : '角色状态不能为空' };
-            }
-            return { factKind, factKey, text, status, deadline };
-        };
-
         // Creating or editing an info-card row appends a manual fact with
         // covers:[] and folds the previously projected row. Renaming a key
         // also folds the old row (v5's known duplicate-row edge is closed).
@@ -8005,24 +7895,6 @@ const __app = createApp({
         // Query forms: an entry id, a turn-range label copied from the
         // <memory_toc> ("第12–23轮" / "12-23" / "第12轮"), or free keywords
         // scored lexically (hit count first, then recency, v6 §8.2).
-        const parseMemoryToolTurnRange = (text) => {
-            const value = String(text || '');
-            const range = value.match(/第?\s*(\d+)\s*[轮]?\s*[–\-~—至到]\s*(\d+)\s*轮?/u);
-            if (range) {
-                const left = Number(range[1]);
-                const right = Number(range[2]);
-                if (left > 0 && right > 0) {
-                    return { fromTurn: Math.min(left, right), toTurn: Math.max(left, right) };
-                }
-            }
-            const single = value.match(/第\s*(\d+)\s*轮/u);
-            if (single) {
-                const turn = Number(single[1]);
-                if (turn > 0) return { fromTurn: turn, toTurn: turn };
-            }
-            return null;
-        };
-
         const searchMemoryLedgerForTool = async (query, limit) => {
             const cleanQuery = trimMemoryText(stripVectorMemoryCode(query), 800);
             if (!cleanQuery) return [];
@@ -9427,135 +9299,9 @@ const __app = createApp({
 
         // Import/Export Logic
 
-        const normalizeWorldInfoEntry = (entry) => {
-            // Create a merged object from root and extensions for robust parsing
-            // FIX: Extensions should override root properties as they usually contain more specific/updated settings
-            const mergedEntry = { ...entry };
-            const ext = entry.extensions || {};
-            Object.keys(ext).forEach(key => {
-                if (ext[key] !== undefined && ext[key] !== null) {
-                    mergedEntry[key] = ext[key];
-                }
-            });
-            delete mergedEntry.extensions; // Clean up
-
-            // Helper to safely convert values to boolean
-            const toBoolean = (value, defaultValue) => {
-                if (value === undefined || value === null) return defaultValue;
-                if (typeof value === 'string') {
-                    if (value.toLowerCase() === 'false') return false;
-                    if (value.toLowerCase() === 'true') return true;
-                }
-                return !!value;
-            };
-
-            // Helper to safely convert values to number
-            const toNumber = (value, defaultValue) => {
-                if (value === undefined || value === null || value === '') return defaultValue;
-                const num = Number(value);
-                return isNaN(num) ? defaultValue : num;
-            };
-
-            // Normalize keys (ST uses 'keys' array, but some exports might be comma string)
-            // Also handle 'key' (singular) which appears in some exports like the example json
-            let keys = mergedEntry.keys || mergedEntry.key || [];
-            if (typeof keys === 'string') {
-                keys = keys.split(/[,，]/).map(k => k.trim()).filter(Boolean);
-            } else if (Array.isArray(keys)) {
-                // Context audit P0-4 (2026-12-11): ST "selective" exports carry
-                // key groups as arrays of arrays. We have no AND semantics, so
-                // flatten one level into OR triggers — the previous behavior
-                // kept the nested array, String(['a','b']) became "a,b" and
-                // the entry could never match anything.
-                keys = keys
-                    .flatMap(k => (Array.isArray(k) ? k : [k]))
-                    .map(k => String(k || '').trim())
-                    .filter(Boolean);
-            } else {
-                keys = [];
-            }
-
-            // Map ST position to our internal values with improved logic
-            let position = 'at_depth'; // Default
-            const stPos = mergedEntry.position;
-            const validPositions = ['system_top', 'global_note', 'before_char', 'after_char', 'at_depth', 'user_top', 'assistant_top'];
-
-            const posNameMap = {
-                'before_character': 'before_char',
-                'after_character': 'after_char',
-                'character_top': 'before_char',
-                'character_bottom': 'after_char',
-                'before_examples': 'before_char',
-                'after_examples': 'after_char',
-                'example_top': 'before_char',
-                'example_bottom': 'after_char',
-                'an_top': 'global_note',
-                'author_note': 'global_note',
-                'an_bottom': 'global_note'
-            };
-
-            if (typeof stPos === 'string') {
-                let lowerPos = stPos.toLowerCase().replace(/ /g, '_');
-                // Handle standard mappings
-                if (posNameMap[lowerPos]) {
-                    lowerPos = posNameMap[lowerPos];
-                }
-
-                const foundPos = validPositions.find(p => p === lowerPos);
-                if (foundPos) {
-                    position = foundPos;
-                }
-            } else if (typeof stPos === 'number' || (typeof stPos === 'string' && !isNaN(Number(stPos)) && validPositions.indexOf(stPos) === -1)) {
-                const numPos = Number(stPos);
-                // External card standard position mapping
-                // 0: Before Char
-                // 1: After Char
-                // 2: AN Top
-                // 3: AN Bottom
-                // 4: At Depth
-                const posMap = {
-                    0: 'before_char',
-                    1: 'after_char',
-                    2: 'global_note',
-                    3: 'global_note',
-                    4: 'at_depth',
-                };
-                position = posMap[numPos] !== undefined ? posMap[numPos] : 'at_depth';
-            }
-
-            // Explicitly handle mapped fields to ensure extensions override correctly
-            // Extensions often use snake_case while we prefer camelCase or vice versa in some legacy
-            const getValue = (keys, defaultValue) => {
-                for (const key of keys) {
-                    if (mergedEntry[key] !== undefined && mergedEntry[key] !== null) {
-                        return mergedEntry[key];
-                    }
-                }
-                return defaultValue;
-            };
-            return {
-                // --- Basic Info ---
-                comment: getValue(['comment'], ''),
-                content: getValue(['content'], ''),
-                enabled: toBoolean(getValue(['enabled'], true), true) && !toBoolean(getValue(['disable', 'disabled'], false), false),
-                scope: systemWorldInfoNames.includes(getValue(['comment'], '')) || getValue(['scope'], 'character') === 'global' ? 'global' : 'character',
-
-                // --- Keys & Matching ---
-                keys: keys,
-                useRegex: toBoolean(getValue(['use_regex', 'useRegex'], false), false),
-                constant: toBoolean(getValue(['constant'], false), false),
-
-                // --- Position & Order ---
-                position: position,
-                order: toNumber(getValue(['insertion_order', 'order'], 0), 0),
-                depth: toNumber(getValue(['depth'], 4), 4),
-                scanDepth: toNumber(getValue(['scan_depth', 'scanDepth'], null), null),
-                // Steward M3: null = follow the global stickyTurns setting.
-                stickyTurns: toNumber(getValue(['sticky_turns', 'stickyTurns'], null), null),
-                probability: toNumber(getValue(['probability'], 100), 100),
-                useProbability: toBoolean(getValue(['useProbability', 'use_probability'], true), true),
-            };
-        };
+        // Late-bound to the system entry list app.mjs owns; the shape itself
+        // lives in world-info-normalize.mjs.
+        const normalizeWorldInfoEntry = (entry) => normalizeWorldInfoEntryModule(entry, systemWorldInfoNames);
 
         const normalizeCharacterUiTemplates = (char) => {
             char.uiTemplates = Array.isArray(char.uiTemplates)
@@ -9781,56 +9527,6 @@ const __app = createApp({
             showToast,
             cardUtils,
         });
-
-        const parseWorldInfoKeysText = (text, preserveRegex = false) => {
-            const rawText = String(text || '');
-            if (!preserveRegex) {
-                return rawText.split(/[,，]/)
-                    .map(key => key.trim())
-                    .filter(Boolean);
-            }
-
-            const parts = [];
-            let current = '';
-            let inRegex = false;
-            let inClass = false;
-            let escaped = false;
-
-            for (const char of rawText) {
-                if (escaped) {
-                    current += char;
-                    escaped = false;
-                    continue;
-                }
-                if (inRegex) {
-                    current += char;
-                    if (char === '\\') {
-                        escaped = true;
-                    } else if (char === '[') {
-                        inClass = true;
-                    } else if (char === ']') {
-                        inClass = false;
-                    } else if (char === '/' && !inClass) {
-                        inRegex = false;
-                    }
-                    continue;
-                }
-                if (char === ',' || char === '，') {
-                    parts.push(current);
-                    current = '';
-                    continue;
-                }
-                if (char === '/' && !current.trim()) {
-                    inRegex = true;
-                }
-                current += char;
-            }
-            parts.push(current);
-
-            return parts
-                .map(key => key.trim())
-                .filter(Boolean);
-        };
 
         const setWorldInfoKeysText = (keys = []) => {
             worldInfoKeysText.value = (Array.isArray(keys) ? keys : [])

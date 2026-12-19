@@ -22,8 +22,16 @@ const PINNED_ISLAND = [
     'src/modules/active-tools-ui.mjs',
     'src/modules/active-tools-scan.mjs',
     'src/modules/memory-utils.mjs',
+    'src/modules/content-hash.mjs',
+    'src/modules/memory-ledger.mjs',
     'src/modules/utils.mjs',
-    'src/modules/runtime-policy.mjs'
+    'src/modules/runtime-policy.mjs',
+    'src/modules/world-info-normalize.mjs',
+    'src/modules/regex-normalize.mjs',
+    'src/modules/chat-serialize.mjs',
+    'src/modules/cache-adaptive-tier.mjs',
+    'src/modules/memory-detail-levels.mjs',
+    'src/modules/model-context-window.mjs'
 ];
 const PINNED_DECLARATIONS = ['src/types/globals.d.ts'];
 
@@ -63,6 +71,17 @@ test('app.mjs, composables and .vue files stay out of the island', async () => {
     assert.deepEqual(forbidden, []);
 });
 
+test('the island disallows implicit any', async () => {
+    // With implicit any allowed, a parameter without a type is `any`, and a
+    // misspelled property read on anything that flows from it passes silently
+    // (found in B0: only a typedef made it an error). Turning this off would
+    // quietly take the teeth out of the check, so the flag is pinned.
+    const config = await readIslandConfig();
+    assert.equal(config.compilerOptions.noImplicitAny, true);
+    assert.equal(config.compilerOptions.checkJs, true);
+    assert.equal(config.compilerOptions.noEmit, true);
+});
+
 test('npm run typecheck exits 0', { timeout: 180_000 }, async () => {
     const result = spawnSync(process.execPath, [
         join(REPO_ROOT, 'node_modules', 'typescript', 'bin', 'tsc'),
@@ -77,7 +96,11 @@ test('the island is closed under imports (no file is half-checked)', async () =>
     const island = new Set(config.include.map(file => file.split(sep).join('/')));
     const outside = [];
     for (const file of config.include) {
-        if (!file.endsWith('.mjs')) continue;
+        // Every island file counts, the declaration file included: a
+        // `typeof import('../modules/x.mjs')` in globals.d.ts puts x into the
+        // program just like a value import does. Skipping .d.ts here once left
+        // three checked modules out of the pinned list.
+        if (!/\.(mjs|js|ts)$/.test(file)) continue;
         const source = await readFile(join(REPO_ROOT, file), 'utf8');
         const specifiers = [...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])([^'"\n]+)\1/g)]
             .map(match => match[2])

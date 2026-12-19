@@ -243,8 +243,8 @@ test('app.mjs: empty memory model falls back to the chat model', async () => {
     );
 });
 
-test('app.mjs: nested world info key arrays are flattened on normalize', async () => {
-    const source = await read('../src/modules/app.mjs');
+test('world-info-normalize.mjs: nested world info key arrays are flattened on normalize', async () => {
+    const source = await read('../src/modules/world-info-normalize.mjs');
     assert.ok(
         source.includes('keys = keys\n                    .flatMap(k => (Array.isArray(k) ? k : [k]))'),
         'normalizeWorldInfoEntry must flatten nested key groups into OR triggers'

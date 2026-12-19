@@ -42,6 +42,11 @@ test('recordCacheOutcome: only reported-zero moves the streak; a hit resets; dis
     assert.equal(recordCacheOutcome(state, 'p1', { reported: true, cacheReadTokens: undefined }), 'ignored');
     assert.equal(recordCacheOutcome(state, 'p1', null), 'ignored');
     assert.equal(streakFor(state, 'p1'), 0);
+    // a count the provider left empty is not a miss: Number(null) is 0, which
+    // used to read as "reported zero" and move the streak
+    assert.equal(recordCacheOutcome(state, 'p1', { reported: true, cacheReadTokens: null }), 'ignored');
+    assert.equal(recordCacheOutcome(state, 'p1', { reported: true, cacheReadTokens: '' }), 'ignored');
+    assert.equal(streakFor(state, 'p1'), 0);
     // missing provider id → ignored
     assert.equal(recordCacheOutcome(state, '', { reported: true, cacheReadTokens: 0 }), 'ignored');
     // feature off → ignored even on a clear miss
