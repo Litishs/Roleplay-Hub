@@ -1,0 +1,91 @@
+// Type island guard (arch slimming B0): jsconfig.json `include` is the list
+// of source files the type checker looks at. The list only grows — a module
+// leaves the island by mistake far more easily than it joins on purpose, so
+// the pinned table below has to match `include` exactly.
+//
+// The island deliberately excludes app.mjs, the dependency-bag composables
+// and every .vue file; a third test keeps those names out of `include`.
+import { access, readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { dirname, join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+// Pinned island membership. Add a file here in the same commit that adds it
+// to jsconfig.json; nothing may be removed without a maintainer decision.
+const PINNED_ISLAND = [
+    'src/modules/active-tools-definitions.mjs',
+    'src/modules/active-tools-format.mjs',
+    'src/modules/active-tools-ui.mjs',
+    'src/modules/active-tools-scan.mjs',
+    'src/modules/memory-utils.mjs',
+    'src/modules/utils.mjs',
+    'src/modules/runtime-policy.mjs'
+];
+const PINNED_DECLARATIONS = ['src/types/globals.d.ts'];
+
+const readIslandConfig = async () => {
+    const raw = await readFile(join(REPO_ROOT, 'jsconfig.json'), 'utf8');
+    // jsconfig.json allows comments; strip them before parsing.
+    const json = raw.replace(/^\s*\/\/.*$/gm, '');
+    return JSON.parse(json);
+};
+
+const exists = (file) => access(join(REPO_ROOT, file)).then(() => true, () => false);
+
+test('the island list in jsconfig.json matches the pinned table', async () => {
+    const config = await readIslandConfig();
+    assert.deepEqual(
+        [...config.include].sort(),
+        [...PINNED_ISLAND, ...PINNED_DECLARATIONS].sort(),
+        'jsconfig.json include drifted from the pinned island table'
+    );
+});
+
+test('every island file exists', async () => {
+    const missing = [];
+    for (const file of [...PINNED_ISLAND, ...PINNED_DECLARATIONS]) {
+        if (!(await exists(file))) missing.push(file);
+    }
+    assert.deepEqual(missing, []);
+});
+
+test('app.mjs, composables and .vue files stay out of the island', async () => {
+    const config = await readIslandConfig();
+    const forbidden = config.include.filter(file => (
+        file === 'src/modules/app.mjs'
+        || file.startsWith('src/composables/')
+        || file.endsWith('.vue')
+    ));
+    assert.deepEqual(forbidden, []);
+});
+
+test('npm run typecheck exits 0', { timeout: 180_000 }, async () => {
+    const result = spawnSync(process.execPath, [
+        join(REPO_ROOT, 'node_modules', 'typescript', 'bin', 'tsc'),
+        '-p', 'jsconfig.json'
+    ], { cwd: REPO_ROOT, encoding: 'utf8' });
+    const output = `${result.stdout}${result.stderr}`;
+    assert.equal(result.status, 0, `typecheck failed:\n${output}`);
+});
+
+test('the island is closed under imports (no file is half-checked)', async () => {
+    const config = await readIslandConfig();
+    const island = new Set(config.include.map(file => file.split(sep).join('/')));
+    const outside = [];
+    for (const file of config.include) {
+        if (!file.endsWith('.mjs')) continue;
+        const source = await readFile(join(REPO_ROOT, file), 'utf8');
+        const specifiers = [...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)(['"])([^'"\n]+)\1/g)]
+            .map(match => match[2])
+            .filter(specifier => specifier.startsWith('.'));
+        for (const specifier of specifiers) {
+            const resolved = relative(REPO_ROOT, join(dirname(join(REPO_ROOT, file)), specifier)).split(sep).join('/');
+            if (!island.has(resolved)) outside.push(`${file} -> ${specifier}`);
+        }
+    }
+    assert.deepEqual(outside, [], 'island files import source that is not in the island');
+});

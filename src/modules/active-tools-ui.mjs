@@ -25,6 +25,11 @@ export const createActiveToolUi = (toolCall, initialStatus = 'queued') => ({
     error: ''
 });
 
+/**
+ * @param {any} message
+ * @param {any[]} toolCalls
+ * @returns {any[]}
+ */
 export const appendActiveToolCallsToAssistant = (message, toolCalls) => {
     if (!message || !Array.isArray(toolCalls) || toolCalls.length === 0) return [];
     if (!Array.isArray(message.toolCalls)) message.toolCalls = [];
@@ -79,7 +84,17 @@ export const upsertPendingActiveToolCallToAssistant = (message, toolCall) => {
     return toolUi;
 };
 
+/**
+ * @param {any} message
+ * @param {any[]} toolCalls
+ * @param {any} [options]
+ * @returns {any[]}
+ */
 export const attachActiveToolCallsToAssistant = (message, toolCalls, options = {}) => {
+    // `options` is passed along but never read: appendActiveToolCallsToAssistant
+    // takes it for signature symmetry only (locked by the "accepts a third
+    // argument" test). The directive expires if that ever changes.
+    // @ts-expect-error third argument is accepted and ignored
     const toolUis = appendActiveToolCallsToAssistant(message, toolCalls, options);
     if (toolUis.length === 0) return [];
     stripActiveToolCallsFromAssistant(message, toolCalls);

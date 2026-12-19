@@ -62,6 +62,32 @@ export const ACTIVE_TOOL_TAVILY_SEARCH_DEPTH = 'advanced';
 
 export const ACTIVE_TOOL_TAVILY_EXTRACT_MAX_URLS = ACTIVE_TOOL_DEFAULT_RESULT_COUNT;
 
+/**
+ * A tool definition as stored and as normalizeActiveTool returns it. The id,
+ * type and callName decide how the pipeline dispatches the call; the two
+ * optional fields only exist on the web tool and on plugin tools.
+ *
+ * @typedef {Object} ActiveTool
+ * @property {string} id
+ * @property {string} name
+ * @property {boolean} enabled
+ * @property {string} type
+ * @property {string} callName
+ * @property {number} resultCount
+ * @property {number} resultCountVersion
+ * @property {string} description
+ * @property {string} displayDescription
+ * @property {string} [tavilyApiKey]
+ * @property {string} [pluginId]
+ */
+
+/**
+ * A tool definition read from storage, where every field is optional and of
+ * an unknown shape until it has been normalized.
+ *
+ * @typedef {Record<string, any>} RawActiveTool
+ */
+
 export const createDefaultActiveTool = () => ({
     id: 'tool_memory',
     name: '记忆账本主动检索',
@@ -118,10 +144,25 @@ export const normalizeActiveToolCallName = (value) => {
 export const normalizeActiveToolBaseCallName = (value) => normalizeActiveToolCallName(value)
     .replace(/_(?:add|cover)$/i, '');
 
-export const getActiveToolResultCountMin = () => ACTIVE_TOOL_MIN_RESULT_COUNT;
+/**
+ * The count bounds are the same for every tool type today; the argument is
+ * kept so a per-type bound can be added without touching the call sites.
+ *
+ * @param {{ type?: string }} [_options]
+ * @returns {number}
+ */
+export const getActiveToolResultCountMin = (_options) => ACTIVE_TOOL_MIN_RESULT_COUNT;
 
-export const getActiveToolResultCountMax = () => ACTIVE_TOOL_MAX_RESULT_COUNT;
+/**
+ * @param {{ type?: string }} [_options]
+ * @returns {number}
+ */
+export const getActiveToolResultCountMax = (_options) => ACTIVE_TOOL_MAX_RESULT_COUNT;
 
+/**
+ * @param {RawActiveTool} [tool]
+ * @returns {ActiveTool | null}
+ */
 export const normalizeActiveTool = (tool = {}) => {
     // Anything that is not a tool object is dropped by the callers' filter
     // instead of taking the whole stored list down with a TypeError.
