@@ -3,8 +3,46 @@
 import { FACT_KIND_CHARACTER, FACT_KIND_PLOT } from './memory-ledger.mjs';
 
 // ---- Extracted from app.mjs setup() (Phase 2.3 utility extraction) ----
+
+/**
+ * Number of code points in a text (astral characters such as emoji count as
+ * one, unlike String.length).
+ *
+ * @param {unknown} text Coerced with String(); a falsy value counts as 0.
+ * @returns {number}
+ */
 export const getTimelineCharCount = (text) => Array.from(String(text || '')).length;
 
+/**
+ * A memory fact as the older timeline UI shapes it, keyed by `kind`. Not the
+ * same shape as the ledger's own rows (see MemoryFact below): this is the
+ * per-kind display record. Every field is optional because each kind reads a
+ * different subset and the function tolerates missing ones.
+ *
+ * @typedef {Object} TimelineMemoryFact
+ * @property {'entity'|'relation'|'event'|'state'|'plot'|'quote'|'arc'|'audit'|'meta'|string} kind
+ * @property {string} [name] entity
+ * @property {string} [from] relation
+ * @property {string} [to] relation
+ * @property {string} [relKind] relation
+ * @property {number|string} [sourceTurn] event
+ * @property {string} [summary] event, plot
+ * @property {string} [subject] state
+ * @property {string} [aspect] state
+ * @property {string} [value] state
+ * @property {string} [speaker] quote
+ * @property {string} [text] quote
+ * @property {number|string} [startTurn] arc
+ * @property {number|string} [endTurn] arc
+ * @property {string} [action] audit
+ */
+
+/**
+ * One-line preview of a fact, in the wording its kind calls for.
+ *
+ * @param {TimelineMemoryFact|null|undefined} fact
+ * @returns {string} Empty for a missing fact or an unknown kind.
+ */
 export const factPreviewText = (fact) => {
             if (!fact) return '';
             switch (fact.kind) {
@@ -31,6 +69,13 @@ export const factPreviewText = (fact) => {
             }
         };
 
+/**
+ * Pulls search terms out of a query: lower-cased latin/number tokens and
+ * Han n-grams of 1 to 4 characters, longest grams first, stop words dropped.
+ *
+ * @param {unknown} text Coerced with String(); a falsy value yields no terms.
+ * @returns {string[]} De-duplicated, at most 60 terms.
+ */
 export const extractVectorQueryTerms = (text) => {
             const normalized = String(text || '')
                 .replace(/[^\p{Script=Han}A-Za-z0-9_]+/gu, ' ')
@@ -47,7 +92,12 @@ export const extractVectorQueryTerms = (text) => {
             // like "查雪夜的线索" could no longer match the distilled digest
             // that says 雪夜 — recall silently returned nothing. Bigrams are
             // the workhorses on distilled text; longer grams add precision.
+            /** @type {Map<number, Set<string>>} */
             const groups = new Map();
+            /**
+             * @param {string} term
+             * @param {number} size
+             */
             const addTerm = (term, size) => {
                 if (!term || stopTerms.has(term)) return;
                 if (!groups.has(size)) groups.set(size, new Set());
@@ -74,6 +124,9 @@ export const extractVectorQueryTerms = (text) => {
                 }
             });
 
+            // Filled inside a callback, where the element type cannot be
+            // inferred from the pushes.
+            /** @type {string[]} */
             const ordered = [];
             [9, 4, 3, 2, 1].forEach(size => {
                 const group = groups.get(size);
@@ -83,17 +136,44 @@ export const extractVectorQueryTerms = (text) => {
             return Array.from(new Set(ordered)).slice(0, TOTAL_LIMIT);
         };
 
+/**
+ * Identity key for a classic memory: the ids of the assistant messages it
+ * covers, or the turn number when there are none.
+ *
+ * @param {unknown} sourceAssistantIds Used only when it is an array; falsy
+ *   entries are dropped.
+ * @param {number} [turn] Fallback key `turn:<n>` when no ids remain.
+ * @returns {string}
+ */
 export const getClassicMemoryKey = (sourceAssistantIds, turn = 0) => {
             const ids = Array.isArray(sourceAssistantIds) ? sourceAssistantIds.filter(Boolean) : [];
             return ids.length > 0 ? ids.join('|') : `turn:${Number(turn) || 0}`;
         };
 
+/**
+ * Collapses runs of blank lines and trims a text to a length, marking a cut
+ * with an ellipsis.
+ *
+ * @param {unknown} text Coerced with String(); a falsy value reads as empty.
+ * @param {number} [maxLength] Upper bound; the ellipsis is appended past
+ *   it when a cut is made.
+ * @returns {string}
+ */
 export const trimMemoryText = (text, maxLength = 1800) => {
             const cleanText = String(text || '').replace(/\n{3,}/g, '\n\n').trim();
             if (cleanText.length <= maxLength) return cleanText;
             return `${cleanText.slice(0, maxLength)}...`;
         };
 
+/**
+ * Snaps a setting value onto an even number inside a range.
+ *
+ * @param {unknown} value Coerced with Number().
+ * @param {number} min Lower bound.
+ * @param {number} max Upper bound.
+ * @param {number} fallback Returned when `value` is not a finite number.
+ * @returns {number}
+ */
 export const normalizeKeepFloors = (value, min, max, fallback) => {
             const floors = Number(value);
             if (!Number.isFinite(floors)) return fallback;

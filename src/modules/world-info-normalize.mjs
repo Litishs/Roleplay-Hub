@@ -64,6 +64,15 @@ export const normalizeWorldInfoEntry = (entry, systemWorldInfoNames) => {
             delete mergedEntry.extensions; // Clean up
 
             // Helper to safely convert values to boolean
+            /**
+             * The strings 'true' and 'false' are read as booleans (in any
+             * letter case); a missing value gives the default; anything else
+             * goes by its truthiness.
+             *
+             * @param {unknown} value
+             * @param {boolean} defaultValue
+             * @returns {boolean}
+             */
             const toBoolean = (value, defaultValue) => {
                 if (value === undefined || value === null) return defaultValue;
                 if (typeof value === 'string') {
@@ -74,6 +83,14 @@ export const normalizeWorldInfoEntry = (entry, systemWorldInfoNames) => {
             };
 
             // Helper to safely convert values to number
+            /**
+             * A missing value, an empty string or one that is not a number
+             * gives the default.
+             *
+             * @param {unknown} value
+             * @param {number | null} defaultValue null means "not set".
+             * @returns {number | null}
+             */
             const toNumber = (value, defaultValue) => {
                 if (value === undefined || value === null || value === '') return defaultValue;
                 const num = Number(value);
@@ -105,6 +122,7 @@ export const normalizeWorldInfoEntry = (entry, systemWorldInfoNames) => {
             const stPos = mergedEntry.position;
             const validPositions = ['system_top', 'global_note', 'before_char', 'after_char', 'at_depth', 'user_top', 'assistant_top'];
 
+            /** @type {Record<string, WorldInfoPosition>} */
             const posNameMap = {
                 'before_character': 'before_char',
                 'after_character': 'after_char',
@@ -153,6 +171,14 @@ export const normalizeWorldInfoEntry = (entry, systemWorldInfoNames) => {
 
             // Explicitly handle mapped fields to ensure extensions override correctly
             // Extensions often use snake_case while we prefer camelCase or vice versa in some legacy
+            /**
+             * The first of the field names that is set on the entry, or the
+             * default when none of them is.
+             *
+             * @param {string[]} keys Field names to try, in order.
+             * @param {unknown} defaultValue
+             * @returns {any}
+             */
             const getValue = (keys, defaultValue) => {
                 for (const key of keys) {
                     if (mergedEntry[key] !== undefined && mergedEntry[key] !== null) {

@@ -42,8 +42,22 @@
     // Detected material tier ('glass' | 'acrylic' | 'solid'), written once by
     // glass-lens.mjs. Kept outside the frozen limits object because it is a
     // measurement rather than policy: diagnostics and the settings row read it.
+
+    /**
+     * Material tier ids the app distinguishes: 'glass' | 'acrylic' | 'solid'.
+     *
+     * @typedef {'glass'|'acrylic'|'solid'} MaterialTierId
+     */
+
+    /** @type {{ tier: MaterialTierId }} */
     const materialEffects = { tier: 'solid' };
 
+    /**
+     * Record the detected material tier. Unknown values fall back to 'solid'.
+     *
+     * @param {unknown} tier
+     * @returns {MaterialTierId}
+     */
     const setMaterialTier = (tier) => {
         materialEffects.tier = tier === 'glass' || tier === 'acrylic' ? tier : 'solid';
         return materialEffects.tier;
@@ -51,6 +65,33 @@
 
     // 把 settings 里的秒为单位的超时配置解析为 guard 用的毫秒组。
     // 缺失/非法字段回退默认值，全部值 clamp 在 [min, max] 区间。
+    /**
+     * Per-phase chat request timeouts in milliseconds, already clamped into
+     * the [requestTimeoutMinSeconds, requestTimeoutMaxSeconds] band.
+     *
+     * @typedef {Object} RequestTimeouts
+     * @property {number} firstByteMs
+     * @property {number} firstTokenMs
+     * @property {number} streamIdleMs
+     * @property {number} totalMs
+     */
+
+    /**
+     * The chat-parameter settings resolveRequestTimeouts reads. Every field is
+     * in seconds; a missing or non-finite value falls back to the default.
+     *
+     * @typedef {Object} RequestTimeoutSettings
+     * @property {number} [requestFirstByteTimeout]
+     * @property {number} [requestFirstTokenTimeout]
+     * @property {number} [requestStreamIdleTimeout]
+     * @property {number} [requestTotalTimeout]
+     */
+
+    /**
+     * @param {unknown} value
+     * @param {number} fallbackSeconds
+     * @returns {number}
+     */
     const clampTimeoutSeconds = (value, fallbackSeconds) => {
         const number = Number(value);
         if (!Number.isFinite(number)) return fallbackSeconds;
@@ -60,6 +101,10 @@
         );
     };
 
+    /**
+     * @param {RequestTimeoutSettings} [settings]
+     * @returns {RequestTimeouts}
+     */
     const resolveRequestTimeouts = (settings = {}) => {
         const defaults = limits.requestTimeout;
         const firstByteSeconds = clampTimeoutSeconds(settings?.requestFirstByteTimeout, defaults.firstByteMs / 1000);
@@ -74,16 +119,35 @@
         };
     };
 
+    /**
+     * Small bounded map with least-recently-used eviction. Both reads and
+     * writes move a key to the most-recently-used position.
+     *
+     * @template TKey
+     * @template TValue
+     */
     class LruCache {
+        /**
+         * @param {number} maximumSize
+         */
         constructor(maximumSize) {
             this.maximumSize = Math.max(1, Number(maximumSize) || 1);
+            /** @type {Map<TKey, TValue>} */
             this.values = new Map();
         }
 
         get size() { return this.values.size; }
 
+        /**
+         * @param {TKey} key
+         * @returns {boolean}
+         */
         has(key) { return this.values.has(key); }
 
+        /**
+         * @param {TKey} key
+         * @returns {TValue|undefined}
+         */
         get(key) {
             if (!this.values.has(key)) return undefined;
             const value = this.values.get(key);
@@ -92,6 +156,11 @@
             return value;
         }
 
+        /**
+         * @param {TKey} key
+         * @param {TValue} value
+         * @returns {this}
+         */
         set(key, value) {
             if (this.values.has(key)) this.values.delete(key);
             this.values.set(key, value);
@@ -104,6 +173,23 @@
         clear() { this.values.clear(); }
     }
 
+    /**
+     * Inclusive-exclusive window of messages to render, pinned to the end of
+     * the history: the end never passes the newest message and the window is
+     * never larger than limits.chatMaximum or the history itself.
+     *
+     * @typedef {Object} ChatWindow
+     * @property {number} start
+     * @property {number} end
+     * @property {number} limit
+     */
+
+    /**
+     * @param {unknown} total
+     * @param {unknown} requestedStart
+     * @param {unknown} requestedLimit
+     * @returns {ChatWindow}
+     */
     const getChatWindow = (total, requestedStart, requestedLimit) => {
         const safeTotal = Math.max(0, Math.trunc(Number(total) || 0));
         const safeLimit = Math.min(

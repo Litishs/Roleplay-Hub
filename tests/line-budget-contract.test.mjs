@@ -435,6 +435,10 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-20 (arch slimming B2, step 2): app.mjs 11421 → 11246 (−175) — normalizeWorldInfoEntry and parseWorldInfoKeysText moved to world-info-normalize.mjs; the entry normalizer stays in app.mjs as a one-line wrapper bound to the system entry list.
 // 2026-12-20 (arch slimming B2, step 3): app.mjs 11246 → 11220 (−26) — normalizeRegexScript and the systemRegexNames constant moved to regex-normalize.mjs.
 // 2026-12-20 (arch slimming B2, step 4): app.mjs 11220 → 11207 (−13) — CHAT_RUNTIME_ONLY_FIELDS and serializeChatMessage moved to chat-serialize.mjs; the serializer stays in app.mjs as a one-line wrapper that supplies the Vue-aware unwrap.
+// 2026-12-20 (arch slimming B2, noImplicitAny): two modules cross 800 lines
+// from JSDoc alone — memory-ledger.mjs 789 → 1133, utils.mjs 707 → 976. Every
+// added line is a comment (the syntax trees are identical to before, compared
+// with espree), so both are pinned at their measured size rather than split.
 const APP_MJS_LOW_WATER_MARK = 11207;
 const APPROVED_APP_MJS_BUMPS = [];
 
@@ -445,7 +449,9 @@ const BUDGETS = [
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
     ['src/modules/request-diagnostics.mjs', 1174],
+    ['src/modules/memory-ledger.mjs', 1133],
     ['src/components/views/ApiConfigPage.vue', 1133],
+    ['src/modules/utils.mjs', 976],
     ['src/components/views/MemoryPanel.vue', 975],
     ['src/modules/card-utils.mjs', 874],
     ['src/components/chat/MessageList.vue', 858],
@@ -478,7 +484,9 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],
         ['src/modules/request-diagnostics.mjs', 1174],
+        ['src/modules/memory-ledger.mjs', 1133],
         ['src/components/views/ApiConfigPage.vue', 1133],
+        ['src/modules/utils.mjs', 976],
         ['src/components/views/MemoryPanel.vue', 975],
         ['src/modules/card-utils.mjs', 874],
         ['src/components/chat/MessageList.vue', 858],

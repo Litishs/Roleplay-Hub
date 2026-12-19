@@ -36,6 +36,13 @@ export const ACTIVE_TOOL_REMINDERS = Object.freeze({
     [ACTIVE_TOOL_AGGRESSIVENESS_ADAPTIVE]: '上下文足够时直接回复；信息不完整、可能遗忘，或工具结果明显能提升准确性时再调用工具。'
 });
 
+/**
+ * Only one of the three option values is kept; every other input (including
+ * an empty or missing one) answers the adaptive level.
+ *
+ * @param {string} [value]
+ * @returns {string}
+ */
 export const normalizeActiveToolAggressiveness = (value) => (
     ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS.some(option => option.value === value)
         ? value
@@ -88,6 +95,31 @@ export const ACTIVE_TOOL_TAVILY_EXTRACT_MAX_URLS = ACTIVE_TOOL_DEFAULT_RESULT_CO
  * @typedef {Record<string, any>} RawActiveTool
  */
 
+/**
+ * A parsed tool call as the scanner (active-tools-scan.mjs) hands it to the UI
+ * model and the pipeline: which tool, which of its two tags, and what was
+ * written after the colon. The UI helpers (active-tools-format.mjs,
+ * active-tools-ui.mjs) only need part of the tool, so the field is typed as
+ * the subset they read; the scanner always passes a full ActiveTool. The two
+ * offsets match ActiveToolCallLike in utils.mjs, so a parsed call can go
+ * straight to the text stripping helpers.
+ *
+ * @typedef {Object} ActiveToolCallInput
+ * @property {{ id?: string, type?: string, resultCount?: number, name?: string, callName?: string }} [tool]
+ * @property {string} [callLabel] The add or cover tag name that was matched.
+ * @property {string} [mode] 'add' or 'cover'.
+ * @property {string} [query]
+ * @property {string} [raw] The tag with its reason prefix, as removed from the text.
+ * @property {string} [toolRaw]
+ * @property {string} [reason]
+ * @property {number | null} index Offset of the call in the original text.
+ * @property {number | null} mainIndex Offset of the call in the text without its reason prefix.
+ * @property {boolean} [pending] Only set on the call found by findPendingActiveToolCallInText.
+ */
+
+/**
+ * @returns {ActiveTool}
+ */
 export const createDefaultActiveTool = () => ({
     id: 'tool_memory',
     name: '记忆账本主动检索',
@@ -100,6 +132,9 @@ export const createDefaultActiveTool = () => ({
     displayDescription: ACTIVE_TOOL_DEFAULT_DISPLAY_DESCRIPTION
 });
 
+/**
+ * @returns {ActiveTool}
+ */
 export const createDefaultGrepTool = () => ({
     id: 'tool_grep',
     name: '关键词检索',
@@ -112,6 +147,9 @@ export const createDefaultGrepTool = () => ({
     displayDescription: ACTIVE_TOOL_GREP_DEFAULT_DISPLAY_DESCRIPTION
 });
 
+/**
+ * @returns {ActiveTool}
+ */
 export const createDefaultWebTool = () => ({
     id: 'tool_web',
     name: 'Tavily 联网搜索',
@@ -125,12 +163,24 @@ export const createDefaultWebTool = () => ({
     tavilyApiKey: ''
 });
 
+/**
+ * Fresh objects on every call, so a caller may edit the list freely.
+ *
+ * @returns {ActiveTool[]}
+ */
 export const getDefaultActiveToolDefinitions = () => [
     createDefaultActiveTool(),
     createDefaultGrepTool(),
     createDefaultWebTool(),
 ];
 
+/**
+ * Reads the name out of a whole tag (`<tool_memory_add:...>`) or of a bare
+ * name; an empty result answers the memory tool's base name.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
 export const normalizeActiveToolCallName = (value) => {
     const raw = String(value || '').trim();
     const matched = raw.match(/^<\s*([^:\s>]+)\s*:/);
@@ -141,6 +191,13 @@ export const normalizeActiveToolCallName = (value) => {
         .trim() || 'tool_memory';
 };
 
+/**
+ * Same as normalizeActiveToolCallName, then without the trailing `_add` /
+ * `_cover` mode suffix.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
 export const normalizeActiveToolBaseCallName = (value) => normalizeActiveToolCallName(value)
     .replace(/_(?:add|cover)$/i, '');
 
@@ -217,6 +274,7 @@ export const normalizeActiveTool = (tool = {}) => {
         && (!Number.isFinite(resultCount) || Math.round(resultCount) <= ACTIVE_TOOL_MIN_RESULT_COUNT || Math.round(resultCount) === 10)) {
         normalizedResultCount = ACTIVE_TOOL_DEFAULT_RESULT_COUNT;
     }
+    /** @type {ActiveTool} */
     const normalized = {
         id: isDefaultTool ? fallback.id : (tool.id || generateUUID()),
         name: isDefaultTool ? fallback.name : (String(tool.name || fallback.name).trim() || fallback.name),
@@ -237,22 +295,51 @@ export const normalizeActiveTool = (tool = {}) => {
     return normalized;
 };
 
+/**
+ * Stored tools are checked before normalization too, so every field is
+ * optional and the whole tool may be missing.
+ *
+ * @param {?{ type?: string, callName?: string }} [tool]
+ * @returns {boolean}
+ */
 export const isMemoryActiveTool = (tool) => tool?.type === ACTIVE_TOOL_MEMORY_TYPE
     || tool?.type === 'vector_memory'
     || normalizeActiveToolBaseCallName(tool?.callName) === 'tool_memory';
 
+/**
+ * @param {?{ type?: string, callName?: string }} [tool]
+ * @returns {boolean}
+ */
 export const isKeywordActiveTool = (tool) => tool?.type === ACTIVE_TOOL_KEYWORD_TYPE
     || normalizeActiveToolBaseCallName(tool?.callName) === 'tool_grep';
 
+/**
+ * @param {?{ type?: string, callName?: string, id?: string, name?: string }} [tool]
+ * @returns {boolean}
+ */
 export const isWebActiveTool = (tool) => tool?.type === ACTIVE_TOOL_WEB_TYPE
     || normalizeActiveToolBaseCallName(tool?.callName) === 'tool_web'
     || ['tool_web', 'tool_web_add', 'tool_web_cover'].includes(tool?.id)
     || /tavily|联网搜索/i.test(String(tool?.name || ''));
 
+/**
+ * @param {?{ type?: string, pluginId?: string }} [tool]
+ * @returns {boolean}
+ */
 export const isPluginActiveTool = (tool) => tool?.type === 'plugin' && !!tool?.pluginId;
 
+/**
+ * @param {?{ displayDescription?: string }} [tool]
+ * @returns {string}
+ */
 export const getActiveToolDisplayDescription = (tool) => tool?.displayDescription || '暂无说明';
 
+/**
+ * The add and cover tag names for a tool, both built on its base call name.
+ *
+ * @param {?{ callName?: string }} [tool]
+ * @returns {{ add: string, cover: string }}
+ */
 export const getActiveToolCallLabels = (tool) => {
     const baseCallName = normalizeActiveToolBaseCallName(tool?.callName || 'tool_memory');
     return {

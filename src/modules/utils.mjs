@@ -1,5 +1,10 @@
 import { RPHRuntimePolicy } from './runtime-policy.mjs';
 
+/**
+ * A version-4 shaped random id built from Math.random (not cryptographic).
+ *
+ * @returns {string}
+ */
 const generateUUID = () => {
                     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
                         var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
@@ -15,10 +20,31 @@ const generateUUID = () => {
 //  - 持久层：只收「已完成」的文本（LRU 有界），命中率高且总量可控；
 //  - 易失层：单槽，服务生成中的消息。MessageList 一次渲染里会对同一条消息调用 3~5 次
 //    parseCot，单槽就够消掉这些重复，而且天然不累积。
+/**
+ * What parseCot splits an assistant reply into.
+ *
+ * @typedef {Object} ParseCotResult
+ * @property {string} cot Chain-of-thought text with "<" escaped outside code spans; '' when there is none.
+ * @property {string} main Visible body with the chain-of-thought and a trailing system-directive block removed.
+ * @property {string} sys Text of the trailing system-directive block; '' when there is none.
+ * @property {boolean} isFinished False while an opening tag is still waiting for its closing tag.
+ */
+
 const parseCotCache = new RPHRuntimePolicy.LruCache(RPHRuntimePolicy.limits.parseCotCache);
+/** @type {string | null} */
 let volatileParseCotKey = null;
+/** @type {ParseCotResult | null} */
 let volatileParseCotValue = null;
 
+/**
+ * Splits an assistant reply into its chain of thought and visible body.
+ * Finished texts are cached by their full text; a text that is still being
+ * streamed (cacheable false) shares one single-slot cache instead.
+ *
+ * @param {string} text
+ * @param {boolean} [cacheable=true] Set to false while the text is still growing.
+ * @returns {ParseCotResult}
+ */
 const parseCot = (text, cacheable = true) => {
     if (!text) return { cot: '', main: '', sys: '', isFinished: false };
     if (cacheable) {
@@ -36,7 +62,12 @@ const parseCot = (text, cacheable = true) => {
     let isFinished = false;
 
     // 提取 CoT 内容并从正文中移除
-    mainContent = mainContent.replace(cotPattern, (match, tag, content) => {
+    mainContent = mainContent.replace(cotPattern, /**
+     * @param {string} match
+     * @param {string} tag
+     * @param {string} content
+     * @returns {string}
+     */ (match, tag, content) => {
         // 对 CoT 的内容中的 < 符号进行转义，防止 DOMPurify 吞掉类似 <动作> 或 <thinking> 的标签
         // 通过跳过 ``` 和 ` 块，保证代码块的正常显示和复制功能
         const parts = content.split(/(```[\s\S]*?```|`[^`]+`)/);
@@ -76,27 +107,67 @@ globalThis.generateUUID = generateUUID;
 globalThis.parseCot = parseCot;
 
 // ---- Extracted from app.mjs setup() (Phase 2.3 utility extraction) ----
+/**
+ * @param {number | string | Date} timestamp
+ * @returns {string}
+ */
 export const formatTokenUsageTime = (timestamp) => new Date(timestamp).toLocaleString('zh-CN', { hour12: false });
 
+/**
+ * Shows a token total in millions; a zero total or zero report count shows as "0".
+ *
+ * @param {number} value
+ * @param {number} reports
+ * @returns {string}
+ */
 export const formatTokenAggregate = (value, reports) => reports > 0 && value > 0
             ? `${Number((value / 1000000).toFixed(2))}M`
             : '0';
 
+/**
+ * @param {number} value
+ * @returns {string}
+ */
 export const formatTokenCount = (value) => Number.isFinite(value) ? value.toLocaleString() : '0';
 
 // Inline panel usage bar: compact "7.18k"-style token counts.
+/**
+ * @param {unknown} value Coerced with Number(); anything that is not a finite positive count shows as "0".
+ * @returns {string}
+ */
 export const formatLatestTokenCount = (value) => {
     const count = Number(value);
     if (!Number.isFinite(count) || count <= 0) return '0';
     return count >= 1000 ? `${(count / 1000).toFixed(2)}k` : String(count);
 };
 
+/**
+ * @param {string} type Record type of a token usage entry.
+ * @returns {'chat' | 'memory' | 'variables'}
+ */
 export const getTokenUsageCategory = (type) => {
             if (['summary', 'embedding'].includes(type)) return 'memory';
             if (type === 'ui_template') return 'variables';
             return 'chat';
         };
 
+/**
+ * The transient capture state the active tool scanner keeps on an assistant
+ * message while a tool call is still being streamed.
+ *
+ * @typedef {Object} ActiveToolCaptureState
+ * @property {boolean} [_activeToolCaptureActive]
+ * @property {string} [_activeToolPendingText]
+ * @property {string} [_activeToolPendingUiId]
+ */
+
+/**
+ * Drops the streaming capture state from a message once its tool call has
+ * been handed over or abandoned. A missing message is ignored.
+ *
+ * @param {ActiveToolCaptureState | null | undefined} message
+ * @returns {void}
+ */
 export const cleanupActiveToolCaptureState = (message) => {
             if (!message) return;
             delete message._activeToolCaptureActive;
@@ -104,6 +175,24 @@ export const cleanupActiveToolCaptureState = (message) => {
             delete message._activeToolPendingUiId;
         };
 
+/**
+ * The fields of an active tool call (as produced by the active tool scanner)
+ * that the text stripping helpers read.
+ *
+ * @typedef {Object} ActiveToolCallLike
+ * @property {string} [raw] Raw source text of the call, removed from the message; read as '' when absent.
+ * @property {number | null} [index] Offset of the call in the original text, when known.
+ * @property {number | null} [mainIndex] Offset of the call in the text without its reason prefix, when known.
+ */
+
+/**
+ * Removes the raw text of each tool call from a text. Calls are removed from
+ * the last one backwards so earlier offsets stay valid.
+ *
+ * @param {unknown} text Coerced with String().
+ * @param {ActiveToolCallLike[]} toolCalls
+ * @returns {string}
+ */
 export const removeActiveToolCallRawsFromText = (text, toolCalls) => {
             let nextText = String(text || '');
             [...toolCalls]
@@ -116,6 +205,16 @@ export const removeActiveToolCallRawsFromText = (text, toolCalls) => {
             return nextText;
         };
 
+/**
+ * Trims an assistant message's content down to what precedes its tool calls,
+ * or removes each call's raw text when no call offset is known, and marks the
+ * message to skip its reveal animation. Does nothing when there is no message
+ * or no call.
+ *
+ * @param {{ content?: unknown, skipReveal?: boolean } | null | undefined} message
+ * @param {ActiveToolCallLike[]} toolCalls
+ * @returns {void}
+ */
 export const stripActiveToolCallsFromAssistant = (message, toolCalls) => {
             if (!message || !Array.isArray(toolCalls) || toolCalls.length === 0) return;
             const originalContent = String(message.content || '');
@@ -133,16 +232,32 @@ export const stripActiveToolCallsFromAssistant = (message, toolCalls) => {
             message.skipReveal = true;
         };
 
+/**
+ * @param {unknown} value Coerced with String().
+ * @returns {string}
+ */
 export const cleanActiveToolCallReason = (value) => String(value || '')
             .replace(/<\/\s*reason\s*>?\s*$/i, '')
             .trim();
 
+/**
+ * @param {unknown} value Coerced with String().
+ * @returns {string}
+ */
 export const escapeRegexText = (value) => String(value || '').replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
 
+/**
+ * @param {unknown} text Coerced with String().
+ * @returns {string} The text without fenced code blocks.
+ */
 export const stripCodeBlocksForToolDetection = (text) => String(text || '')
             .replace(/```[\s\S]*?```/g, '')
             .replace(/~~~[\s\S]*?~~~/g, '');
 
+/**
+ * @param {unknown} value Coerced with String() and trimmed of trailing punctuation.
+ * @returns {string} The absolute http(s) URL, or '' when the value is not one.
+ */
 export const normalizeTavilyExtractUrl = (value) => {
             let text = String(value || '').trim().replace(/[，。；、）)\].,;]+$/g, '');
             if (!text) return '';
@@ -156,6 +271,15 @@ export const normalizeTavilyExtractUrl = (value) => {
             }
         };
 
+/**
+ * Posts a JSON body to a Tavily endpoint with the bearer key.
+ *
+ * @param {string | URL} endpoint
+ * @param {string} apiKey
+ * @param {unknown} body Sent as JSON.
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<{ response: Response, data: any }>} `data` is the parsed body, or {} when it is not JSON.
+ */
 export const requestTavily = async (endpoint, apiKey, body, signal) => {
             const response = await fetch(endpoint, {
                 method: 'POST',
@@ -170,6 +294,14 @@ export const requestTavily = async (endpoint, apiKey, body, signal) => {
             return { response, data };
         };
 
+/**
+ * Shortens a long text to a window around the first matched term; a text of
+ * at most 1400 characters is returned as is.
+ *
+ * @param {unknown} text Coerced with String().
+ * @param {readonly unknown[]} matchedTerms Terms to centre the window on; each is coerced with String().
+ * @returns {string}
+ */
 export const buildKeywordToolSnippet = (text, matchedTerms) => {
             const source = String(text || '').trim();
             if (source.length <= 1400) return source;
@@ -185,6 +317,17 @@ export const buildKeywordToolSnippet = (text, matchedTerms) => {
 
 export const yieldToBrowser = () => new Promise(resolve => setTimeout(resolve, 0));
 
+/**
+ * Runs `worker` over every item with at most `limit` calls in flight. The
+ * results keep the order of the items.
+ *
+ * @template Item
+ * @template Result
+ * @param {readonly Item[]} items
+ * @param {number} limit Values below 1 (or not numeric) run one item at a time.
+ * @param {(item: Item, index: number) => Promise<Result> | Result} worker
+ * @returns {Promise<Result[]>}
+ */
 export const runWithConcurrency = async (items, limit, worker) => {
             const results = new Array(items.length);
             let nextIndex = 0;
@@ -199,6 +342,18 @@ export const runWithConcurrency = async (items, limit, worker) => {
             return results;
         };
 
+/**
+ * Probes an API once and records the outcome in the two given refs.
+ * `status.value` becomes 'checking', then 'connected' or 'error'; `latency.value`
+ * is only written on success.
+ *
+ * @param {{ value: string }} status Ref holding the connection state.
+ * @param {{ value: number }} latency Ref holding the round-trip time in milliseconds.
+ * @param {string} label Used in the warning logged when the probe throws.
+ * @param {(signal: AbortSignal) => Promise<Response>} request The probe; it is aborted after 10 seconds.
+ * @param {(response: Response) => boolean} [isConnected] Defaults to `response.ok`.
+ * @returns {Promise<void>}
+ */
 export const checkConnectionStatus = async (status, latency, label, request, isConnected = response => response.ok) => {
             status.value = 'checking';
             const controller = new AbortController();
@@ -220,6 +375,19 @@ export const checkConnectionStatus = async (status, latency, label, request, isC
             }
         };
 
+/**
+ * Folds a native reasoning block away the first time it appears, unless the
+ * user has already toggled it or it was folded before.
+ *
+ * @param {{
+ *     role?: string,
+ *     reasoning?: string,
+ *     isReasoningOpen?: boolean,
+ *     isReasoningUserToggled?: boolean,
+ *     isReasoningAutoCollapsed?: boolean
+ * } | null | undefined} message
+ * @returns {void}
+ */
 export const collapseNativeReasoning = (message) => {
             if (message && message.role === 'assistant' && typeof message.reasoning === 'string' && message.reasoning.trim()) {
                 if (message.isReasoningUserToggled || message.isReasoningAutoCollapsed) return;
@@ -245,6 +413,10 @@ export const throwApiError = (message) => {
             throw error;
         };
 
+/**
+ * @param {unknown} detail A string is returned as is; anything else is pretty-printed as JSON.
+ * @returns {string}
+ */
 export const stringifyErrorDetail = (detail) => {
             if (detail === null || detail === undefined) return '';
             if (typeof detail === 'string') return detail;
@@ -263,15 +435,27 @@ export const yieldToUi = () => new Promise(resolve => {
             }
         });
 
+/**
+ * @param {unknown} text Coerced with String().
+ * @returns {string}
+ */
 export const stripUiTemplateContextInjection = (text) => String(text || '')
             .replace(/<ui_template_state_context>[\s\S]*?<\/ui_template_state_context>/gi, '')
             .replace(/<ui_template_state_context>[\s\S]*$/gi, '');
 
+/**
+ * @param {unknown} [schema] A string is returned as is; anything else is pretty-printed as JSON.
+ * @returns {string}
+ */
 export const stringifyUiSchema = (schema) => {
             if (!schema) return '';
             return typeof schema === 'string' ? schema : JSON.stringify(schema, null, 2);
         };
 
+/**
+ * @param {{ tagName?: string, type?: string } | null | undefined} el An element-like value; anything without a tag name is not editable.
+ * @returns {boolean} True for text inputs and textareas only.
+ */
 export const isEditableElement = (el) => {
             if (!el || !el.tagName) return false;
             const tag = el.tagName.toLowerCase();
@@ -303,6 +487,14 @@ export const EXECUTABLE_HOST_CHANNEL = 'rph-executable-host';
 // allow-popups-to-escape-sandbox（弹窗脱离沙箱约束）。
 export const EXECUTABLE_FRAME_SANDBOX = 'allow-scripts allow-forms allow-popups allow-modals allow-downloads allow-pointer-lock allow-presentation';
 
+/**
+ * Wraps a card's HTML in a full sandboxed document with the host messaging
+ * shim. A document that already has a head or html tag is decorated in place.
+ *
+ * @param {string} rawHtml
+ * @param {{ transparentBaseline?: boolean }} [options] `transparentBaseline` true keeps the document background transparent (UI template panels).
+ * @returns {string}
+ */
 export const buildExecutableHtmlDocument = (rawHtml, options = {}) => {
             const { transparentBaseline = false } = options;
             const metaViewport = '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">';
@@ -471,10 +663,16 @@ export const buildExecutableHtmlDocument = (rawHtml, options = {}) => {
                 const headRegex = /<head(\s[^>]*)?>/i;
                 const htmlRegex = /<html(\s[^>]*)?>/i;
                 if (headRegex.test(content)) {
-                    return content.replace(headRegex, (match) => match + metaViewport + resetStyle + jqueryScript + scriptShim);
+                    return content.replace(headRegex, /**
+                     * @param {string} match
+                     * @returns {string}
+                     */ (match) => match + metaViewport + resetStyle + jqueryScript + scriptShim);
                 }
                 if (htmlRegex.test(content)) {
-                    return content.replace(htmlRegex, (match) => match + '<head>' + metaViewport + resetStyle + jqueryScript + scriptShim + '</head>');
+                    return content.replace(htmlRegex, /**
+                     * @param {string} match
+                     * @returns {string}
+                     */ (match) => match + '<head>' + metaViewport + resetStyle + jqueryScript + scriptShim + '</head>');
                 }
                 return metaViewport + resetStyle + jqueryScript + scriptShim + content;
             }
@@ -493,10 +691,32 @@ ${content}
 </html>`;
         };
 
+/**
+ * The function returned by debounce: the debounced call plus a flush method.
+ *
+ * @template {any[]} Args A tuple type: the arguments of the wrapped function.
+ * @template Result
+ * @typedef {{ (this: any, ...args: Args): void, flush(): Result | undefined }} DebouncedFunction
+ */
+
+/**
+ * Delays calls to `fn` until `delay` milliseconds have passed without a new
+ * call; only the latest arguments are used. The returned function has a
+ * `flush()` that runs a pending call immediately and returns its result, or
+ * undefined when nothing is pending.
+ *
+ * @template {any[]} Args
+ * @template Result
+ * @param {(...args: Args) => Result} fn
+ * @param {number} delay
+ * @returns {DebouncedFunction<Args, Result>}
+ */
 export const debounce = (fn, delay) => {
+            /** @type {ReturnType<typeof setTimeout> | null | undefined} */
             let timeoutId;
+            /** @type {Args | null} */
             let pendingArgs = null;
-            const debounced = (...args) => {
+            const debounced = /** @type {DebouncedFunction<Args, Result>} */ ((...args) => {
                 pendingArgs = args;
                 clearTimeout(timeoutId);
                 timeoutId = setTimeout(() => {
@@ -504,7 +724,7 @@ export const debounce = (fn, delay) => {
                     pendingArgs = null;
                     fn(...callArgs);
                 }, delay);
-            };
+            });
             // Run a pending invocation immediately and cancel the timer. Used
             // by the background flush (flushAllPendingWrites): anything still
             // inside the debounce window is lost if Android kills the WebView
@@ -530,6 +750,10 @@ export const isDesktopSidebarViewport = () => window.matchMedia('(min-width: 768
 // app.mjs keeps zero direct matchMedia calls (motion singleton rule).
 export const isDragSortViewport = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 640px)').matches;
 
+/**
+ * @param {...unknown} values
+ * @returns {number | null}
+ */
 export const readUsageNumber = (...values) => {
             for (const value of values) {
                 const number = Number(value);
@@ -620,6 +844,10 @@ export const normalizeApiUsage = (usage) => {
 
 export const isDatabaseClosingError = () => false;
 
+/**
+ * @param {Uint8Array | ArrayBufferView} bytes A typed-array view over the bytes to encode.
+ * @returns {string}
+ */
 export const bytesToBase64 = (bytes) => {
             const source = bytes instanceof Uint8Array
                 ? bytes
@@ -632,6 +860,19 @@ export const bytesToBase64 = (bytes) => {
             return btoa(binary);
         };
 
+/**
+ * The part of a conversation-turn snapshot (built by app.mjs's
+ * buildConversationTurnSnapshot) that turn lookup reads.
+ *
+ * @typedef {Object} ConversationTurnSnapshotLike
+ * @property {Array<{ turn: number, sourceIndexes?: number[], endIndex: number }>} [turns]
+ */
+
+/**
+ * @param {ConversationTurnSnapshotLike | null | undefined} snapshot
+ * @param {number} index Index of a message in the snapshot's messages.
+ * @returns {number} The 1-based turn number; when no turn lists the index, one past the turns that end before it.
+ */
 export const getConversationTurnAtIndexFromSnapshot = (snapshot, index) => {
             if (!Number.isFinite(index) || index < 0) return null;
             const turns = Array.isArray(snapshot?.turns) ? snapshot.turns : [];
@@ -641,6 +882,11 @@ export const getConversationTurnAtIndexFromSnapshot = (snapshot, index) => {
             return previousTurns + 1;
         };
 
+/**
+ * @param {unknown} text Coerced with String().
+ * @param {number} [spaces=0]
+ * @returns {string}
+ */
 export const indentXmlText = (text, spaces = 0) => {
             const prefix = ' '.repeat(Math.max(0, spaces));
             return String(text || '')
@@ -649,21 +895,40 @@ export const indentXmlText = (text, spaces = 0) => {
                 .join('\n');
         };
 
+/**
+ * @param {unknown} value Coerced with String(); null and undefined become ''.
+ * @returns {string}
+ */
 export const escapeXmlText = (value) => String(value ?? '')
             .replace(/&/g, '&amp;')
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;');
 
+/**
+ * @param {unknown} value Coerced with String(); null and undefined become ''.
+ * @returns {string}
+ */
 export const escapeXmlAttribute = (value) => String(value ?? '')
             .replace(/&/g, '&amp;')
             .replace(/"/g, '&quot;')
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;');
 
+/**
+ * @param {unknown} role Compared as a string; anything that is not one of the three role names gives 'system'.
+ * @returns {'system' | 'user' | 'assistant'}
+ */
 export const normalizePresetRole = (role) => (
-            ['system', 'user', 'assistant'].includes(role) ? role : 'system'
+            ['system', 'user', 'assistant'].includes(/** @type {string} */ (role)) ? (/** @type {'system' | 'user' | 'assistant'} */ (role)) : 'system'
         );
 
+/**
+ * Estimates token count from character and word counts (CJK characters,
+ * ASCII words and other characters are weighted differently).
+ *
+ * @param {unknown} text Coerced with String().
+ * @returns {number}
+ */
 export const estimateTokens = (text) => {
             const source = String(text || '');
             if (!source) return 0;
@@ -680,6 +945,10 @@ export const isMobileViewport = () => (
             || window.innerWidth <= 768
         );
 
+/**
+ * @param {HTMLElement | null | undefined} element A textarea or any other styled element; anything without those fields is ignored.
+ * @returns {void}
+ */
 export const resizeChatInputElement = (element) => {
             if (!element) return;
             if (element.tagName === 'TEXTAREA') {

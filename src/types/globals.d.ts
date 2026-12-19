@@ -28,6 +28,8 @@ declare global {
         RPHCacheAdaptiveTier: RPHCacheAdaptiveTierModule;
         RPHRequestDiagnostics: RPHRequestDiagnosticsGlobal | undefined;
         RPHStorage: RPHStorageGlobal | undefined;
+        generateUUID: typeof import('../modules/utils.mjs').generateUUID;
+        parseCot: typeof import('../modules/utils.mjs').parseCot;
     }
 
     // ---- Globals assembled at runtime outside the island ------------------------
@@ -78,6 +80,12 @@ declare global {
     var RPHCacheAdaptiveTier: RPHCacheAdaptiveTierModule;
     var RPHRequestDiagnostics: RPHRequestDiagnosticsGlobal | undefined;
     var RPHStorage: RPHStorageGlobal | undefined;
+
+    // ---- Standalone functions a module attaches for console and card use -------
+    // utils.mjs publishes two of its exports as bare globals.
+
+    var generateUUID: typeof import('../modules/utils.mjs').generateUUID;
+    var parseCot: typeof import('../modules/utils.mjs').parseCot;
 
     // ---- UMD libraries loaded by index.html <script defer> ----------------------
     // Removed together with the three script tags when D1 turns them into ESM
