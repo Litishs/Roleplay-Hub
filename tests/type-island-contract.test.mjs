@@ -71,6 +71,17 @@ test('app.mjs, composables and .vue files stay out of the island', async () => {
     assert.deepEqual(forbidden, []);
 });
 
+test('the island disallows implicit any', async () => {
+    // With implicit any allowed, a parameter without a type is `any`, and a
+    // misspelled property read on anything that flows from it passes silently
+    // (found in B0: only a typedef made it an error). Turning this off would
+    // quietly take the teeth out of the check, so the flag is pinned.
+    const config = await readIslandConfig();
+    assert.equal(config.compilerOptions.noImplicitAny, true);
+    assert.equal(config.compilerOptions.checkJs, true);
+    assert.equal(config.compilerOptions.noEmit, true);
+});
+
 test('npm run typecheck exits 0', { timeout: 180_000 }, async () => {
     const result = spawnSync(process.execPath, [
         join(REPO_ROOT, 'node_modules', 'typescript', 'bin', 'tsc'),

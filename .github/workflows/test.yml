@@ -34,6 +34,12 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Type-checks the files listed in jsconfig.json (the "type island").
+      # The island is a contract test away from growing, so a pushed commit
+      # that breaks a type it already checks is caught here.
+      - name: Typecheck
+        run: npm run typecheck
+
       # vite build 不到 1 秒，却能在 CI 里直接拦住 MISSING_EXPORT / 断裂 import
       # 这类契约测试未必覆盖的提交错误（本次评审里的 utils.mjs 漏提交即属此类）。
       - name: Build JS bundle
