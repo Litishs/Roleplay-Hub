@@ -85,6 +85,12 @@ export const formatActiveToolErrorContext = (tool, query, err, mode = 'add') => 
     );
 };
 
+/**
+ * @param {any[]} items
+ * @param {string} tagName
+ * @param {(item: any) => string[]} [getExtraAttributes]
+ * @returns {string}
+ */
 export const formatWebResultItems = (items, tagName, getExtraAttributes = () => []) => items.map(item => {
     const attributes = [
         `index="${escapeXmlAttribute(item.index || '')}"`,
@@ -100,6 +106,20 @@ export const formatWebResultItems = (items, tagName, getExtraAttributes = () => 
     ].filter(Boolean).join('\n');
 }).join('\n\n');
 
+/**
+ * The web tool hands back its result list with extra members hung on the
+ * same array (response time, mode, the pages Extract could not read).
+ *
+ * @typedef {any[] & { tavilyResponseTime?: number, tavilyMode?: string, tavilyFailedResults?: any[] }} WebToolResults
+ */
+
+/**
+ * @param {any} tool
+ * @param {string} query
+ * @param {WebToolResults} results
+ * @param {string} [mode]
+ * @returns {string}
+ */
 export const formatActiveToolResultContext = (tool, query, results, mode = 'add') => {
     const title = escapeXmlAttribute(tool?.name || '工具');
     const modeValue = mode === 'cover' ? 'cover' : 'add';

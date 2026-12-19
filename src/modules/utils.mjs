@@ -228,8 +228,19 @@ export const collapseNativeReasoning = (message) => {
             }
         };
 
+/**
+ * The flag is what tells a caller that the error came from the API rather
+ * than from the app itself.
+ *
+ * @typedef {Error & { isApiError: boolean }} ApiError
+ */
+
+/**
+ * @param {string} message
+ * @returns {never}
+ */
 export const throwApiError = (message) => {
-            const error = new Error(message);
+            const error = /** @type {ApiError} */ (new Error(message));
             error.isApiError = true;
             throw error;
         };
