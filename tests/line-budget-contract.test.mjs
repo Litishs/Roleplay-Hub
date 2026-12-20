@@ -443,11 +443,12 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // and the isDatabaseClosingError stub, neither of which had a caller, are removed.
 // 2026-12-20 (arch slimming B2, dead-code ruling): app.mjs 11207 → 11206 (−1) — the isDatabaseClosingError stub always returned false, so its line in isRetryableChatStorageError was dead; the stub is gone from utils.mjs too.
 // 2026-12-20 (arch slimming D1): app.mjs 11206 → 11202 (−4) — marked, DOMPurify and Sortable are module imports now, so the guards for a missing global and the unsanitized fallback in renderReleaseNotesHtml are gone.
-const APP_MJS_LOW_WATER_MARK = 11202;
+// 2026-12-20 (regex first-visit drag fix): app.mjs 11202 → 11174 (−28) — the flat-list drag wiring (initializeSortableList) moved to flat-list-sortable.mjs, where it waits for the list instead of trying once on the next tick; app.mjs keeps the one-line call.
+const APP_MJS_LOW_WATER_MARK = 11174;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11202],
+    ['src/modules/app.mjs', 11174],
     ['assets/css/styles.css', 7027],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -482,7 +483,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11202],
+        ['src/modules/app.mjs', 11174],
         ['assets/css/styles.css', 7027],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],

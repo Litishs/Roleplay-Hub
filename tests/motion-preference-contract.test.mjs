@@ -26,16 +26,21 @@ test('motion-preference module exposes the singleton API and global mount', asyn
 test('matchMedia lives only inside the singleton (no scattered calls)', async () => {
   const app = await read('src/modules/app.mjs');
   assert.doesNotMatch(app, /matchMedia\(/);
+  const flatSortable = await read('src/modules/flat-list-sortable.mjs');
+  assert.doesNotMatch(flatSortable, /matchMedia\(/, 'the flat-list drag wiring asks utils.isDragSortViewport, not matchMedia');
   const messageList = await read('src/components/chat/MessageList.vue');
   assert.match(messageList, /import \{ prefersReducedMotion \} from "\.\.\/\.\.\/modules\/motion-preference\.mjs"/);
   const cardOps = await read('src/composables/useCardOperations.mjs');
   assert.match(cardOps, /import \{ prefersReducedMotion \} from '\.\.\/modules\/motion-preference\.mjs'/);
 });
 
-test('reduced-motion integration points are wired in app.mjs', async () => {
+test('reduced-motion integration points are wired where the animations run', async () => {
   const app = await read('src/modules/app.mjs');
-  // Sortable reorder easing collapses to 0 under the preference.
-  assert.match(app, /animation: motionDuration\(150\)/);
+  // Sortable reorder easing collapses to 0 under the preference. The flat
+  // lists have been bound in flat-list-sortable.mjs since 2026-12-20.
+  const flatSortable = await read('src/modules/flat-list-sortable.mjs');
+  assert.match(flatSortable, /^import \{ motionDuration \} from '\.\/motion-preference\.mjs';$/m);
+  assert.match(flatSortable, /animation: motionDuration\(150\)/);
   // The executable-card iframe height transition is dropped entirely.
   assert.match(app, /iframe\.style\.transition = prefersReducedMotion\(\) \? 'none' : 'height 0\.2s ease-out'/);
 });
