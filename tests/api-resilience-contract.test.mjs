@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplatePipeline, dataLoaderSource, requestDiagnostics, toolPipeline, apiError] = await Promise.all([
+const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplatePipeline, dataLoaderSource, requestDiagnostics, toolPipeline, apiError, diagnosticsExport] = await Promise.all([
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/chat-request-guard.mjs', import.meta.url), 'utf8'),
@@ -15,7 +15,8 @@ const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplate
     readFile(new URL('../src/composables/useDataLoader.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/request-diagnostics.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8'),
-    readFile(new URL('../src/modules/api-error.mjs', import.meta.url), 'utf8')
+    readFile(new URL('../src/modules/api-error.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../src/composables/useDiagnosticsExport.mjs', import.meta.url), 'utf8')
 ]);
     const _appJs = readFileSync(new URL("../src/modules/app.mjs", import.meta.url), "utf8");
 const [aboutPanelHtml, usagePanelHtml, settingsPanelHtml, _worldInfoHtml] = await Promise.all([
@@ -309,13 +310,14 @@ test('request diagnostics export copies JSON to clipboard', () => {
     // and file-download diagnostics export.  Plan B further exposes a chat-
     // only counter so the original "LLM request count" semantics survives
     // alongside the new "all activities" tally.
-    assert.ok(/const exportRequestDiagnostics = async \(/.test(app));
-    assert.ok(app.includes('const requestDiagnosticsCount = computed'));
-    assert.ok(app.includes('const chatDiagnosticsCount = computed'));
+    // (arch slimming C1: the export orchestration moved to useDiagnosticsExport)
+    assert.ok(/const exportRequestDiagnostics = async \(/.test(diagnosticsExport));
+    assert.ok(diagnosticsExport.includes('const requestDiagnosticsCount = computed'));
+    assert.ok(diagnosticsExport.includes('const chatDiagnosticsCount = computed'));
     // Chat-only counter must be wired to a real category filter (never just
     // equal the all-records total — that would defeat plan B).
-    assert.ok(/chatDiagnosticsCount[\s\S]{0,200}category === 'chat'/.test(app));
-    assert.ok(app.includes('const writeClipboardText = async (text) => {'));
+    assert.ok(/chatDiagnosticsCount[\s\S]{0,200}category === 'chat'/.test(diagnosticsExport));
+    assert.ok(diagnosticsExport.includes('const writeClipboardText = async (text) => {'));
     // Both counters and the two export helpers are exposed in the setup
     // return (order-insensitive; setup() returns them as a plain object with
     // shorthand keys — just verify each textually).
@@ -328,14 +330,15 @@ test('request diagnostics export copies JSON to clipboard', () => {
     assert.ok(app.includes('appVersion') && app.includes('buildType'));
     // 2026-09-04: run-log clear action (SettingsPanel 运行日志 → 清空) is backed
     // by RPHRequestDiagnostics.clear() through the exposed clearRequestDiagnostics.
-    assert.ok(/const clearRequestDiagnostics = \(\) => {/.test(app));
-    assert.ok(app.includes('\u786e\u5b9a\u8981\u6e05\u7a7a\u5168\u90e8\u8fd0\u884c\u65e5\u5fd7\u5417')); // 确定要清空全部运行日志吗
-    assert.ok(app.includes('diagnostics.clear()'));
+    assert.ok(/const clearRequestDiagnostics = \(\) => {/.test(diagnosticsExport));
+    assert.ok(diagnosticsExport.includes('\u786e\u5b9a\u8981\u6e05\u7a7a\u5168\u90e8\u8fd0\u884c\u65e5\u5fd7\u5417')); // 确定要清空全部运行日志吗
+    assert.ok(diagnosticsExport.includes('diagnostics.clear()'));
     assert.ok(app.includes('clearRequestDiagnostics,'));
     // 2026-09-04: the journal is bridged into Vue reactivity via a revision
     // counter + onChange subscription so UI counters recompute after clear().
-    assert.ok(app.includes('RPHRequestDiagnostics.onChange'));
-    assert.ok(app.includes('journalRevision.value += 1'));
+    // (arch slimming C1: the bridge lives in useDiagnosticsExport)
+    assert.ok(diagnosticsExport.includes('RPHRequestDiagnostics.onChange'));
+    assert.ok(diagnosticsExport.includes('journalRevision.value += 1'));
     assert.ok(requestDiagnostics.includes('const onChange = (listener) => {'));
     assert.ok(requestDiagnostics.includes('getRevision'));
     assert.ok(java.includes('public void clipboardWrite(PluginCall call)'));

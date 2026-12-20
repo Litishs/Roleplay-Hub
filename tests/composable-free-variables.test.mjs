@@ -18,7 +18,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 import * as parser from '@babel/parser';
 
 const globals = new Set([
-    'AbortController', 'AbortSignal', 'Array', 'Boolean', 'Date', 'Error', 'JSON', 'Math', 'Number', 'Object', 'Promise', 'Reflect', 'RegExp', 'Set', 'String', 'Symbol', 'TypeError', 'URL',
+    'AbortController', 'AbortSignal', 'Array', 'Blob', 'Boolean', 'Date', 'Error', 'JSON', 'Math', 'Number', 'Object', 'Promise', 'Reflect', 'RegExp', 'Set', 'String', 'Symbol', 'TypeError', 'URL',
     'console', 'document', 'window', 'fetch', 'globalThis', 'location', 'navigator', 'history', 'localStorage', 'crypto',
     'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame',
     'encodeURIComponent', 'decodeURIComponent', 'encodeURIComponent', 'atob', 'btoa', 'structuredClone', 'getComputedStyle', 'matchMedia',
@@ -48,6 +48,11 @@ function audit(src, _file) {
     const body = factory.declaration.body;
 
     const bound = new Set(['deps']);
+    // The factory's own parameters are bindings too. The audit originally
+    // assumed a single `deps` param destructured inside the body; signature
+    // -level object destructuring (arch slimming C1+) binds its keys the
+    // same way.
+    factory.declaration.params.forEach(p => addPattern(p, bound));
     // module-level declarations outside the factory are also bindings
     for (const node of ast.program.body) {
         if (node.type === 'VariableDeclaration') node.declarations.forEach(d => addPattern(d.id, bound));
@@ -122,7 +127,8 @@ const composableFiles = [
     'src/composables/useSpecialRules.mjs',
     'src/composables/useRollingSummary.mjs',
     'src/composables/useRegexPipeline.mjs',
-    'src/composables/useStoryBranching.mjs'
+    'src/composables/useStoryBranching.mjs',
+    'src/composables/useDiagnosticsExport.mjs'
 ];
 
 for (const file of composableFiles) {

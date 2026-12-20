@@ -446,11 +446,12 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-20 (regex first-visit drag fix): app.mjs 11202 → 11174 (−28) — the flat-list drag wiring (initializeSortableList) moved to flat-list-sortable.mjs, where it waits for the list instead of trying once on the next tick; app.mjs keeps the one-line call.
 // 2026-12-20 (arch slimming C1, step 1): app.mjs 11174 → 11065 (−109) — the seven API error and timeout helpers moved to api-error.mjs (type island); the sender and the tool pipeline import them instead of taking them as deps keys.
 // 2026-12-20 (arch slimming C1, step 2): app.mjs 11065 → 11033 (−32) — the six diagnostics display helpers (severity ranks, dot classes, result labels, relative timestamps) moved to diagnostics-format.mjs (type island); the three label helpers reach __ctx straight from the module import.
-const APP_MJS_LOW_WATER_MARK = 11033;
+// 2026-12-20 (arch slimming C1, step 3): app.mjs 11033 → 10820 (−213) — the diagnostics journal bridge, counters, failure list and the export/copy/clear orchestration moved to useDiagnosticsExport.mjs; maybeShowLastCrashNotice stays in app.mjs and calls the composable's exportRequestDiagnostics.
+const APP_MJS_LOW_WATER_MARK = 10820;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 11033],
+    ['src/modules/app.mjs', 10820],
     ['assets/css/styles.css', 7027],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -485,7 +486,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 11033],
+        ['src/modules/app.mjs', 10820],
         ['assets/css/styles.css', 7027],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],

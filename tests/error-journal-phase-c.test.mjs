@@ -146,13 +146,15 @@ test('TTS engines record failures into the journal without the spoken text', asy
 });
 
 test('failure toasts carry the diagnostics export action', async () => {
-    const [app, sender, toastComponent] = await Promise.all([
+    const [app, sender, toastComponent, diagnosticsExport] = await Promise.all([
         readSource('../src/modules/app.mjs'),
         readSource('../src/composables/useMessageSender.mjs'),
-        readSource('../src/components/common/ToastNotification.vue')
+        readSource('../src/components/common/ToastNotification.vue'),
+        readSource('../src/composables/useDiagnosticsExport.mjs')
     ]);
     assert.match(app, /const showToast = \(message, type = 'info', duration = 2000, action = null\)/, 'showToast accepts an action');
-    assert.match(app, /const buildDiagnosticsToastAction = \(\) => \(\{\s*label: '导出诊断'/, 'export action builder exists');
+    // (arch slimming C1: the builder moved to useDiagnosticsExport)
+    assert.match(diagnosticsExport, /const buildDiagnosticsToastAction = \(\) => \(\{\s*label: '导出诊断'/, 'export action builder exists');
     assert.match(app, /const dismissToast = \(id\)/, 'dismissToast exposed for the toast component');
     assert.match(app, /buildDiagnosticsToastAction,\s*\n\s*\}\);/, 'action builder passed into useMessageSender deps');
     assert.match(sender, /showToast\('生成失败', 'error', 5000, buildDiagnosticsToastAction\?\.\(\)\)/, 'failure path wires the export entry');
@@ -162,15 +164,19 @@ test('failure toasts carry the diagnostics export action', async () => {
 });
 
 test('settings page: failure list, copy-summary button, and startup crash notice are wired', async () => {
-    const [app, settingsPanel] = await Promise.all([
+    const [app, settingsPanel, diagnosticsFormat, diagnosticsExport] = await Promise.all([
         readSource('../src/modules/app.mjs'),
-        readSource('../src/components/views/SettingsPanel.vue')
+        readSource('../src/components/views/SettingsPanel.vue'),
+        readSource('../src/modules/diagnostics-format.mjs'),
+        readSource('../src/composables/useDiagnosticsExport.mjs')
     ]);
-    assert.match(app, /const diagnosticsFailureRecords = computed/, 'failure list computed exists');
-    assert.match(app, /r\.result !== 'ok' && r\.result !== 'pending'/, 'non-ok records only');
-    assert.match(app, /DIAGNOSTICS_SEVERITY_RANK\[a\.severity\]/, 'worst severity first');
-    assert.match(app, /const copyDiagnosticsSummary = async/, 'copy-summary handler exists');
-    assert.match(app, /buildShortSummary/, 'uses the journal short summary');
+    // (arch slimming C1: the failure list lives in useDiagnosticsExport; the
+    // severity ranks live in diagnostics-format.mjs)
+    assert.match(diagnosticsExport, /const diagnosticsFailureRecords = computed/, 'failure list computed exists');
+    assert.match(diagnosticsExport, /r\.result !== 'ok' && r\.result !== 'pending'/, 'non-ok records only');
+    assert.match(diagnosticsFormat, /DIAGNOSTICS_SEVERITY_RANK/, 'worst severity first');
+    assert.match(diagnosticsExport, /const copyDiagnosticsSummary = async/, 'copy-summary handler exists');
+    assert.match(diagnosticsExport, /buildShortSummary/, 'uses the journal short summary');
     assert.match(app, /const maybeShowLastCrashNotice = async/, 'crash notice handler exists');
     assert.match(app, /await maybeShowLastCrashNotice\(\);/, 'notice wired into onMounted');
     assert.match(app, /clearLastCrash\?\.\(\)/, 'notice acknowledged by clearing the crash file');
