@@ -229,6 +229,7 @@ import {
 import { appendActiveToolCallsToAssistant, isCancelledActiveToolCall, markActiveToolCallCancelled, upsertPendingActiveToolCallToAssistant } from './active-tools-ui.mjs';
 import { buildActiveToolResultPayload as buildToolResultPayload } from './active-tools-scan.mjs';
 import { abortSafely, extractApiErrorMessage, friendlyNetworkErrorMessage } from './api-error.mjs';
+import { DIAGNOSTICS_SEVERITY_RANK, diagnosticsResultLabel, diagnosticsSeverityDotClass, formatDiagnosticsTime } from './diagnostics-format.mjs';
 import { createPluginRegistry } from '../plugins/plugin-registry.mjs';
 
 const __app = createApp({
@@ -4757,42 +4758,9 @@ const __app = createApp({
         });
         // Settings-page failure list (4-layer plan L3-1): non-ok records only,
         // worst severity first.  Pure display — details live in the export.
-        const DIAGNOSTICS_SEVERITY_RANK = { fatal: 0, error: 1, warn: 2, info: 3 };
-        const DIAGNOSTICS_SEVERITY_DOT_CLASS = {
-            fatal: 'bg-red-500',
-            error: 'bg-red-500',
-            warn: 'bg-amber-500',
-            info: 'bg-gray-400'
-        };
-        const DIAGNOSTICS_RESULT_LABELS = {
-            failed: '失败', timed_out: '超时', cancelled: '已取消',
-            interrupted: '中断', skipped: '跳过'
-        };
         const diagnosticsFailureRecords = computed(() => requestDiagnosticsAllRecords.value
             .filter(r => r && r.result !== 'ok' && r.result !== 'pending')
             .sort((a, b) => (DIAGNOSTICS_SEVERITY_RANK[a.severity] ?? 9) - (DIAGNOSTICS_SEVERITY_RANK[b.severity] ?? 9)));
-        const diagnosticsSeverityDotClass = (severity) => DIAGNOSTICS_SEVERITY_DOT_CLASS[severity] || 'bg-gray-400';
-        const diagnosticsResultLabel = (record) => record?.error?.message
-            || DIAGNOSTICS_RESULT_LABELS[record?.result]
-            || record?.result
-            || '';
-        // "刚刚 / N 分钟前 / 今天 HH:mm / M-D HH:mm" — startedAt is the local
-        // "YYYY-MM-DD HH:mm:ss" stamp the journal writes on creation.
-        const formatDiagnosticsTime = (startedAt) => {
-            const parsed = new Date(String(startedAt || '').replace(' ', 'T'));
-            if (Number.isNaN(parsed.getTime())) return String(startedAt || '');
-            const diffMs = Date.now() - parsed.getTime();
-            const pad = (n) => String(n).padStart(2, '0');
-            const clock = `${pad(parsed.getHours())}:${pad(parsed.getMinutes())}`;
-            if (diffMs < 60 * 1000) return '刚刚';
-            if (diffMs < 60 * 60 * 1000) return `${Math.floor(diffMs / (60 * 1000))} 分钟前`;
-            const now = new Date();
-            const sameDay = parsed.getFullYear() === now.getFullYear()
-                && parsed.getMonth() === now.getMonth()
-                && parsed.getDate() === now.getDate();
-            if (sameDay) return `今天 ${clock}`;
-            return `${parsed.getMonth() + 1}-${parsed.getDate()} ${clock}`;
-        };
         const writeClipboardText = async (text) => {
             const native = window.Capacitor?.Plugins?.NativeStorage;
             if (native && typeof native.clipboardWrite === 'function') {
