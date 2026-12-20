@@ -126,7 +126,7 @@ test('a failed fetch sets updateCheckError and never reads as already latest', a
     assert.deepEqual(h.calls.toasts, [], 'the error surfaces inline on the card, not as a toast');
 });
 
-test('a check while one is already running re-enters nothing', async (t) => {
+test('a check while one is already running re-enters nothing', async () => {
     const h = createHarness();
     h.uiState.checkingUpdate.value = true;
     await h.composable.checkForUpdates(true);
@@ -143,7 +143,7 @@ test('checkForUpdates defaults to the silent mode when called without arguments'
 
 // --- dismiss marker ----------------------------------------------------------
 
-test('dismissUpdateNoticeToday persists today\'s local date', async (t) => {
+test('dismissUpdateNoticeToday persists today\'s local date', async () => {
     const h = createHarness();
     h.composable.dismissUpdateNoticeToday();
     await new Promise((resolve) => setImmediate(resolve));

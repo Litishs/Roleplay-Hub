@@ -129,7 +129,8 @@ const composableFiles = [
     'src/composables/useRegexPipeline.mjs',
     'src/composables/useStoryBranching.mjs',
     'src/composables/useDiagnosticsExport.mjs',
-    'src/composables/useAppUpdate.mjs'
+    'src/composables/useAppUpdate.mjs',
+    'src/composables/useTts.mjs'
 ];
 
 for (const file of composableFiles) {

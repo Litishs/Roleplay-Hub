@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [html, app, styles, presetManager, settingsState, sideNav, indexHtml, dataManager] = await Promise.all([
+const [html, app, ttsComposable, styles, presetManager, settingsState, sideNav, indexHtml, dataManager] = await Promise.all([
     readFile(new URL('../src/components/views/SettingsPanel.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
+    // (arch slimming C2: the TTS section state lives in useTts)
+    readFile(new URL('../src/composables/useTts.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../assets/css/styles.css', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/settings/PresetManager.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8'),
@@ -69,7 +71,8 @@ test('plugin marketplace is a standalone sidebar view', () => {
 });
 
 test('用户与高级设置默认折叠且语音区保持默认折叠', () => {
-    assert.match(app, /const ttsSettingsExpanded = ref\(false\);/);
+    // (arch slimming C2: the TTS section state lives in useTts)
+    assert.match(ttsComposable, /const ttsSettingsExpanded = ref\(false\);/);
     // settingsSectionsOpen lives in useSettingsState (Phase 2). The `api`
     // section is gone (2026-12-01): it became the apiconfig detail page.
     assert.match(settingsState, /const settingsSectionsOpen = reactive\(\{\s*user: false,\s*advanced: false,\s*localData: false\s*\}\);/);
