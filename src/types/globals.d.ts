@@ -75,6 +75,7 @@ declare global {
     var RPHMemoryDetailLevels: RPHMemoryDetailLevelsModule;
     var RPHModelContextWindow: RPHModelContextWindowModule;
     var RPHCacheAdaptiveTier: RPHCacheAdaptiveTierModule;
+    var RPHMotionPreference: typeof import('../modules/motion-preference.mjs').default;
     var RPHRequestDiagnostics: RPHRequestDiagnosticsGlobal | undefined;
     var RPHStorage: RPHStorageGlobal | undefined;
 

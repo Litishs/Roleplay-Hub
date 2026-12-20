@@ -31,9 +31,12 @@ const collectSourceFiles = async () => {
 
 test('the three libraries are imported where they are used', async () => {
     const app = await read('../src/modules/app.mjs');
-    for (const line of ["import { marked } from 'marked';", "import DOMPurify from 'dompurify';", "import Sortable from 'sortablejs';"]) {
+    for (const line of ["import { marked } from 'marked';", "import DOMPurify from 'dompurify';"]) {
         assert.ok(app.includes(line), `app.mjs must keep: ${line}`);
     }
+    // Sortable left app.mjs on 2026-12-20 with the flat-list drag wiring.
+    const flatSortable = await read('../src/modules/flat-list-sortable.mjs');
+    assert.match(flatSortable, /^import Sortable from 'sortablejs';$/m);
     const renderer = await read('../src/composables/useTemplateRenderer.mjs');
     assert.match(renderer, /^import \{ marked \} from 'marked';$/m);
     assert.match(renderer, /^import DOMPurify from 'dompurify';$/m);

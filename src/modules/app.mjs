@@ -1,7 +1,6 @@
 import * as Vue from 'vue';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import Sortable from 'sortablejs';
 const { createApp, ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick, provide, defineAsyncComponent } = Vue;
 
 // Configure marked to disable indented code blocks
@@ -32,8 +31,8 @@ import { compareVersions, checkForUpdate, fetchLatestRelease, downloadApk, saveA
 const RPHUpdateChecker = { compareVersions, checkForUpdate, fetchLatestRelease, downloadApk, saveAndInstallApk, GITHUB_REPO, RELEASES_PAGE_URL };
 
 // Reduced-motion singleton (motion plan P0): one matchMedia subscription for
-// all JS-driven animation in this file (Sortable easing, iframe height).
-import { prefersReducedMotion, motionDuration } from './motion-preference.mjs';
+// all JS-driven animation in this file (iframe height).
+import { prefersReducedMotion } from './motion-preference.mjs';
 import { dropArmedFlight, playArmedFlight, playFlightBetweenElements } from './motion-flight.mjs';
 
 // STA1N 生图服务地址（用于状态检测 + quota 查询）
@@ -187,12 +186,13 @@ import { useRegexPipeline } from '../composables/useRegexPipeline.mjs';
 import { useStoryBranching } from '../composables/useStoryBranching.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
-import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDesktopSidebarViewport, isDragSortViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
+import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDesktopSidebarViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, normalizeMemoryFactPayload, parseMemoryToolTurnRange, trimMemoryText } from './memory-utils.mjs';
 import { normalizeWorldInfoEntry as normalizeWorldInfoEntryModule, parseWorldInfoKeysText } from './world-info-normalize.mjs';
 import { normalizeRegexScript, systemRegexNames } from './regex-normalize.mjs';
 import { serializeChatMessage as serializeChatMessageModule } from './chat-serialize.mjs';
+import { bindFlatListSortable } from './flat-list-sortable.mjs';
 import { buildBalanceRequests, evaluateBalanceGuard, formatBalance, isBalanceStale, parseBalanceResponses, resolveBalanceProfile } from './provider-balance.mjs';
 import {
     ACTIVE_TOOL_AGGRESSIVENESS_ACTIVE,
@@ -2467,38 +2467,10 @@ const __app = createApp({
             isNovelLoading.value = false;
         };
 
-        const initializeSortableList = (elementId, items) => {
-            // Desktop (>=640px) only, matching PresetsPanel (2026-12-06): touch
-            // drag fights scrolling on phones and is hard to discover, so
-            // mobile sorts with the in-card up/down buttons below instead.
-            if (!isDragSortViewport()) return;
-            nextTick(() => {
-                const element = document.getElementById(elementId);
-                // Guard against re-binding on every view re-entry (duplicate
-                // Sortable instances would fire onEnd several times per drag).
-                if (!element || element.dataset.rphSortable === '1') return;
-                element.dataset.rphSortable = '1';
-                new Sortable(element, {
-                    handle: '.cursor-move',
-                    // Reduced-motion users get an instant reorder (motion plan P0).
-                    animation: motionDuration(150),
-                    onEnd: ({ oldIndex, newIndex }) => {
-                        const movedElement = element.children[newIndex];
-                        element.insertBefore(
-                            movedElement,
-                            element.children[oldIndex < newIndex ? oldIndex : oldIndex + 1]
-                        );
-                        const item = items.value.splice(oldIndex, 1)[0];
-                        items.value.splice(newIndex, 0, item);
-                        saveData();
-                    }
-                });
-            });
-        };
-
         // Mobile adjacent-swap sorting for the flat regex / world-info lists
         // (same 2026-12-06 decision as presets): phones get explicit ▲▼
-        // buttons on each card, desktop keeps the Sortable wiring above.
+        // buttons on each card; desktop drag is bound by the view watcher
+        // through flat-list-sortable.mjs.
         const moveFlatListItem = (list, index, delta) => {
             const target = index + delta;
             if (!list?.value || target < 0 || target >= list.value.length) return;
@@ -2549,7 +2521,7 @@ const __app = createApp({
                     regex: ['regex-list', regexScripts],
                     worldinfo: ['worldinfo-list', worldInfo]
                 }[newView];
-                if (sortable) initializeSortableList(...sortable);
+                if (sortable) bindFlatListSortable({ elementId: sortable[0], items: sortable[1], save: saveData });
             }
         });
 

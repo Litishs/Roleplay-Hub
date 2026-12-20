@@ -236,13 +236,22 @@ test('regex/worldinfo flat-list sorting aligns with the presets pattern (2026-12
         assert.ok(tpl.includes('cursor-move hidden md:block'), '拖拽把手仅桌面显示');
     }
 
-    // app.mjs：桌面-only Sortable 守卫 + 防重复绑定 + 扁平相邻交换函数并暴露
+    // 扁平列表的拖拽接线住在 flat-list-sortable.mjs（2026-12-20 从 app.mjs 搬出，
+    // 同时修掉「正则页首访不绑定」）：桌面-only 守卫 + 防重复绑定在模块里，app.mjs
+    // 只在视图切换时调用它；扁平相邻交换函数留在 app.mjs 并暴露
     // （640px 视口查询收进 utils.isDragSortViewport 单源，app.mjs 不出现 matchMedia）
     const utils = await read('src/modules/utils.mjs');
-    assert.ok(app.includes('if (!isDragSortViewport()) return;'), '拖拽仅桌面初始化');
+    const flatSortable = await read('src/modules/flat-list-sortable.mjs');
+    assert.ok(flatSortable.includes('desktopOnly = isDragSortViewport') && flatSortable.includes('if (!desktopOnly()) return;'), '拖拽仅桌面初始化');
     assert.match(utils, /export const isDragSortViewport = \(\) => typeof window !== 'undefined' && window\.matchMedia\('\(min-width: 640px\)'\)\.matches;/, '视口查询单源在 utils');
     assert.doesNotMatch(app, /matchMedia\(/, 'app.mjs 零散 matchMedia 禁令（motion 单例契约）');
-    assert.match(app, /element\.dataset\.rphSortable === '1'/, '容器防重复绑定');
+    assert.match(flatSortable, /element\.dataset\.rphSortable === '1'/, '容器防重复绑定');
+    assert.ok(app.includes('if (sortable) bindFlatListSortable({ elementId: sortable[0], items: sortable[1], save: saveData });'), '视图切换时经模块绑定');
+    // 首访修复（2026-12-20）：正则面板是异步组件，首访时代码块还没到；绑定必须等
+    // 列表进入文档，而不是在 nextTick 里取一次元素就放弃
+    assert.match(flatSortable, /^import \{ whenElementAppears \} from '\.\/when-element-appears\.mjs';$/m, '绑定等列表出现');
+    assert.match(flatSortable, /whenElementAppears\(elementId, \(element\) => \{/);
+    assert.doesNotMatch(flatSortable, /nextTick|getElementById/, '一次性取元素的写法不得回来');
     assert.match(app, /const moveFlatListItem = \(list, index, delta\) => \{/, '扁平列表相邻交换');
     assert.ok(app.includes('const moveRegexScript = (index, delta) => moveFlatListItem(regexScripts, index, delta);'), '正则移动函数');
     assert.ok(app.includes('const moveWorldInfoEntry = (index, delta) => moveFlatListItem(worldInfo, index, delta);'), '世界书移动函数');

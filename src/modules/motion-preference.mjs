@@ -8,7 +8,9 @@
 
 const QUERY = '(prefers-reduced-motion: reduce)';
 
+/** @type {MediaQueryList | null} */
 let cachedQuery = null;
+/** @type {Set<(reduced: boolean) => void>} */
 const listeners = new Set();
 
 const ensureQuery = () => {
@@ -41,13 +43,23 @@ export const prefersReducedMotion = () => {
     return !!(mq && mq.matches);
 };
 
-// Reduced-aware duration helper: a normal duration collapses to 0 while the
-// preference is active, so callers can hand the result straight to APIs that
-// take milliseconds (Sortable's `animation`, setTimeout guards, ...).
+/**
+ * Reduced-aware duration helper: a normal duration collapses to 0 while the
+ * preference is active, so callers can hand the result straight to APIs that
+ * take milliseconds (Sortable's `animation`, setTimeout guards, ...).
+ *
+ * @param {number} normalMs
+ * @returns {number} The same duration, or 0 while the preference is active.
+ */
 export const motionDuration = (normalMs) => (prefersReducedMotion() ? 0 : normalMs);
 
-// Subscribe to preference flips (e.g. system-level toggle while the app is
-// open). Returns a detach function; listener exceptions are contained.
+/**
+ * Subscribe to preference flips (e.g. system-level toggle while the app is
+ * open). Returns a detach function; listener exceptions are contained.
+ *
+ * @param {(reduced: boolean) => void} fn
+ * @returns {() => void} Detaches the listener.
+ */
 export const onMotionPreferenceChange = (fn) => {
     if (typeof fn !== 'function') return () => {};
     listeners.add(fn);
