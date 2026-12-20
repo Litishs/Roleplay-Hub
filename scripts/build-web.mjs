@@ -18,7 +18,7 @@ const copyToDist = async (relativePath) => {
   }
 };
 
-// Copy vendor scripts (Vue, marked, purify, Sortable) referenced by index.html
+// Copy vendor scripts (Vue, marked, purify) referenced by the standalone pages
 await copyToDist('assets/vendor');
 
 // Copy UMD fallback JS (card-utils.js, ui-select.js) needed by character workshop iframe

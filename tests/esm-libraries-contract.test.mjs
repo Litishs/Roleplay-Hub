@@ -70,3 +70,20 @@ test('neither the type checker nor the linter declares them as globals any more'
     const names = [...block.matchAll(/^\s*(\w+)\s*:/gm)].map((match) => match[1]);
     assert.deepEqual(names, ['Vue'], 'the linter declares only Vue as a page global (the generated assets/js shim reads it)');
 });
+
+test('the vendor folder keeps the UMD copies the standalone pages load; Sortable is no longer vendored', async () => {
+    const source = await read('../scripts/prepare-vendor.mjs');
+    const shipped = [...source.matchAll(/^\s*\['node_modules\/[^']+', '([^']+)'\]/gm)].map((match) => match[1]);
+    assert.ok(shipped.length >= 5, `the vendor list was not read: ${shipped.length} entries`);
+    // The standalone pages have no bundler, so they keep reading UMD copies:
+    // marked in character/ and novel/, DOMPurify in character/ only.
+    assert.ok(shipped.includes('marked.umd.js'), 'prepare-vendor must keep marked.umd.js');
+    assert.ok(shipped.includes('purify.min.js'), 'prepare-vendor must keep purify.min.js');
+    assert.ok(!shipped.includes('Sortable.min.js'), 'Sortable is imported from the package: nothing loads the UMD copy any more');
+
+    const character = await read('../character/index.html');
+    assert.ok(character.includes('assets/vendor/marked.umd.js'), 'character/index.html loads the vendored marked');
+    assert.ok(character.includes('assets/vendor/purify.min.js'), 'character/index.html loads the vendored DOMPurify');
+    const novel = await read('../novel/index.html');
+    assert.ok(novel.includes('assets/vendor/marked.umd.js'), 'novel/index.html loads the vendored marked');
+});

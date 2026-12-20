@@ -15,9 +15,11 @@ const files = [
   // vue.global.prod.js is not loaded by the main page (the Vite bundle ships
   // its own Vue) but character/index.html still needs the UMD global.
   ['node_modules/vue/dist/vue.global.prod.js', 'vue.global.prod.js'],
+  // marked and DOMPurify are bundled by Vite for the main page since arch
+  // slimming D1; the standalone pages have no bundler and still read the UMD
+  // copies (marked in character/ and novel/, DOMPurify in character/ only).
   ['node_modules/marked/lib/marked.umd.js', 'marked.umd.js'],
   ['node_modules/dompurify/dist/purify.min.js', 'purify.min.js'],
-  ['node_modules/sortablejs/Sortable.min.js', 'Sortable.min.js'],
   // jquery is injected at runtime into executable HTML frames (utils.mjs).
   ['node_modules/jquery/dist/jquery.min.js', 'jquery.min.js'],
   ['node_modules/@fontsource-variable/lora/files/lora-latin-wght-normal.woff2', 'fonts/lora-latin-wght-normal.woff2'],
