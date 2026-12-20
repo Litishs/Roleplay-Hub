@@ -8,18 +8,16 @@
 // Generated trees (dist/, assets/vendor/, assets/generated/) and the native
 // android shell are not lintable JS source and are ignored wholesale.
 //
-// marked / DOMPurify / Sortable / Vue are loaded as UMD globals by script
-// tags in index.html (the ESM migration of those three libraries is a
-// separate audit item), so they are declared as readonly page globals.
+// Vue is loaded as a UMD global by a script tag in character/index.html and
+// read that way by the generated assets/js/ui-select.js shim, so it is
+// declared as a readonly page global. marked, DOMPurify and Sortable are
+// module imports since arch slimming D1 and are no longer declared here.
 import js from '@eslint/js';
 import pluginVue from 'eslint-plugin-vue';
 import globals from 'globals';
 
 const PAGE_UMD_GLOBALS = {
-    Vue: 'readonly',
-    marked: 'readonly',
-    DOMPurify: 'readonly',
-    Sortable: 'readonly'
+    Vue: 'readonly'
 };
 
 export default [

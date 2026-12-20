@@ -18,11 +18,13 @@
 //   { renderMarkdown, messageUsesWideLayout, clearRenderCaches }.
 // - The cache-clearing watcher stays in app.mjs (watchers belong to app.mjs for now)
 //   and calls the returned clearRenderCaches().
-// - `marked` and `DOMPurify` are index.html vendor globals (assets/vendor/*.js),
-//   not module imports — same as the app.mjs original.
+// - `marked` and `DOMPurify` are module imports (arch slimming D1): index.html
+//   no longer loads them as UMD globals.
 // - The moved code is byte-identical to the app.mjs original except for the deps
 //   destructuring and the extracted clearRenderCaches helper.
 
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
 import { RPHRuntimePolicy } from '../modules/runtime-policy.mjs';
 import { parseCot } from '../modules/utils.mjs';
 import { decorateMemoryCitationsHtml, protectCitations, restoreCitations } from '../modules/memory-citation.mjs';

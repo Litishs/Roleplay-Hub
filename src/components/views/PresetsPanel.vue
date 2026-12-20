@@ -256,6 +256,7 @@ import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 import PresetExportModal from "./PresetExportModal.vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 import { motionDuration } from "../../modules/motion-preference.mjs";
+import Sortable from "sortablejs";
 // Split from WorldInfoPanel.vue (2026-11-28, audit #9): this modal belongs
 // to its own domain; all state and handlers still come from the shared
 // app context, so behavior is unchanged.
@@ -365,7 +366,6 @@ export default {
     };
     const initGroupSortables = () => {
       if (typeof window === 'undefined' || !window.matchMedia('(min-width: 640px)').matches) return;
-      if (typeof Sortable === 'undefined') return;
       nextTick(() => {
         presetGroupsView.value.forEach(group => {
           const el = document.getElementById('preset-items-' + group.id);
