@@ -1,4 +1,7 @@
 import * as Vue from 'vue';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
+import Sortable from 'sortablejs';
 const { createApp, ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick, provide, defineAsyncComponent } = Vue;
 
 // Configure marked to disable indented code blocks
@@ -400,22 +403,15 @@ const __app = createApp({
         } = uiState;
 
         // Render the GitHub release body (markdown) into sanitized HTML for the
-        // settings-footer update card. marked and DOMPurify are index.html vendor
-        // globals; we sanitize centrally here so the card can render the result
-        // via v-html.
+        // settings-footer update card. We sanitize centrally here so the card
+        // can render the result via v-html.
         const renderReleaseNotesHtml = (rawBody) => {
             try {
                 if (!rawBody) return '<p class="text-gray-400 italic">本次发行版未附带说明。</p>';
-                const parsed = (typeof marked !== 'undefined' && marked.parse)
-                    ? marked.parse(String(rawBody))
-                    : String(rawBody);
-                if (typeof DOMPurify !== 'undefined' && DOMPurify.sanitize) {
-                    return DOMPurify.sanitize(parsed, {
-                        FORBID_TAGS: ['iframe', 'script', 'style', 'form', 'input', 'button'],
-                        FORBID_ATTR: ['onload', 'onerror', 'onclick', 'onmouseover', 'srcdoc', 'style']
-                    });
-                }
-                return parsed;
+                return DOMPurify.sanitize(marked.parse(String(rawBody)), {
+                    FORBID_TAGS: ['iframe', 'script', 'style', 'form', 'input', 'button'],
+                    FORBID_ATTR: ['onload', 'onerror', 'onclick', 'onmouseover', 'srcdoc', 'style']
+                });
             } catch (e) {
                 return '<p class="text-gray-400 italic">' + String(rawBody || '') + '</p>';
             }
@@ -2480,7 +2476,7 @@ const __app = createApp({
                 const element = document.getElementById(elementId);
                 // Guard against re-binding on every view re-entry (duplicate
                 // Sortable instances would fire onEnd several times per drag).
-                if (!element || typeof Sortable === 'undefined' || element.dataset.rphSortable === '1') return;
+                if (!element || element.dataset.rphSortable === '1') return;
                 element.dataset.rphSortable = '1';
                 new Sortable(element, {
                     handle: '.cursor-move',

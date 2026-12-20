@@ -1,9 +1,6 @@
 // Ambient declarations for the page globals the app reads without importing
-// them. Scope of the type island (2026-12-20, see jsconfig.json).
-//
-//   - RPH* namespace objects that modules attach to globalThis / window;
-//   - marked / DOMPurify / Sortable, still loaded as UMD `defer` globals by
-//     index.html until the ESM migration (plan item D1) removes the tags.
+// them. Scope of the type island (2026-12-20, see jsconfig.json): the RPH*
+// namespace objects that modules attach to globalThis / window.
 //
 // A module with ESM exports is mapped with `typeof import(...)`, so the
 // declaration follows the real module. Globals assembled at runtime inside
@@ -86,19 +83,6 @@ declare global {
 
     var generateUUID: typeof import('../modules/utils.mjs').generateUUID;
     var parseCot: typeof import('../modules/utils.mjs').parseCot;
-
-    // ---- UMD libraries loaded by index.html <script defer> ----------------------
-    // Removed together with the three script tags when D1 turns them into ESM
-    // imports. marked and DOMPurify ship their own types, so the globals reuse
-    // them instead of a hand-written shape (marked.parse is overloaded and may
-    // return a Promise — a guess here would invent type errors later).
-
-    /** marked — app.mjs and useTemplateRenderer.mjs call parse/use. */
-    const marked: typeof import('marked');
-    /** DOMPurify — the default export is the sanitizer instance. */
-    const DOMPurify: typeof import('dompurify')['default'];
-    /** SortableJS ships no types and has no @types package; only what the source calls. */
-    const Sortable: new (element: HTMLElement, options?: any) => { destroy(): void };
 }
 
 // A declaration file is only a module when it has an import or an export, and
