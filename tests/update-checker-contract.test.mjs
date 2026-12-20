@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { compareVersions } from "../src/modules/update-checker.mjs";
 
-const [html, aboutPanelHtml, app, checker, java, uiState] = await Promise.all([
+const [html, aboutPanelHtml, app, checker, java, uiState, appUpdate] = await Promise.all([
     readFile(new URL("../index.html", import.meta.url), "utf8"),
     // The settings-footer UpdateChecker card retired (2026-12-02): the
     // inline announcement now lives on the About page.
@@ -12,6 +12,7 @@ const [html, aboutPanelHtml, app, checker, java, uiState] = await Promise.all([
     readFile(new URL("../src/modules/update-checker.mjs", import.meta.url), "utf8"),
     readFile(new URL("../android/app/src/main/java/com/roleplayhub/app/NativeStoragePlugin.java", import.meta.url), "utf8"),
     readFile(new URL("../src/composables/useUiState.mjs", import.meta.url), "utf8"),
+    readFile(new URL("../src/composables/useAppUpdate.mjs", import.meta.url), "utf8")
 ]);
 
 const [buildInfoJava, mainActivityJava] = await Promise.all([
@@ -71,11 +72,12 @@ test("the in-app APK download chain is native (batch D, 2026-12-05)", () => {
     // progress and permission guidance stay testable on debug builds.
     assert.match(checker, /buildType === "debug"/);
     // Browser builds never enter the download chain — release page instead.
-    assert.match(app, /!Filesystem\?\.downloadFile/);
+    // (arch slimming C1: the chain lives in useAppUpdate)
+    assert.match(appUpdate, /!Filesystem\?\.downloadFile/);
     // The install intent must not race the installer with an instant
     // cache deletion (2026-11-12 root cause list): register + next-startup
     // cleanup instead.
-    assert.match(app, /update_apk_pending_cleanup/);
+    assert.match(appUpdate, /update_apk_pending_cleanup/);
     assert.match(app, /cleanupPendingUpdateApk/);
 });
 
@@ -110,18 +112,19 @@ test("compareVersions orders SemVer three-segment releases", () => {
 });
 
 test("app.js renders release notes inline for the settings-footer card", () => {
-    assert.match(app, /const checkForUpdates = async/);
+    // (arch slimming C1: the check/install glue lives in useAppUpdate)
+    assert.match(appUpdate, /const checkForUpdates = async/);
     assert.match(app, /RPHUpdateChecker/);
     // The update action opens the browser release page instead of downloading
     // the APK inside the WebView (see the removed-download regression test).
-    assert.match(app, /const openReleasePage = async/);
-    assert.match(app, /updateInfo\.value\.html_url\) \|\| RELEASES_PAGE_URL/);
-    assert.match(app, /browser\.open\(\{ url: url \}\)/);
-    assert.match(app, /window\.open\(url, '_blank', 'noopener,noreferrer'\)/);
+    assert.match(appUpdate, /const openReleasePage = async/);
+    assert.match(appUpdate, /updateInfo\.value\.html_url\) \|\| RELEASES_PAGE_URL/);
+    assert.match(appUpdate, /browser\.open\(\{ url: url \}\)/);
+    assert.match(appUpdate, /window\.open\(url, '_blank', 'noopener,noreferrer'\)/);
     // Release body is converted to sanitized HTML for the inline update card
-    assert.match(app, /const renderReleaseNotesHtml/);
-    assert.match(app, /DOMPurify\.sanitize/);
-    assert.match(app, /updateInfo\.value = result\.release/);
+    assert.match(appUpdate, /const renderReleaseNotesHtml/);
+    assert.match(appUpdate, /DOMPurify\.sanitize/);
+    assert.match(appUpdate, /updateInfo\.value = result\.release/);
     // The modal no longer exists: release notes render inline, not via a modal
     assert.ok(!/showReleaseNotesModal/.test(app), "release-notes modal helper removed");
     assert.ok(!/releaseNotesModal/.test(app), "release-notes modal state removed");
@@ -137,15 +140,18 @@ test("app.js renders release notes inline for the settings-footer card", () => {
 });
 
 test("app.js startup auto-check is silent (no modal) and restores today's dismiss flag", () => {
-    assert.match(app, /setTimeout\(async function\(\)/);
-    assert.match(app, /checkForUpdates\(false\)/);
-    assert.match(app, /update_notice_dismiss_date/);
+    // (arch slimming C1: the shell keeps the guard, the body moved to
+    // useAppUpdate.runStartupUpdateCheck)
+    assert.match(app, /setTimeout\(\(\) => \{ if \(RPHUpdateChecker\) runStartupUpdateCheck\(\); \}, 5000\)/);
+    assert.match(appUpdate, /runStartupUpdateCheck = async/);
+    assert.match(appUpdate, /checkForUpdates\(false\)/);
+    assert.match(appUpdate, /update_notice_dismiss_date/);
     assert.match(app, /5000\)/);
 });
 
 test("app.js offers a per-day dismiss that persists the date", () => {
-    assert.match(app, /const dismissUpdateNoticeToday =/);
-    assert.match(app, /setStoredValue\('update_notice_dismiss_date'/);
+    assert.match(appUpdate, /const dismissUpdateNoticeToday =/);
+    assert.match(appUpdate, /setStoredValue\('update_notice_dismiss_date'/);
     assert.match(uiState, /const updateNoticeDismissedToday = ref/);
 });
 

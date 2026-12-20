@@ -137,11 +137,13 @@ test('a failed update check surfaces inline instead of a fake success toast', ()
     // error line and the existing button doubles as the retry.
     const app = read('src/modules/app.mjs');
     const uistate = read('src/composables/useUiState.mjs');
+    // (arch slimming C1: the check logic lives in useAppUpdate)
+    const appUpdate = read('src/composables/useAppUpdate.mjs');
     assert.match(uistate, /const updateCheckError = ref\(false\);/, 'error flag declared in useUiState');
     assert.match(uistate, /updateCheckError,\n {8}downloadingUpdate,/, 'error flag exported from useUiState');
-    assert.match(app, /updateCheckError\.value = Boolean\(result\.error\);/, 'app.mjs captures result.error');
-    assert.match(app, /else if \(showResult && !result\.error\)/, 'success toast suppressed on error');
-    assert.match(app, /catch \(error\) \{\s*\n\s*updateCheckError\.value = true;/, 'throw path also flags the error');
+    assert.match(appUpdate, /updateCheckError\.value = Boolean\(result\.error\);/, 'the composable captures result.error');
+    assert.match(appUpdate, /else if \(showResult && !result\.error\)/, 'success toast suppressed on error');
+    assert.match(appUpdate, /catch \(error\) \{\s*\n\s*updateCheckError\.value = true;/, 'throw path also flags the error');
     assert.match(app, /checkingUpdate, updateCheckError, updateAvailable,/, 'error flag exposed to the template');
     const panel = read('src/components/views/AboutPanel.vue');
     assert.match(panel, /v-if="updateCheckError"[^>]*>检查失败，请检查网络后重试</, 'inline error line on the update card');

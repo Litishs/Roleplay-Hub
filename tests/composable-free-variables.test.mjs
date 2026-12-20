@@ -128,7 +128,8 @@ const composableFiles = [
     'src/composables/useRollingSummary.mjs',
     'src/composables/useRegexPipeline.mjs',
     'src/composables/useStoryBranching.mjs',
-    'src/composables/useDiagnosticsExport.mjs'
+    'src/composables/useDiagnosticsExport.mjs',
+    'src/composables/useAppUpdate.mjs'
 ];
 
 for (const file of composableFiles) {
