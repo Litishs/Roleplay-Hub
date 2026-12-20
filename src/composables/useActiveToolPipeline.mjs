@@ -22,6 +22,7 @@
 
 import { cleanupActiveToolCaptureState, stripActiveToolCallsFromAssistant } from '../modules/utils.mjs';
 import { RPHRequestDiagnostics } from '../modules/request-diagnostics.mjs';
+import { createAbortReason } from '../modules/api-error.mjs';
 import {
     isKeywordActiveTool,
     isMemoryActiveTool,
@@ -47,7 +48,6 @@ export function useActiveToolPipeline(deps) {
         toolSearchers = {},
         memorySettings,
         currentCharacter,
-        createAbortReason,
         appendAssistantResponseError,
         saveChatHistoryNow,
         getCurrentChatStorageScopeId,

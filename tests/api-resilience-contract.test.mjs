@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplatePipeline, dataLoaderSource, requestDiagnostics, toolPipeline] = await Promise.all([
+const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplatePipeline, dataLoaderSource, requestDiagnostics, toolPipeline, apiError] = await Promise.all([
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/chat-request-guard.mjs', import.meta.url), 'utf8'),
@@ -14,7 +14,8 @@ const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplate
     readFile(new URL('../src/composables/useUiTemplatePipeline.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useDataLoader.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/request-diagnostics.mjs', import.meta.url), 'utf8'),
-    readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8')
+    readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/api-error.mjs', import.meta.url), 'utf8')
 ]);
     const _appJs = readFileSync(new URL("../src/modules/app.mjs", import.meta.url), "utf8");
 const [aboutPanelHtml, usagePanelHtml, settingsPanelHtml, _worldInfoHtml] = await Promise.all([
@@ -79,7 +80,8 @@ test('聊天请求按首包、首有效 token、有效流空闲和总时长超�
     assert.ok(sender.includes('clearInterval(chatWatchdog);'));
     assert.ok(sender.includes('chatWatchdog = null;'));
     // Android WebView 偶尔不会在 abort 后及时结束 fetch/reader Promise，必须主动 race 超时。
-    assert.ok(app.includes('const raceWithTimeout = async (operation, timeoutMs, onTimeout'));
+    // (arch slimming C1: raceWithTimeout moved to src/modules/api-error.mjs)
+    assert.ok(apiError.includes('export const raceWithTimeout = async (operation, timeoutMs, onTimeout'));
     assert.ok(sender.includes('response = await raceWithTimeout('));
     // 2026-11-28 (audit #7): the stream/text reading moved to the reader stage
     const readerSource = readFileSync(new URL('../src/composables/send-pipeline/chat-response-reader.mjs', import.meta.url), 'utf8');
@@ -238,13 +240,14 @@ test('chat request retries transient failures (429/5xx/network) with backoff', (
 });
 
 test('chat errors get friendly network hints and are truncated', () => {
-    assert.ok(app.includes("const friendlyNetworkErrorMessage = (error, _url = '') => {"));
+    // (arch slimming C1: friendlyNetworkErrorMessage moved to src/modules/api-error.mjs)
+    assert.ok(apiError.includes("export const friendlyNetworkErrorMessage = (error, _url = '') => {"));
     // 2026-09-06: Android now permits cleartext HTTP via
     // network_security_config.xml, so friendlyNetworkErrorMessage must NOT
     // flag http:// endpoints anymore (the old hint misblocked LAN model
     // servers).  Assert the stale guard stays deleted.
     assert.ok(!app.includes('\u68c0\u6d4b\u5230\u660e\u6587 HTTP'));   // stale cleartext-HTTP hint (removed)
-    assert.ok(app.includes('CORS \u9650\u5236'));                        // CORS ??
+    assert.ok(apiError.includes('CORS \u9650\u5236'));                        // CORS ??
     assert.ok(sender.includes('\u8bf7\u6c42\u8fc7\u4e8e\u9891\u7e41\uff08429\uff09')); // ???????429?
     assert.ok(sender.includes('const truncateErrorMessage = (message, maxLength = 600) => {'));
     assert.ok(sender.includes('truncateErrorMessage(friendlyNetworkErrorMessage(error, chatUrl))'));
