@@ -449,11 +449,13 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-20 (arch slimming C1, step 3): app.mjs 11033 → 10820 (−213) — the diagnostics journal bridge, counters, failure list and the export/copy/clear orchestration moved to useDiagnosticsExport.mjs; maybeShowLastCrashNotice stays in app.mjs and calls the composable's exportRequestDiagnostics.
 // 2026-12-20 (arch slimming C1, step 4): app.mjs 10820 → 10690 (−130) — the update check/install glue (renderReleaseNotesHtml, checkForUpdates, dismiss marker, download/cleanup chain, release page) moved to useAppUpdate.mjs; app.mjs keeps the uiState destructure, the RPHUpdateChecker object for the shell guard and the 5-second setTimeout shell (the wiring sits right after showToast because the composable receives it directly).
 // 2026-12-20 (arch slimming C2): app.mjs 10690 → 10441 (−249) — the TTS glue (status/voice state, service switch, per-message speak entry points, cloud-config sync and the four cloud-field watchers) moved to useTts.mjs; app.mjs keeps a 9-line useTts wiring plus the settingsSectionsOpen line.
-const APP_MJS_LOW_WATER_MARK = 10441;
+// 2026-12-21 (arch slimming C3, step 1): app.mjs 10441 → 10405 (−36) — the five pure token usage helpers (the two payload extractors, the record type label, the time range table and the time filter options) moved to token-usage-format.mjs (type island); the sender and the UI template pipeline import getApiUsagePayload instead of taking it as a deps key.
+// 2026-12-21 (arch slimming C3, step 2): app.mjs 10405 → 10303 (−102) — the usage history state, the serialized save queue, recordApiUsage with its cache-outcome downgrade hook and the filtered / paged computeds moved to useTokenUsage.mjs; app.mjs keeps an 8-line wiring after confirmAction and reads the save queue through getTokenUsageSaveQueue().
+const APP_MJS_LOW_WATER_MARK = 10303;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 10441],
+    ['src/modules/app.mjs', 10303],
     ['assets/css/styles.css', 7027],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -488,7 +490,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 10441],
+        ['src/modules/app.mjs', 10303],
         ['assets/css/styles.css', 7027],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],

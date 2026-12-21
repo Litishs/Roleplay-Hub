@@ -70,12 +70,7 @@ import { VIEW_DEFAULTS, buildMemoryRecall, buildMemoryView } from './memory-view
 import { DETAIL_TIER_IDS, DETAIL_TIER_LABELS, applyDetailTier } from './memory-detail-levels.mjs';
 import { recordModelWindows } from './model-context-window.mjs';
 import {
-    CACHE_DOWNGRADE_STREAK,
     ensureCacheAdaptiveState,
-    recordCacheOutcome,
-    shouldDowngrade,
-    markDowngradeNoticed,
-    resetProviderStreak,
     streakFor
 } from './cache-adaptive-tier.mjs';
 import { buildMemoryCitationItems, stripMemoryCitations } from './memory-citation.mjs';
@@ -181,10 +176,11 @@ import { useRegexPipeline } from '../composables/useRegexPipeline.mjs';
 import { useStoryBranching } from '../composables/useStoryBranching.mjs';
 import { useDiagnosticsExport } from '../composables/useDiagnosticsExport.mjs';
 import { useAppUpdate } from '../composables/useAppUpdate.mjs';
+import { useTokenUsage } from '../composables/useTokenUsage.mjs';
 import { useTts } from '../composables/useTts.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
-import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, getTokenUsageCategory, indentXmlText, isDesktopSidebarViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
+import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, indentXmlText, isDesktopSidebarViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, normalizeMemoryFactPayload, parseMemoryToolTurnRange, trimMemoryText } from './memory-utils.mjs';
 import { normalizeWorldInfoEntry as normalizeWorldInfoEntryModule, parseWorldInfoKeysText } from './world-info-normalize.mjs';
@@ -228,6 +224,7 @@ import { appendActiveToolCallsToAssistant, isCancelledActiveToolCall, markActive
 import { buildActiveToolResultPayload as buildToolResultPayload } from './active-tools-scan.mjs';
 import { abortSafely, extractApiErrorMessage, friendlyNetworkErrorMessage } from './api-error.mjs';
 import { diagnosticsResultLabel, diagnosticsSeverityDotClass, formatDiagnosticsTime } from './diagnostics-format.mjs';
+import { extractApiUsageFromText, getTokenUsageTypeLabel, tokenUsageTimeFilterOptions } from './token-usage-format.mjs';
 import { createPluginRegistry } from '../plugins/plugin-registry.mjs';
 
 const __app = createApp({
@@ -1673,12 +1670,6 @@ const __app = createApp({
         });
         const reasoningEffortLabel = computed(() => reasoningEffortOptions[reasoningEffortSlider.value].label);
 
-        // Inline control panel "latest usage" bar: most recent main-chat request
-        // (tool continuations, summary/embedding/ui-template records excluded).
-        const latestMainTokenUsage = computed(() => (
-            tokenUsageHistory.value.find(entry => entry.type === 'chat') || null
-        ));
-
 
         const { characters, showAddCharacterMenu, currentCharacterIndex } = characterState;
         const { currentCharacter } = characterState;
@@ -2245,20 +2236,6 @@ const __app = createApp({
             conversationSummaries.value = next;
             scheduleConversationSummarySave();
         };
-        const tokenUsageHistory = ref([]);
-        const tokenUsagePage = ref(1);
-        const tokenUsageFilter = ref('all');
-        const tokenUsageTimeFilter = ref('all');
-        const showTokenUsageTimeFilter = ref(false);
-        const tokenUsageTimeFilterOptions = [
-            { value: 'all', label: '全部' },
-            { value: '24h', label: '24小时' },
-            { value: '7d', label: '7天' },
-            { value: '30d', label: '30天' }
-        ];
-        const tokenUsageTimeFilterLabel = computed(() => (
-            tokenUsageTimeFilterOptions.find(option => option.value === tokenUsageTimeFilter.value)?.label || '全部'
-        ));
 
         // Character Export Modal State
         const { showCharacterExportModal, characterToExportIndex } = characterState;
@@ -2565,77 +2542,6 @@ const __app = createApp({
             if (!db) await initDB();
             if (name === 'chat') return db.loadChat(id);
             return dbGet(scopedStorageKey(name, id));
-        };
-                const getApiUsagePayload = (data) => {
-            if (data?.usage && typeof data.usage === 'object') return data.usage;
-            if (data?.usageMetadata && typeof data.usageMetadata === 'object') return data.usageMetadata;
-            return null;
-        };
-        const extractApiUsageFromText = (rawText) => {
-            try {
-                return getApiUsagePayload(JSON.parse(rawText));
-            } catch (_) { }
-            let usage = null;
-            String(rawText || '').split(/\r?\n/).forEach(line => {
-                const payload = line.trim().replace(/^data:\s*/, '');
-                if (!payload || payload === '[DONE]') return;
-                try {
-                    usage = getApiUsagePayload(JSON.parse(payload)) || usage;
-                } catch (_) { }
-            });
-            return usage;
-        };
-        let tokenUsageSaveQueue = Promise.resolve();
-        const saveTokenUsageHistoryNow = () => {
-            const snapshot = cloneForStorage(tokenUsageHistory.value);
-            const saveTask = async () => {
-                if (!db) await initDB();
-                await setStoredValue('token_usage_history', snapshot, { clone: false });
-            };
-            tokenUsageSaveQueue = tokenUsageSaveQueue.then(saveTask, saveTask);
-            return tokenUsageSaveQueue;
-        };
-        const recordApiUsage = (usage, meta = {}) => {
-            const normalized = normalizeApiUsage(usage);
-            tokenUsageHistory.value.unshift({
-                id: generateUUID(),
-                timestamp: Date.now(),
-                type: meta.type || 'chat',
-                model: String(meta.model || ''),
-                detail: String(meta.detail || ''),
-                characterName: currentCharacter.value?.name || '',
-                ...normalized
-            });
-            // M5-D2: fold the request's cache outcome into the per-provider
-            // streak. Only chat-type calls with a provider id count; a full
-            // zero-hit streak downgrades the detail tier one step and tells
-            // the user with a one-tap restore. Toast/state functions are
-            // declared later in setup() but only run at request time.
-            if ((meta.type === 'chat') && meta.providerId) {
-                const adaptiveState = ensureCacheAdaptiveState(settings);
-                if (recordCacheOutcome(adaptiveState, meta.providerId, normalized) === 'miss') {
-                    const downgradeTier = shouldDowngrade(adaptiveState, meta.providerId, memorySettings.detailLevel);
-                    if (downgradeTier) {
-                        const previousTier = memorySettings.detailLevel;
-                        applyDetailTier(memorySettings, downgradeTier);
-                        resetProviderStreak(adaptiveState, meta.providerId);
-                        markDowngradeNoticed(adaptiveState);
-                        showToast(
-                            `当前供应商连续 ${CACHE_DOWNGRADE_STREAK} 次未命中提示缓存，已自动降到「${DETAIL_TIER_LABELS[downgradeTier].name}」档以节省开销`,
-                            'info',
-                            8000,
-                            {
-                                label: '改回上一档',
-                                run: () => {
-                                    applyDetailTier(memorySettings, previousTier);
-                                    resetProviderStreak(adaptiveState, meta.providerId);
-                                }
-                            }
-                        );
-                    }
-                }
-            }
-            saveTokenUsageHistoryNow().catch(error => console.error('Token usage history save failed:', error));
         };
         let chatHistorySaveTimer = null;
         let chatHistorySaveQueue = Promise.resolve(true);
@@ -3285,7 +3191,7 @@ const __app = createApp({
                         .catch(error => console.error('Background memory settings flush failed:', error)));
                 }
                 // Token usage history write queue.
-                tasks.push(tokenUsageSaveQueue
+                tasks.push(getTokenUsageSaveQueue()
                     .catch(error => console.error('Background token usage flush failed:', error)));
                 // Plugin marketplace persist queue.
                 tasks.push((pluginRegistry.flushPersist?.() ?? Promise.resolve())
@@ -4315,6 +4221,15 @@ const __app = createApp({
             confirmCallback.value = callback;
             showConfirmModal.value = true;
         };
+
+        // Token usage bookkeeping lives in useTokenUsage (arch slimming C3);
+        // wired here because confirmAction is the last of its deps, and the
+        // composables that take recordApiUsage / tokenUsageHistory are wired below.
+        const {
+            tokenUsageHistory, tokenUsagePage, tokenUsageFilter, tokenUsageTimeFilter, showTokenUsageTimeFilter, tokenUsageTimeFilterLabel,
+            latestMainTokenUsage, recordApiUsage, filteredTokenUsageHistory, tokenUsageStats,
+            tokenUsagePageCount, displayedTokenUsageHistory, clearTokenUsageHistory, getTokenUsageSaveQueue
+        } = useTokenUsage({ currentCharacter, settings, memorySettings, LIST_PAGE_SIZE, cloneForStorage, getDb: () => db, initDB, setStoredValue, showToast, confirmAction });
 
         const runConfirmCallback = async (callback) => {
             try {
@@ -5407,7 +5322,6 @@ const __app = createApp({
             getChatProviderEndpoint,
             getMaxOutputTokens,
             recordApiUsage,
-            getApiUsagePayload,
             // account balance guard (template analysis bills the chat provider)
             confirmBalanceAllowsRequest,
             // template attachment / persistence
@@ -7761,7 +7675,6 @@ const __app = createApp({
             getProviderDisplayName,
             throwApiError,
             normalizeApiUsage,
-            getApiUsagePayload,
             recordApiUsage,
             // account balance guard (pre-send threshold check, cache-only)
             confirmBalanceAllowsRequest,
@@ -9713,60 +9626,9 @@ const __app = createApp({
         // M5-C1: the keepFloors / summaryBatchSize slider computeds are gone —
         // the panel's detail-tier selector writes through via applyDetailTier,
         // and the derived values render read-only in the advanced fold.
-        const tokenUsageTimeRanges = {
-            '24h': 24 * 60 * 60 * 1000,
-            '7d': 7 * 24 * 60 * 60 * 1000,
-            '30d': 30 * 24 * 60 * 60 * 1000
-        };
-        const filteredTokenUsageHistory = computed(() => {
-            const timeRange = tokenUsageTimeRanges[tokenUsageTimeFilter.value];
-            const cutoff = timeRange ? Date.now() - timeRange : 0;
-            return tokenUsageHistory.value.filter(record => {
-                const matchesType = tokenUsageFilter.value === 'all'
-                    || getTokenUsageCategory(record.type) === tokenUsageFilter.value;
-                if (!matchesType || !timeRange) return matchesType;
-                const timestamp = Number(record.timestamp);
-                return Number.isFinite(timestamp) && timestamp >= cutoff;
-            });
-        });
-        const tokenUsageStats = computed(() => filteredTokenUsageHistory.value.reduce((stats, record) => {
-            ['inputTokens', 'outputTokens', 'cacheReadTokens'].forEach(key => {
-                if (!Number.isFinite(record[key])) return;
-                stats[key] += record[key];
-                stats[`${key}Reports`]++;
-            });
-            return stats;
-        }, {
-            inputTokens: 0,
-            inputTokensReports: 0,
-            outputTokens: 0,
-            outputTokensReports: 0,
-            cacheReadTokens: 0,
-            cacheReadTokensReports: 0
-        }));
-        const tokenUsagePageCount = computed(() => Math.max(1, Math.ceil(filteredTokenUsageHistory.value.length / LIST_PAGE_SIZE)));
-        const displayedTokenUsageHistory = computed(() => {
-            const start = (tokenUsagePage.value - 1) * LIST_PAGE_SIZE;
-            return filteredTokenUsageHistory.value.slice(start, start + LIST_PAGE_SIZE);
-        });
         const classicMemoryPageCount = computed(() => Math.max(1, Math.ceil(classicMemories.value.length / LIST_PAGE_SIZE)));
-        watch([tokenUsageFilter, tokenUsageTimeFilter], () => { tokenUsagePage.value = 1; });
-        watch(tokenUsagePageCount, pageCount => { tokenUsagePage.value = Math.min(tokenUsagePage.value, pageCount); });
         watch(classicMemoryPageCount, pageCount => { classicMemoryPage.value = Math.min(classicMemoryPage.value, pageCount); });
         watch(() => currentCharacter.value?.uuid, () => { classicMemoryPage.value = 1; });
-                                const getTokenUsageTypeLabel = (type) => ({
-            chat: '主对话',
-            memory: '记忆系统',
-            variables: '变量分析'
-        })[getTokenUsageCategory(type)];
-        const clearTokenUsageHistory = () => {
-            confirmAction('确定要清空全部 Token 用量记录吗？此操作无法撤销。', async () => {
-                tokenUsageHistory.value = [];
-                tokenUsagePage.value = 1;
-                await saveTokenUsageHistoryNow();
-                showToast('Token 用量记录已清空', 'success');
-            });
-        };
 
         const __ctx = {
             // Status dock members (useStatusDock above), read by the log, the

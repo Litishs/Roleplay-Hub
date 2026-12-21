@@ -274,7 +274,6 @@ function createHarness(options = {}) {
             throw error;
         },
         normalizeApiUsage: (usage) => usage,
-        getApiUsagePayload: (data) => (data?.usage && typeof data.usage === 'object' ? data.usage : null),
         recordApiUsage: (usage, meta) => { calls.recordApiUsage.push({ usage, meta }); },
         confirmBalanceAllowsRequest: async (...args) => {
             calls.balanceChecks.push(args);
