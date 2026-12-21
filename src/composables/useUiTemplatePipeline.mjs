@@ -20,6 +20,7 @@
 // Contract locks: tests/api-resilience-contract.test.mjs, tests/composables-contract.test.mjs.
 
 import { generateUUID, parseCot, runWithConcurrency, stringifyUiSchema } from '../modules/utils.mjs';
+import { getApiUsagePayload } from '../modules/token-usage-format.mjs';
 import engine from '../modules/ui-template-engine.mjs';
 
 const { parseUiTemplateUpdateJson, normalizeUiTemplateUpdateList, applyUiTemplateUpdateListToTemplate } = engine || {};
@@ -56,7 +57,6 @@ export function useUiTemplatePipeline(deps) {
         getChatProvider,
         getChatProviderEndpoint,
         recordApiUsage,
-        getApiUsagePayload,
         // account balance guard (template analysis bills the chat provider)
         confirmBalanceAllowsRequest,
         // template attachment / persistence

@@ -25,13 +25,14 @@
 //   destructured locally right below (AGENTS.md §2.3, locked by
 //   tests/tool-domain-deps.test.mjs).
 // - The API error helpers (extractApiErrorMessage, formatApiErrorMessage,
-//   friendlyNetworkErrorMessage, abortSafely, raceWithTimeout) are module
-//   imports from ../modules/api-error.mjs since arch slimming C1, not deps
-//   keys.
+//   friendlyNetworkErrorMessage, abortSafely, raceWithTimeout; api-error.mjs
+//   since arch slimming C1) and getApiUsagePayload (token-usage-format.mjs
+//   since C3) are module imports, not deps keys.
 
 import { nextTick } from 'vue';
 import { RPHRequestDiagnostics } from '../modules/request-diagnostics.mjs';
 import { extractApiErrorMessage, formatApiErrorMessage, friendlyNetworkErrorMessage, abortSafely, raceWithTimeout } from '../modules/api-error.mjs';
+import { getApiUsagePayload } from '../modules/token-usage-format.mjs';
 import { resolveRequestTimeouts } from '../modules/runtime-policy.mjs';
 import { create as createChatRequestGuard } from '../modules/chat-request-guard.mjs';
 import { yieldToUi } from '../modules/utils.mjs';
@@ -115,7 +116,6 @@ export function useMessageSender(deps) {
         getProviderDisplayName,
         throwApiError,
         normalizeApiUsage,
-        getApiUsagePayload,
         recordApiUsage,
         // account balance guard (cache-only threshold check before sending)
         confirmBalanceAllowsRequest,

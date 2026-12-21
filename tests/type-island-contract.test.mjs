@@ -36,7 +36,8 @@ const PINNED_ISLAND = [
     'src/modules/memory-detail-levels.mjs',
     'src/modules/model-context-window.mjs',
     'src/modules/api-error.mjs',
-    'src/modules/diagnostics-format.mjs'
+    'src/modules/diagnostics-format.mjs',
+    'src/modules/token-usage-format.mjs'
 ];
 const PINNED_DECLARATIONS = ['src/types/globals.d.ts', 'src/types/sortablejs.d.ts'];
 
