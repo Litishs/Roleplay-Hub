@@ -19,7 +19,7 @@ test('flushAllPendingWrites orchestrates every pending persistence queue', () =>
     assert.match(body, /_memorySettingsSaveTimer/);
     assert.match(body, /saveMemorySettingsNow\(\)/);
     // Token usage history + plugin marketplace write queues.
-    assert.match(body, /tokenUsageSaveQueue/);
+    assert.match(body, /getTokenUsageSaveQueue\(\)/);
     assert.match(body, /pluginRegistry\.flushPersist/);
     // Chat history + active streaming draft (the previous background path).
     assert.match(body, /persistSingleDraft\(activeDraft\)/);

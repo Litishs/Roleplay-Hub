@@ -100,17 +100,18 @@ test('wiring: chat usage carries the provider id and recordApiUsage folds the ou
     const sender = await readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8');
     // the chat-type record meta carries the serving provider
     assert.match(sender, /providerId: chatProviderForRequest\?\.providerId \|\| ''/);
-    const app = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
+    // (arch slimming C3: the hook lives in useTokenUsage.mjs)
+    const usage = await readFile(new URL('../src/composables/useTokenUsage.mjs', import.meta.url), 'utf8');
     // the hook gates on chat type + provider id, then decides and applies
-    assert.match(app, /meta\.type === 'chat'\) && meta\.providerId/);
-    assert.match(app, /recordCacheOutcome\(adaptiveState, meta\.providerId, normalized\)/);
-    assert.match(app, /shouldDowngrade\(adaptiveState, meta\.providerId, memorySettings\.detailLevel\)/);
-    assert.match(app, /applyDetailTier\(memorySettings, downgradeTier\)/);
+    assert.match(usage, /meta\.type === 'chat'\) && meta\.providerId/);
+    assert.match(usage, /recordCacheOutcome\(adaptiveState, meta\.providerId, normalized\)/);
+    assert.match(usage, /shouldDowngrade\(adaptiveState, meta\.providerId, memorySettings\.detailLevel\)/);
+    assert.match(usage, /applyDetailTier\(memorySettings, downgradeTier\)/);
     // the toast offers a one-tap restore
-    assert.match(app, /label: '改回上一档'/);
+    assert.match(usage, /label: '改回上一档'/);
     // the module import block is complete
     for (const name of ['ensureCacheAdaptiveState', 'recordCacheOutcome', 'shouldDowngrade', 'resetProviderStreak', 'markDowngradeNoticed']) {
-        assert.match(app, new RegExp(`\\b${name}\\b`));
+        assert.match(usage, new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from '\\.\\./modules/cache-adaptive-tier\\.mjs'`));
     }
 });
 

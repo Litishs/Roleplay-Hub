@@ -130,7 +130,8 @@ const composableFiles = [
     'src/composables/useStoryBranching.mjs',
     'src/composables/useDiagnosticsExport.mjs',
     'src/composables/useAppUpdate.mjs',
-    'src/composables/useTts.mjs'
+    'src/composables/useTts.mjs',
+    'src/composables/useTokenUsage.mjs'
 ];
 
 for (const file of composableFiles) {

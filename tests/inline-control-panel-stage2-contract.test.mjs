@@ -69,12 +69,14 @@ test('chat payload carries reasoning_effort only when set', async () => {
   assert.match(source, /if \(assistantMessage && settings\.styleFilterEnabled\) \{\s*const styleFilterHits = \[\];\s*assistantMessage\.content = filterBlockedStyleText\(/);
 });
 
-test('app.mjs defines the reasoning slider and latest-main-usage computed', async () => {
+test('app.mjs defines the reasoning slider; useTokenUsage defines the latest-main-usage computed', async () => {
   const source = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
   assert.match(source, /const reasoningEffortOptions = \[[\s\S]*?value: 'none', label: '关闭'[\s\S]*?value: 'max', label: '最高（max）'[\s\S]*?value: '', label: '默认' \}\n {8}\];/);
   assert.match(source, /const reasoningEffortSlider = computed\(\{\s*get: \(\) => Math\.max\(0, reasoningEffortOptions\.findIndex\(option => option\.value === settings\.reasoningEffort\)\),\s*set: index => \{ settings\.reasoningEffort = reasoningEffortOptions\[index\]\?\.value \|\| ''; \}\s*\}\);/);
   assert.match(source, /const reasoningEffortLabel = computed\(\(\) => reasoningEffortOptions\[reasoningEffortSlider\.value\]\.label\);/);
-  assert.match(source, /const latestMainTokenUsage = computed\(\(\) => \(\s*tokenUsageHistory\.value\.find\(entry => entry\.type === 'chat'\) \|\| null\s*\)\);/);
+  // (arch slimming C3: the computed lives in useTokenUsage.mjs)
+  const usage = await readFile(new URL('../src/composables/useTokenUsage.mjs', import.meta.url), 'utf8');
+  assert.match(usage, /const latestMainTokenUsage = computed\(\(\) => \(\s*tokenUsageHistory\.value\.find\(entry => entry\.type === 'chat'\) \|\| null\s*\)\);/);
   // Runtime-only: style filter hits never persist to chat storage. The set
   // lives in chat-serialize.mjs (arch slimming B2); the behavior itself is
   // locked in tests/chat-serialize.test.mjs.
