@@ -124,10 +124,15 @@ test('getTokenUsageTypeLabel names the chat category', () => {
 test('getTokenUsageTypeLabel names the memory category', () => {
     assert.equal(getTokenUsageTypeLabel('summary'), '记忆系统');
     assert.equal(getTokenUsageTypeLabel('embedding'), '记忆系统');
+    // The steward's usage journal and the retired fact extraction are memory work too.
+    assert.equal(getTokenUsageTypeLabel('memory'), '记忆系统');
+    assert.equal(getTokenUsageTypeLabel('fact'), '记忆系统');
 });
 
 test('getTokenUsageTypeLabel names the variables category', () => {
     assert.equal(getTokenUsageTypeLabel('ui_template'), '变量分析');
+    // The batched analysis pass lands in the same filter as the per-template one.
+    assert.equal(getTokenUsageTypeLabel('ui_template_batch'), '变量分析');
 });
 
 test('getTokenUsageTypeLabel reads unknown types as the chat category', () => {

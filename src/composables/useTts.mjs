@@ -3,9 +3,12 @@
 // Owns the TTS status/voice state, the service switch, the per-message speak
 // entry points and the cloud-config sync. The state is self-held here; app.mjs
 // destructures what its templates and the __ctx need (arch slimming C2: the
-// moved code is byte-identical to the app.mjs originals except for the one
+// moved code was byte-identical to the app.mjs originals except for the one
 // -indent-level shift; `toggleSpeakMessage` / `stopSpeaking` kept their
-// non-tts names on purpose).
+// non-tts names on purpose). 2026-12-22: `toggleSpeakMessage` now marks the
+// message before the speak and clears the mark on failure — the cloud engine
+// resolves only after playback, which left the mark unlit while playing and
+// stuck on afterwards.
 
 import { ref, computed, watch, nextTick } from 'vue';
 import RPHTts from '../modules/tts-engine.mjs';
@@ -22,6 +25,7 @@ export function useTts({ settings, currentCharacter, chatHistory, showToast, get
         { id: 'cloud', name: '云端 API', desc: 'OpenAI 兼容接口，按量计费', available: true }
     ];
     let ttsStateListener = null;
+    let cloudStateListener = null;
 
     const ensureTtsEngineListeners = () => {
         const handleEnd = (payload) => {
@@ -34,7 +38,12 @@ export function useTts({ settings, currentCharacter, chatHistory, showToast, get
             ttsStateListener = handleEnd;
             systemEngine.onState(ttsStateListener);
         }
-        if (RPHCloudTts?.onState) RPHCloudTts.onState(handleEnd);
+        // Attached once: this runs on every system status refresh, and a
+        // session that starts on the cloud service never refreshes that status.
+        if (!cloudStateListener && RPHCloudTts?.onState) {
+            cloudStateListener = handleEnd;
+            RPHCloudTts.onState(handleEnd);
+        }
     };
 
     // Push the persisted cloud provider fields into the engine. The API
@@ -228,10 +237,18 @@ export function useTts({ settings, currentCharacter, chatHistory, showToast, get
             showToast('这条回复没有可朗读的正文', 'info');
             return;
         }
+        // Marked before the speak starts. The cloud engine only resolves once
+        // the whole utterance has played, so a mark set afterwards would light
+        // up after the fact and never clear; the system engine resolves right
+        // away and the native done event clears the mark. The listeners are
+        // attached here as well: a session that starts on the cloud service
+        // has no end-state listener until its first system status refresh.
+        ensureTtsEngineListeners();
+        ttsPlayingMessageId.value = msg.id;
         try {
             await speakTtsText(text);
-            ttsPlayingMessageId.value = msg.id;
         } catch (error) {
+            ttsPlayingMessageId.value = null;
             console.warn('[TTS] speak failed:', error);
             showToast('朗读失败: ' + String(error?.message || error), 'error');
         }

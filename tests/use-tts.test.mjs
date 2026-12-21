@@ -44,6 +44,52 @@ function makeHarness(overrides = {}, getTtsProviderById = null) {
     return { tts, settings, currentCharacter, chatHistory, toasts };
 }
 
+// A cloud playback the test can hold open: fetch answers with a small blob and
+// the media element is replaced by a stub whose play() resolves at once but
+// which only ends or fails when the test emits the event.
+function holdCloudPlayback(t) {
+    const originalFetch = globalThis.fetch;
+    const originalAudio = globalThis.Audio;
+    const instances = [];
+    class FakeAudio {
+        constructor(src) {
+            this.src = src;
+            this.listeners = new Map();
+            this.playCalls = 0;
+            this.paused = false;
+            instances.push(this);
+        }
+        addEventListener(type, listener) {
+            if (!this.listeners.has(type)) this.listeners.set(type, []);
+            this.listeners.get(type).push(listener);
+        }
+        removeEventListener(type, listener) {
+            this.listeners.set(type, (this.listeners.get(type) || []).filter(fn => fn !== listener));
+        }
+        play() {
+            this.playCalls += 1;
+            return Promise.resolve();
+        }
+        pause() { this.paused = true; }
+        removeAttribute() { /* the engine clears src when it tears playback down */ }
+        emit(type) { (this.listeners.get(type) || []).slice().forEach(fn => fn()); }
+    }
+    globalThis.fetch = async () => ({ ok: true, blob: async () => new Blob([new Uint8Array([1, 2, 3, 4])]) });
+    globalThis.Audio = FakeAudio;
+    t.after(() => {
+        globalThis.fetch = originalFetch;
+        globalThis.Audio = originalAudio;
+        RPHCloudTts.configure({});
+    });
+    return instances;
+}
+
+// Waits until the cloud engine has reached the media element.
+async function untilAudioStarts(instances) {
+    for (let i = 0; i < 60 && instances.length === 0; i++) await new Promise(r => setImmediate(r));
+    assert.equal(instances.length, 1, 'the cloud engine reached the media element exactly once');
+}
+
 // --- status label ---
 
 test('a fresh instance reports the detecting label before the engine check', () => {
@@ -235,6 +281,64 @@ test('toggleSpeakMessage stops the still-playing message before starting another
     assert.equal(tts.ttsPlayingMessageId.value, null, 'the still-playing message must be stopped first');
     assert.ok(toasts.some(t2 => t2.message.startsWith('朗读失败')),
         'the new speak attempt still surfaces its own failure');
+});
+
+test('a cloud playback is marked while it plays and unmarked when the engine reports done', async (t) => {
+    // The cloud engine resolves only after the whole utterance has played, so
+    // a mark set afterwards would light up after the fact and never clear.
+    // This harness starts on the cloud service: no system status refresh has
+    // attached the engine listeners yet when the speak begins.
+    const instances = holdCloudPlayback(t);
+    const { tts, chatHistory, toasts } = makeHarness({
+        ttsEnabled: true,
+        ttsService: 'cloud',
+        ttsCloudBaseUrl: 'https://api.example.com/v1/'
+    });
+    chatHistory.value = [{ id: 'm1', content: '你好世界' }];
+    const speaking = tts.toggleSpeakMessage(0);
+    await untilAudioStarts(instances);
+    assert.equal(instances[0].playCalls, 1, 'the audio is rolling');
+    assert.equal(tts.ttsPlayingMessageId.value, 'm1', 'the message is marked as playing while the audio still runs');
+
+    instances[0].emit('ended');
+    await speaking;
+    assert.equal(tts.ttsPlayingMessageId.value, null, 'the engine done event cleared the mark');
+    assert.deepEqual(toasts, []);
+});
+
+test('toggling the playing message again stops a cloud playback in flight', async (t) => {
+    const instances = holdCloudPlayback(t);
+    const { tts, chatHistory, toasts } = makeHarness({
+        ttsEnabled: true,
+        ttsService: 'cloud',
+        ttsCloudBaseUrl: 'https://api.example.com/v1/'
+    });
+    chatHistory.value = [{ id: 'm1', content: '你好世界' }];
+    const speaking = tts.toggleSpeakMessage(0);
+    await untilAudioStarts(instances);
+
+    // Bounded: a toggle that restarts the playback instead of stopping it
+    // would never return (the stub element only ends when told to).
+    let guard = null;
+    try {
+        await Promise.race([
+            tts.toggleSpeakMessage(0),
+            new Promise((_, reject) => { guard = setTimeout(() => reject(new Error('the second toggle did not return: it restarted the playback instead of stopping it')), 2000); })
+        ]);
+    } finally {
+        clearTimeout(guard);
+    }
+    assert.equal(instances.length, 1, 'the second toggle did not start another playback');
+    assert.equal(instances[0].paused, true, 'the engine tore the audio element down');
+    assert.equal(tts.ttsPlayingMessageId.value, null, 'the stop cleared the mark');
+    assert.deepEqual(toasts, []);
+
+    // The abandoned element reports an error once its src is gone; the speak
+    // that was stopped returns quietly and leaves no mark behind.
+    instances[0].emit('error');
+    await speaking;
+    assert.equal(tts.ttsPlayingMessageId.value, null, 'a stopped playback leaves no mark behind');
+    assert.deepEqual(toasts, []);
 });
 
 test('toggleSpeakMessage reports system engine failures and never marks playing', async (t) => {

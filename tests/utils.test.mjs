@@ -78,7 +78,13 @@ test('token formatters handle nullish and aggregate input', () => {
     assert.equal(formatTokenAggregate(1500000, 2), '1.5M');
     assert.equal(getTokenUsageCategory('summary'), 'memory');
     assert.equal(getTokenUsageCategory('embedding'), 'memory');
+    // The record types the memory system writes today, and the retired one.
+    assert.equal(getTokenUsageCategory('memory'), 'memory');
+    assert.equal(getTokenUsageCategory('fact'), 'memory');
     assert.equal(getTokenUsageCategory('ui_template'), 'variables');
+    assert.equal(getTokenUsageCategory('ui_template_batch'), 'variables');
+    assert.equal(getTokenUsageCategory('chat'), 'chat');
+    assert.equal(getTokenUsageCategory('tool_continuation'), 'chat');
     assert.equal(getTokenUsageCategory('generation'), 'chat');
 });
 

@@ -142,14 +142,19 @@ export const formatLatestTokenCount = (value) => {
 };
 
 /**
+ * Groups a record type into the three filters of the usage panel. Every memory
+ * call counts as memory work: the legacy summary/embedding requests, the
+ * steward's `memory` entries and the retired `fact` extraction. Every UI
+ * template analysis pass counts as variable work, batched or not. Anything
+ * else (chat, tool continuations, unknown types) is main-chat traffic.
  * @param {string} type Record type of a token usage entry.
  * @returns {'chat' | 'memory' | 'variables'}
  */
 export const getTokenUsageCategory = (type) => {
-            if (['summary', 'embedding'].includes(type)) return 'memory';
-            if (type === 'ui_template') return 'variables';
-            return 'chat';
-        };
+    if (['summary', 'embedding', 'memory', 'fact'].includes(type)) return 'memory';
+    if (['ui_template', 'ui_template_batch'].includes(type)) return 'variables';
+    return 'chat';
+};
 
 /**
  * The transient capture state the active tool scanner keeps on an assistant

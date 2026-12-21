@@ -3,18 +3,22 @@ package com.roleplayhub.app;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.ViewParent;
 import android.view.ViewGroup;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeWebViewClient;
 
 import java.io.File;
+import java.io.IOException;
 
 /**
  * Handles WebView render-process death (diagnostics 4-layer plan, L1-A4).
@@ -27,9 +31,11 @@ import java.io.File;
  * app from local storage, restoring the last session in place. A
  * SharedPreferences sliding-window rate limiter stops recovery loops: too
  * many renderer deaths within a short window fall back to the default
- * termination (process death + next-launch notice). Every other callback is
- * inherited untouched so Capacitor's URL routing and iframe handling stay
- * exactly as shipped.
+ * termination (process death + next-launch notice). One other callback is
+ * layered on top of Capacitor's: {@link #shouldInterceptRequest} gives media
+ * files labelled octet-stream their real image type (see
+ * {@link MediaTypeSniff}). Every other callback is inherited untouched so
+ * Capacitor's URL routing and iframe handling stay exactly as shipped.
  */
 public class CrashReportingWebViewClient extends BridgeWebViewClient {
     private static final String RECOVERY_PREFS = "render_recovery";
@@ -40,6 +46,10 @@ public class CrashReportingWebViewClient extends BridgeWebViewClient {
     /** Delay before recreating the activity; grows with each retry in the window so memory pressure can pass. */
     private static final long RECOVERY_BACKOFF_MS = 1_500L;
     private static final long RECOVERY_BACKOFF_MAX_MS = 5_000L;
+    /** Mirrors NativeStoragePlugin's media directory under the files directory. */
+    private static final String MEDIA_DIRECTORY = "media";
+    /** What Capacitor calls a file whose extension it cannot type. */
+    private static final String OCTET_STREAM = "application/octet-stream";
 
     private final File filesDir;
     private final String versionName;
@@ -53,6 +63,43 @@ public class CrashReportingWebViewClient extends BridgeWebViewClient {
         this.versionName = versionName;
         this.versionCode = versionCode;
         this.activity = activity;
+    }
+
+    /**
+     * Media files that Capacitor labels octet-stream get their real image type
+     * from the file's content (see {@link MediaTypeSniff}). Everything else,
+     * and anything outside the media directory, comes back exactly as
+     * Capacitor built it. The call arrives on the WebView's network thread, so
+     * the small read stays off the UI thread.
+     */
+    @Override
+    public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+        WebResourceResponse response = super.shouldInterceptRequest(view, request);
+        if (response == null || !OCTET_STREAM.equals(response.getMimeType())) return response;
+        File mediaFile = mediaFileBehind(request.getUrl());
+        if (mediaFile == null) return response;
+        String mimeType = MediaTypeSniff.readImageType(mediaFile);
+        if (mimeType == null) return response;
+        return new WebResourceResponse(mimeType, response.getEncoding(), response.getStatusCode(),
+                response.getReasonPhrase(), response.getResponseHeaders(), response.getData());
+    }
+
+    /**
+     * The local file behind a Capacitor file URL, but only when it sits inside
+     * this app's media directory.
+     */
+    private File mediaFileBehind(Uri url) {
+        if (filesDir == null || url == null || url.getPath() == null) return null;
+        String path = url.getPath();
+        if (!path.startsWith(Bridge.CAPACITOR_FILE_START)) return null;
+        try {
+            File mediaDirectory = new File(filesDir, MEDIA_DIRECTORY).getCanonicalFile();
+            File candidate = new File(path.substring(Bridge.CAPACITOR_FILE_START.length())).getCanonicalFile();
+            if (!candidate.getPath().startsWith(mediaDirectory.getPath() + File.separator)) return null;
+            return candidate;
+        } catch (IOException | SecurityException ignored) {
+            return null;
+        }
     }
 
     @Override
