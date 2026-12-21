@@ -261,52 +261,21 @@ function createHarness(options = {}) {
         },
         toggleSpeakMessage: (index) => { calls.speak.push(index); },
         // API request helpers
+        // (arch slimming C1) extractApiErrorMessage, formatApiErrorMessage,
+        // friendlyNetworkErrorMessage, abortSafely and raceWithTimeout are
+        // module imports in the sender now, so they no longer arrive as
+        // stubbed deps — the real implementations run in these tests.
         getChatProvider: () => ({ providerId: 'prov-1', apiUrl: 'https://api.test/v1', apiKey: options.apiKey === undefined ? 'sk-test' : options.apiKey }),
         getChatProviderEndpoint: (path) => `https://api.test/v1/${path}`,
         getProviderDisplayName: (providerId) => String(providerId),
-        extractApiErrorMessage: (payload, fallbackStatus = '') => {
-            if (!payload || typeof payload !== 'object') return '';
-            const error = payload.error;
-            if (!error) return '';
-            const detail = typeof error === 'string' ? error : (error.message || '');
-            return detail ? `API Error: ${error.status || fallbackStatus}\n${detail}` : '';
-        },
-        formatApiErrorMessage: (status, detail) => `API Error: ${status}\n${detail || '请求失败'}`,
         throwApiError: (message) => {
             const error = new Error(message);
             error.isApiError = true;
             throw error;
         },
-        friendlyNetworkErrorMessage: (error) => String(error?.message || error || ''),
         normalizeApiUsage: (usage) => usage,
         getApiUsagePayload: (data) => (data?.usage && typeof data.usage === 'object' ? data.usage : null),
         recordApiUsage: (usage, meta) => { calls.recordApiUsage.push({ usage, meta }); },
-        abortSafely: (controller, message) => {
-            if (!controller || controller.signal?.aborted) return;
-            controller.abort(new DOMException(message, 'AbortError'));
-        },
-        raceWithTimeout: async (operation, timeoutMs, onTimeout, timeoutMessage = 'Operation timed out', signal = null) => {
-            let timeoutId = null;
-            let abortHandler = null;
-            const timeout = new Promise((_, reject) => {
-                timeoutId = setTimeout(() => {
-                    const error = new DOMException(timeoutMessage, 'AbortError');
-                    try { onTimeout?.(error); } finally { reject(error); }
-                }, timeoutMs);
-            });
-            const aborted = new Promise((_, reject) => {
-                if (!signal) return;
-                abortHandler = () => reject(signal.reason || new DOMException('Operation aborted', 'AbortError'));
-                if (signal.aborted) abortHandler();
-                else signal.addEventListener('abort', abortHandler, { once: true });
-            });
-            try {
-                return await Promise.race([Promise.resolve(operation), timeout, aborted]);
-            } finally {
-                if (timeoutId !== null) clearTimeout(timeoutId);
-                if (abortHandler) signal?.removeEventListener('abort', abortHandler);
-            }
-        },
         confirmBalanceAllowsRequest: async (...args) => {
             calls.balanceChecks.push(args);
             return options.balanceAllows === undefined ? true : options.balanceAllows;
@@ -772,7 +741,7 @@ test('exhausted network failures surface the friendly network message', async ()
         assert.equal(calls.fetches.length, 3);
         const history = state.chatHistory.value;
         const errorBubble = history[history.length - 1];
-        assert.equal(errorBubble.content, 'Failed to fetch', 'friendlyNetworkErrorMessage output reaches the bubble');
+        assert.equal(errorBubble.content, '网络请求失败：可能是 CORS 限制、网络不可用或服务端无响应', 'friendlyNetworkErrorMessage output reaches the bubble');
     });
 });
 
@@ -894,7 +863,7 @@ test('a failing continuation attaches the error to the continuing message instea
             activeToolDepth: 1
         });
         assert.equal(state.chatHistory.value.length, 3, 'no extra error bubble');
-        assert.equal(continuingMessage.responseError, 'Failed to fetch');
+        assert.equal(continuingMessage.responseError, '网络请求失败：可能是 CORS 限制、网络不可用或服务端无响应');
         assert.deepEqual(calls.toasts, [{ message: '生成失败', type: 'error' }]);
     });
 });

@@ -31,9 +31,12 @@ const collectSourceFiles = async () => {
 
 test('the three libraries are imported where they are used', async () => {
     const app = await read('../src/modules/app.mjs');
-    for (const line of ["import { marked } from 'marked';", "import DOMPurify from 'dompurify';"]) {
-        assert.ok(app.includes(line), `app.mjs must keep: ${line}`);
-    }
+    // (arch slimming C1: app.mjs only configures marked; its DOMPurify use
+    // moved to useAppUpdate with renderReleaseNotesHtml)
+    assert.ok(app.includes("import { marked } from 'marked';"), 'app.mjs must keep: marked');
+    const appUpdate = await read('../src/composables/useAppUpdate.mjs');
+    assert.match(appUpdate, /^import \{ marked \} from 'marked';$/m);
+    assert.match(appUpdate, /^import DOMPurify from 'dompurify';$/m);
     // Sortable left app.mjs on 2026-12-20 with the flat-list drag wiring.
     const flatSortable = await read('../src/modules/flat-list-sortable.mjs');
     assert.match(flatSortable, /^import Sortable from 'sortablejs';$/m);

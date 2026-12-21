@@ -22,6 +22,8 @@ const worldInfoState = (await readFile(new URL('../src/composables/useWorldInfo.
 const characterSource = (await readFile(new URL('../src/composables/useCharacterState.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const uiStateSource = (await readFile(new URL('../src/composables/useUiState.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const settingsStateSource = (await readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+// (arch slimming C1) the update glue lives in its own composable now
+const appUpdate = (await readFile(new URL('../src/composables/useAppUpdate.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const apiConfigSource = (await readFile(new URL('../src/composables/useApiConfig.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const chatStateSource = (await readFile(new URL('../src/composables/useChatState.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const senderSource = (await readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
@@ -275,9 +277,10 @@ test('app.mjs wires useUiState with single call and site destructuring', () => {
     assert.ok(!uiStateSource.includes('let uiTemplateUpdateAbortController'), 'abort guard moved to pipeline');
     // active-tool pipeline contexts moved to useChatState (locked in the
     // useChatState wiring test)
-    // check/update logic stays in app.mjs while display state moved
-    assert.ok(app.includes('const checkForUpdates = async (showResult = false) => {'));
-    assert.ok(app.includes('const openReleasePage = async () => {'));
+    // check/update logic moved to useAppUpdate (arch slimming C1) while the
+    // display state stayed in useUiState
+    assert.ok(appUpdate.includes('const checkForUpdates = async (showResult = false) => {'));
+    assert.ok(appUpdate.includes('const openReleasePage = async () => {'));
 });
 
 test('app.mjs no longer declares UI shell state inline', () => {

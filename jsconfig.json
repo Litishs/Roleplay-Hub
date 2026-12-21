@@ -47,6 +47,8 @@
         "src/modules/flat-list-sortable.mjs",
         "src/modules/cache-adaptive-tier.mjs",
         "src/modules/memory-detail-levels.mjs",
-        "src/modules/model-context-window.mjs"
+        "src/modules/model-context-window.mjs",
+        "src/modules/api-error.mjs",
+        "src/modules/diagnostics-format.mjs"
     ]
 }

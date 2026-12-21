@@ -10,7 +10,8 @@ import vm from 'node:vm';
 
 const databaseSource = await readFile(new URL('../android/app/src/main/java/com/roleplayhub/app/RoleplayDatabase.java', import.meta.url), 'utf8');
 const pluginSource = await readFile(new URL('../android/app/src/main/java/com/roleplayhub/app/NativeStoragePlugin.java', import.meta.url), 'utf8');
-const appSource = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
+// (arch slimming C1: the export orchestration lives in useDiagnosticsExport)
+const diagnosticsExportSource = await readFile(new URL('../src/composables/useDiagnosticsExport.mjs', import.meta.url), 'utf8');
 
 test('chatGet orders by position with a message_id tiebreaker in both read paths', () => {
     const tiebreaks = databaseSource.match(/position ASC, message_id ASC/g) || [];
@@ -179,16 +180,16 @@ test('chatAudit is a read-only aggregate SQL exposed through the plugin bridge',
 });
 
 test('the diagnostics export carries the chatIntegrity section', () => {
-    assert.match(appSource, /import \{ buildChatIntegrityReport \} from '\.\/chat-integrity\.mjs';/);
-    const from = appSource.indexOf('const buildChatIntegritySection');
+    assert.match(diagnosticsExportSource, /import \{ buildChatIntegrityReport \} from '\.\.\/modules\/chat-integrity\.mjs';/);
+    const from = diagnosticsExportSource.indexOf('const buildChatIntegritySection');
     assert.ok(from >= 0);
-    const to = appSource.indexOf('const exportRequestDiagnostics', from);
-    const section = appSource.slice(from, to);
+    const to = diagnosticsExportSource.indexOf('const exportRequestDiagnostics', from);
+    const section = diagnosticsExportSource.slice(from, to);
     assert.match(section, /nativeStorage\?\.chatAudit/, 'the native bridge is the data source');
     assert.match(section, /buildChatIntegrityReport\(rows, characters\.value, branchesByCharacterId\)/,
         'the audit rows are joined with the character/branch registry');
     assert.match(section, /return null;/, 'desktop/web without the bridge exports null, not a fake report');
-    const exportBody = appSource.slice(to, appSource.indexOf('const clearRequestDiagnostics', to));
+    const exportBody = diagnosticsExportSource.slice(to, diagnosticsExportSource.indexOf('const clearRequestDiagnostics', to));
     assert.match(exportBody, /envelope\.chatIntegrity = await buildChatIntegritySection\(\)/,
         'the export envelope embeds the integrity report');
 });

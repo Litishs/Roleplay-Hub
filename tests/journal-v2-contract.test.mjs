@@ -194,12 +194,14 @@ test('buildShortSummary: at most 10 lines, version header, error lines or clean 
 });
 
 test('breadcrumb sources are wired: view switch, provider switch, generation start', async () => {
-  const [app, sender] = await Promise.all([
+  // (arch slimming C1: the two breadcrumb watches live in useDiagnosticsExport)
+  const [app, sender, diagnosticsExport] = await Promise.all([
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
-    readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8')
+    readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../src/composables/useDiagnosticsExport.mjs', import.meta.url), 'utf8')
   ]);
-  assert.match(app, /watch\(\(\) => currentView\.value, \(view\) => \{\s*RPHRequestDiagnostics\?\.breadcrumb\?\.\('view_change'/);
-  assert.match(app, /watch\(\(\) => settings\.chatProviderId, \(providerId\) => \{[\s\S]*?RPHRequestDiagnostics\?\.breadcrumb\?\.\('provider_switch'/);
+  assert.match(diagnosticsExport, /watch\(\(\) => currentView\.value, \(view\) => \{\s*RPHRequestDiagnostics\?\.breadcrumb\?\.\('view_change'/);
+  assert.match(diagnosticsExport, /watch\(\(\) => settings\.chatProviderId, \(providerId\) => \{[\s\S]*?RPHRequestDiagnostics\?\.breadcrumb\?\.\('provider_switch'/);
   assert.match(app, /setRecordMeta\?\.\(\{\s*appVersion:/, 'app.mjs stamps journal records with the build info');
   assert.match(sender, /RPHRequestDiagnostics\?\.breadcrumb\?\.\('generation_start'/);
 });

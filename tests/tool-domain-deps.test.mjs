@@ -130,11 +130,11 @@ test('parsers: the real sources yield the expected non-empty shapes', () => {
     // Before B1b step 3 these were 30 and 10 (the flat wiring). The sender's
     // total dep count is deliberately not pinned: its other deps are not
     // this guard's business.
-    assert.equal(pipelineDeps.length, 9, 'useActiveToolPipeline deps keys');
+    assert.equal(pipelineDeps.length, 8, 'useActiveToolPipeline deps keys');
     assert.equal(senderDomain.length, 10, 'sender destructures the ten family names from the domain');
     assert.equal(pipelineDomain.length, 11, 'pipeline destructures eleven family names from the domain');
     assert.equal(domainMembers.length, 19, 'the domain object assembled in app.mjs');
-    assert.equal(pipelineSite.length, 9, 'app.mjs hands useActiveToolPipeline 9 keys');
+    assert.equal(pipelineSite.length, 8, 'app.mjs hands useActiveToolPipeline 8 keys');
     assert.deepEqual(pipelineSearchers, SEARCHERS);
 });
 
@@ -153,7 +153,7 @@ test('parsers: a destructuring key is its property name, whatever the value side
 test('useActiveToolPipeline takes at most ten deps keys, the domain among them', () => {
     assert.ok(pipelineDeps.length <= 10, `deps keys: ${pipelineDeps.join(', ')}`);
     assert.deepEqual(pipelineDeps, [
-        'activeToolsDomain', 'toolSearchers', 'memorySettings', 'currentCharacter', 'createAbortReason',
+        'activeToolsDomain', 'toolSearchers', 'memorySettings', 'currentCharacter',
         'appendAssistantResponseError', 'saveChatHistoryNow', 'getCurrentChatStorageScopeId', 'generateResponse'
     ]);
 });
