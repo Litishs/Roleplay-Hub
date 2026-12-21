@@ -6,9 +6,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [sender, app, messageList, _worldInfoPanel, memoryPanel, regexPanel, messageAssembly, characterEditorModal] = await Promise.all([
+const [sender, app, ttsComposable, messageList, _worldInfoPanel, memoryPanel, regexPanel, messageAssembly, characterEditorModal] = await Promise.all([
     readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
+    // (arch slimming C2: the voice-choices loader lives in useTts)
+    readFile(new URL('../src/composables/useTts.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/chat/MessageList.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/views/WorldInfoPanel.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/views/MemoryPanel.vue', import.meta.url), 'utf8'),
@@ -56,9 +58,10 @@ test('per-character TTS: editor exposes the voice picker bound to the character 
     assert.match(characterEditorModal, /value: '', label: '跟随全局设置'/);
     assert.match(characterEditorModal, /ctx\.settings\?\.ttsService === 'cloud'/, 'voice source switches with the service');
     // The host-side read path exists (character voice wins over the global setting)
-    assert.match(app, /const characterVoice = currentCharacter\.value\?\.ttsVoice;/);
+    // (arch slimming C2: both live in useTts)
+    assert.match(ttsComposable, /const characterVoice = currentCharacter\.value\?\.ttsVoice;/);
     // The host provides system voice candidate loading
-    assert.match(app, /const loadTtsVoiceChoices = async \(\) => \{/);
+    assert.match(ttsComposable, /const loadTtsVoiceChoices = async \(\) => \{/);
 });
 
 test('story timeline: MemoryPanel shows summary batches/plot lines/character profiles', () => {

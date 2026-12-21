@@ -4,9 +4,11 @@ import test from 'node:test';
 import ttsText from '../src/modules/tts-text.mjs';
 import ttsCloudEngine from '../src/modules/tts-cloud-engine.mjs';
 
-const [engineSource, app, settingsState, apiConfig, dataLoader, ttsHtml, storageRepo, capacitorConfig, mainActivity] = await Promise.all([
+const [engineSource, app, ttsComposable, settingsState, apiConfig, dataLoader, ttsHtml, storageRepo, capacitorConfig, mainActivity] = await Promise.all([
     readFile(new URL('../src/modules/tts-cloud-engine.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
+    // (arch slimming C2: the cloud-engine glue lives in useTts)
+    readFile(new URL('../src/composables/useTts.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useApiConfig.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useDataLoader.mjs', import.meta.url), 'utf8'),
@@ -109,16 +111,18 @@ test('saved ttsService=local migrates back to system on load', () => {
 // --- app.mjs orchestration ---
 
 test('app.mjs wires the cloud engine with fallback to system voice', () => {
-    assert.match(app, /import RPHCloudTts from '\.\/tts-cloud-engine\.mjs';/);
-    assert.match(app, /\{ id: 'cloud', name: '云端 API'/);
-    assert.match(app, /const syncCloudTtsConfig = \(\) => \{/);
-    assert.match(app, /const speakTtsTextViaCloud = async \(text\) => \{/);
-    assert.match(app, /settings\.ttsService === 'cloud'/);
-    assert.match(app, /云端语音失败，改用系统语音朗读/);
-    assert.match(app, /RPHCloudTts\.stop\(\)/);
+    // (arch slimming C2: the glue lives in useTts; the __ctx entry stays in app.mjs)
+    assert.match(ttsComposable, /import RPHCloudTts from '\.\.\/modules\/tts-cloud-engine\.mjs';/);
+    assert.match(ttsComposable, /\{ id: 'cloud', name: '云端 API'/);
+    assert.match(ttsComposable, /const syncCloudTtsConfig = \(\) => \{/);
+    assert.match(ttsComposable, /const speakTtsTextViaCloud = async \(text\) => \{/);
+    assert.match(ttsComposable, /settings\.ttsService === 'cloud'/);
+    assert.match(ttsComposable, /云端语音失败，改用系统语音朗读/);
+    assert.match(ttsComposable, /RPHCloudTts\.stop\(\)/);
     assert.match(app, /ttsCloudProviderOptions: ttsProviderOptions, ttsCloudVoiceOptions, ttsCloudModelOptions, onTtsCloudProviderChange,/);
     // local engine must stay gone
     assert.doesNotMatch(app, /tts-local-engine|LocalTTS|zipvoice|ZipVoice/);
+    assert.doesNotMatch(ttsComposable, /tts-local-engine|LocalTTS|zipvoice|ZipVoice/);
 });
 
 test('TtsSettings.vue renders the cloud engine card and config form', () => {
