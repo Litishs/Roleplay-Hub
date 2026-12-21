@@ -451,6 +451,7 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-20 (arch slimming C2): app.mjs 10690 → 10441 (−249) — the TTS glue (status/voice state, service switch, per-message speak entry points, cloud-config sync and the four cloud-field watchers) moved to useTts.mjs; app.mjs keeps a 9-line useTts wiring plus the settingsSectionsOpen line.
 // 2026-12-21 (arch slimming C3, step 1): app.mjs 10441 → 10405 (−36) — the five pure token usage helpers (the two payload extractors, the record type label, the time range table and the time filter options) moved to token-usage-format.mjs (type island); the sender and the UI template pipeline import getApiUsagePayload instead of taking it as a deps key.
 // 2026-12-21 (arch slimming C3, step 2): app.mjs 10405 → 10303 (−102) — the usage history state, the serialized save queue, recordApiUsage with its cache-outcome downgrade hook and the filtered / paged computeds moved to useTokenUsage.mjs; app.mjs keeps an 8-line wiring after confirmAction and reads the save queue through getTokenUsageSaveQueue().
+// 2026-12-22 (usage category fix): utils.mjs 965 → 970 (+5) — getTokenUsageCategory learned the memory / fact / ui_template_batch record types and documents which types fall in which usage filter (five comment lines, no new code).
 const APP_MJS_LOW_WATER_MARK = 10303;
 const APPROVED_APP_MJS_BUMPS = [];
 
@@ -463,7 +464,7 @@ const BUDGETS = [
     ['src/modules/request-diagnostics.mjs', 1174],
     ['src/modules/memory-ledger.mjs', 1133],
     ['src/components/views/ApiConfigPage.vue', 1133],
-    ['src/modules/utils.mjs', 965],
+    ['src/modules/utils.mjs', 970],
     ['src/components/views/MemoryPanel.vue', 975],
     ['src/modules/card-utils.mjs', 874],
     ['src/components/chat/MessageList.vue', 858],
@@ -498,7 +499,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
         ['src/modules/request-diagnostics.mjs', 1174],
         ['src/modules/memory-ledger.mjs', 1133],
         ['src/components/views/ApiConfigPage.vue', 1133],
-        ['src/modules/utils.mjs', 965],
+        ['src/modules/utils.mjs', 970],
         ['src/components/views/MemoryPanel.vue', 975],
         ['src/modules/card-utils.mjs', 874],
         ['src/components/chat/MessageList.vue', 858],
