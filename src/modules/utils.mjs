@@ -968,3 +968,18 @@ export const resizeChatInputElement = (element) => {
                 element.style.height = '';
             }
         };
+
+// The built-in placeholder avatar every new character starts with (an inline
+// SVG stored as-is; persisted copies land in ".bin" media files).
+export const DEFAULT_AVATAR = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgZmlsbD0iI2U1ZTdlYiIvPjwvc3ZnPg==';
+
+/**
+ * True when an avatar value is the built-in placeholder. Such values never
+ * render as an image: the UI shows the name's first letter in a colored
+ * circle instead (2026-12-22, the maintainer's call — until the media
+ * Content-Type sniff landed the placeholder never decoded, so the letter
+ * circle is what users had been seeing all along).
+ * @param {unknown} avatar Avatar value from a character, message or user.
+ * @returns {boolean} True when the value is the built-in placeholder.
+ */
+export const isDefaultAvatar = (avatar) => avatar === DEFAULT_AVATAR;

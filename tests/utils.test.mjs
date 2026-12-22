@@ -10,8 +10,22 @@ import {
     escapeRegexText, normalizeTavilyExtractUrl, stripCodeBlocksForToolDetection,
     removeActiveToolCallRawsFromText, stripUiTemplateContextInjection,
     runWithConcurrency, collapseNativeReasoning, throwApiError, stringifyErrorDetail,
-    readUsageNumber, debounce, buildKeywordToolSnippet, stringifyUiSchema, normalizeApiUsage
+    readUsageNumber, debounce, buildKeywordToolSnippet, stringifyUiSchema, normalizeApiUsage,
+    DEFAULT_AVATAR, isDefaultAvatar
 } from '../src/modules/utils.mjs';
+
+test('isDefaultAvatar matches only the built-in placeholder', () => {
+    assert.equal(isDefaultAvatar(DEFAULT_AVATAR), true);
+    assert.equal(isDefaultAvatar('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgZmlsbD0iI2U1ZTdlYiIvPjwvc3ZnPg=='), true);
+    // A real upload (media file URL, data URL) and empty values are not it.
+    assert.equal(isDefaultAvatar('https://localhost/_capacitor_file_/data/user/0/com.roleplayhub.app/files/media/character-x.bin'), false);
+    assert.equal(isDefaultAvatar('data:image/png;base64,iVBORw0KGgo='), false);
+    assert.equal(isDefaultAvatar(''), false);
+    assert.equal(isDefaultAvatar(null), false);
+    assert.equal(isDefaultAvatar(undefined), false);
+    // The placeholder is the exact inline SVG the app has always shipped.
+    assert.match(DEFAULT_AVATAR, /^data:image\/svg\+xml;base64,/);
+});
 
 test('generateUUID produces canonical v4-shaped ids', () => {
     const id = generateUUID();

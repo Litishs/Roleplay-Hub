@@ -3,7 +3,7 @@
                 <div ref="chatContainer" @click="showChatModelSelector = false"
                     @scroll="handleChatScroll"
                     class="chat-scroll-bottom flex-1 overflow-y-auto overflow-x-hidden px-2 pt-14 md:pt-16 relative z-0 space-y-14 md:space-y-16 transition-all duration-500"
-                    :class="!settings.useCharacterBackground || !currentCharacter || !currentCharacter?.avatar ? 'bg-gray-50' : ''">
+                    :class="!settings.useCharacterBackground || !currentCharacter || !currentCharacter?.avatar || !currentCharacterAvatar ? 'bg-gray-50' : ''">
                     <div v-if="summaryProgress" class="mx-auto max-w-2xl px-2 -mt-8 md:-mt-10">
                         <div :class="['flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold shadow-sm border',
                             summaryProgress.status === 'failed' ? 'bg-rose-50 border-rose-200 text-rose-700'
@@ -85,7 +85,11 @@
                     </div>
                     <div v-else-if="chatHistory.length === 0"
                         class="flex flex-col items-center justify-center h-full text-gray-400 opacity-60">
-                        <img :src="currentCharacterAvatar" class="w-24 h-24 rounded-full mb-4 opacity-50 grayscale">
+                        <img v-if="characterAvatarUrl" :src="characterAvatarUrl" class="w-24 h-24 rounded-full mb-4 opacity-50 grayscale">
+                        <div v-else
+                            class="w-24 h-24 rounded-full mb-4 opacity-50 bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center text-4xl font-bold text-white">
+                            {{ characterInitial }}
+                        </div>
                         <p>开始与 {{ currentCharacter.name }} 对话吧</p>
                     </div>
 
@@ -115,9 +119,9 @@
                                     msg.shouldAnimate ? 'animate-message-fade-in' : '']">
                                 <div v-if="msg.role === 'user'"
                                     class="w-9 h-9 rounded-full overflow-hidden shadow-sm transition-transform">
-                                    <img v-if="msg?.avatar || (msg?.isSelf && user?.avatar)"
-                                        :src="msg?.avatar || user?.avatar" class="w-full h-full object-cover">
-                                    <img v-else-if="!msg?.avatar && !msg?.isSelf && user?.avatar" :src="user?.avatar"
+                                    <img v-if="messageAvatarUrl(msg)"
+                                        :src="messageAvatarUrl(msg)" class="w-full h-full object-cover">
+                                    <img v-else-if="legacyAvatarUrl(msg)" :src="legacyAvatarUrl(msg)"
                                         class="w-full h-full object-cover"
                                         title="Fallback to user avatar for legacy messages">
                                     <div v-else
@@ -125,7 +129,11 @@
                                         {{ (msg.name || user.name || 'U').charAt(0) }}
                                     </div>
                                 </div>
-                                <img v-else :src="currentCharacterAvatar"
+                                <div v-if="!characterAvatarUrl"
+                                    class="w-9 h-9 rounded-full bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center text-xs font-bold text-white border border-gray-200 shadow-sm transition-transform">
+                                    {{ characterInitial }}
+                                </div>
+                                <img v-else :src="characterAvatarUrl"
                                     class="w-9 h-9 rounded-full object-cover border border-gray-200 shadow-sm transition-transform">
                                 <span class="msg-floor-num" aria-hidden="true">{{ index + 1 }}</span>
                             </div>
@@ -547,7 +555,11 @@
                             :class="['flex flex-row', settings.immersiveMode ? 'immersive-message-shell max-w-[99%]' : 'max-w-[99%] md:max-w-[75%] lg:max-w-[70%]']">
                             <div v-show="!settings.immersiveMode" class="flex-shrink-0 animate-message-in"
                                 style="animation-delay: 100ms;">
-                                <img :src="currentCharacterAvatar"
+                                <div v-if="!characterAvatarUrl"
+                                    class="w-9 h-9 rounded-full mr-1.5 bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center text-xs font-bold text-white shadow-sm">
+                                    {{ characterInitial }}
+                                </div>
+                                <img v-else :src="characterAvatarUrl"
                                     class="w-9 h-9 rounded-full object-cover mr-1.5 border border-gray-200 shadow-sm">
                             </div>
                             <div :class="['flex flex-col min-w-0 items-start', settings.immersiveMode ? 'immersive-message-column' : '']">
@@ -574,11 +586,12 @@
 </template>
 
 <script>
-import { inject, ref, computed } from "vue";
+import { inject, ref, computed, toValue } from "vue";
 import { UiTemplateFrame } from "../../modules/ui-template-frame.mjs";
 // Reduced-motion singleton (motion plan P0): the swipe spring-back and the
 // candidate fly-in choreography must land instantly when the user opted out.
 import { prefersReducedMotion } from "../../modules/motion-preference.mjs";
+import { isDefaultAvatar } from "../../modules/utils.mjs";
 import GenerationTimer from "../common/GenerationTimer.vue";
 import UiTemplatePending from "../common/UiTemplatePending.vue";
 // 2026-08-28 Phase 1.6: shared components are declared locally now that the
@@ -587,6 +600,24 @@ export default {
   components: { UiTemplateFrame, GenerationTimer, UiTemplatePending },
   setup() {
     const ctx = inject("appContext");
+    // 2026-12-22 (the maintainer's call): the built-in placeholder avatar
+    // renders as the name's first letter everywhere, never as the gray
+    // image. app.mjs resolves the placeholder to '' in currentCharacterAvatar,
+    // so every binding on it falls to a letter fallback; the helpers below do
+    // the same for the per-message and legacy user avatars.
+    const characterAvatarUrl = computed(() => {
+        const raw = toValue(ctx.currentCharacterAvatar);
+        return typeof raw === 'string' && raw !== '' ? raw : '';
+    });
+    const characterInitial = computed(() => (toValue(ctx.currentCharacter)?.name || '?').charAt(0).toUpperCase());
+    const messageAvatarUrl = (msg) => {
+        const raw = msg?.avatar || (msg?.isSelf ? toValue(ctx.user)?.avatar : null);
+        return typeof raw === 'string' && raw !== '' && !isDefaultAvatar(raw) ? raw : '';
+    };
+    const legacyAvatarUrl = (msg) => {
+        const raw = !msg?.avatar && !msg?.isSelf ? toValue(ctx.user)?.avatar : null;
+        return typeof raw === 'string' && raw !== '' && !isDefaultAvatar(raw) ? raw : '';
+    };
     // Swipe-gesture local state (M3): horizontal drag on the last-floor bubble with
     // ST-style animation. The bubble transform is applied IMPERATIVELY via DOM style
     // (no Vue re-render per move frame — smooth 60fps drag), and cleared with a CSS
@@ -852,7 +883,7 @@ export default {
     // mid-patch, Vue dropped the whole message-list subtree, and the chat
     // opened as frame-with-blank-messages (2026-12-03 device finding; the
     // desktop repro never saw it because plain-text seeds carry no timeline).
-    return { ...(ctx || {}), canSwipeGesture, onBubbleTouchStart, onBubbleTouchMove, onBubbleTouchEnd, onBubbleTouchCancel, isStepDetailOpen, toggleStepDetail, recapExpanded, recapDismissed, chatRecapText, statusDockMainHtml, statusDockMainHasBody, statusDockFloorHasCards };
+    return { ...(ctx || {}), characterAvatarUrl, characterInitial, messageAvatarUrl, legacyAvatarUrl, canSwipeGesture, onBubbleTouchStart, onBubbleTouchMove, onBubbleTouchEnd, onBubbleTouchCancel, isStepDetailOpen, toggleStepDetail, recapExpanded, recapDismissed, chatRecapText, statusDockMainHtml, statusDockMainHasBody, statusDockFloorHasCards };
   }
 };
 </script>

@@ -152,7 +152,7 @@ const AsyncUsageStatsPanel = defineAsyncComponent(() => import('../components/vi
 const AsyncApiConfigPage = defineAsyncComponent(() => import('../components/views/ApiConfigPage.vue'));
 const AsyncMemoryPanel = defineAsyncComponent(() => import('../components/views/MemoryPanel.vue'));
 const AsyncAboutPanel = defineAsyncComponent(() => import('../components/views/AboutPanel.vue'));
-import { generateUUID, parseCot } from './utils.mjs';
+import { generateUUID, parseCot, DEFAULT_AVATAR, isDefaultAvatar } from './utils.mjs';
 import { buildConversationEntry, markConversationRead, mergeConversationEntry, sortConversations } from './conversation-summary.mjs';
 import { isTabRoot, pageTransitionFor, recordViewChange, tabOfView, tabSlideDirection } from './tab-navigation.mjs';
 import { useMemorySystem } from '../composables/useMemorySystem.mjs';
@@ -275,9 +275,6 @@ const __app = createApp({
         const apiConfigState = useApiConfig(settingsState.settings);
         // Chat state lives in src/composables/useChatState.mjs (Phase 2); same pattern.
         const chatState = useChatState();
-
-        // Default Avatar (Simple Gray Background)
-        const defaultAvatar = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48cmVjdCB3aWR0aD0iMTAwIiBoZWlnaHQ9IjEwMCIgZmlsbD0iI2U1ZTdlYiIvPjwvc3ZnPg==';
 
         // Image Compression Utility
         const compressImage = (source, maxWidth = 300, quality = 0.7) => {
@@ -1678,7 +1675,7 @@ const __app = createApp({
         // Resolve them once per change to a blob URL for rendering (native
         // builds already hand us file URLs, which pass through untouched).
         const avatarUrlResolver = createAvatarUrlResolver();
-        const currentCharacterAvatar = computed(() => avatarUrlResolver.resolve(currentCharacter.value?.avatar || ''));
+        const currentCharacterAvatar = computed(() => { const raw = currentCharacter.value?.avatar; return !raw || isDefaultAvatar(raw) ? '' : avatarUrlResolver.resolve(raw); });
 
         const {
             chatHistory,
@@ -8559,7 +8556,7 @@ const __app = createApp({
             // app shell state / defaults
             currentView,
             showAutoImageGenModal,
-            defaultAvatar,
+            defaultAvatar: DEFAULT_AVATAR,
             // storage layer
             getDb,
             initDB,
@@ -8639,7 +8636,7 @@ const __app = createApp({
             showCharacterExportModal,
             selectCharacter,
             showAddCharacterMenu,
-            defaultAvatar,
+            defaultAvatar: DEFAULT_AVATAR,
             // collection state + editors
             editingPreset,
             showPresetEditor,

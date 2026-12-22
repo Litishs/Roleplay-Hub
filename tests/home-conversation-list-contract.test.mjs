@@ -130,10 +130,11 @@ test("home screen wiring: landing view, dual pane, back navigation and persisten
       .map((token) => header.indexOf(token));
     assert.ok(order.every((at) => at >= 0), 'all three header actions exist');
     assert.deepEqual([...order].sort((a, b) => a - b), order, 'manager → new → import order');
-    // A thumbnail is always rendered: card image, gray placeholder, and on a
-    // broken image the letter-circle fallback (never a blank white disc).
+    // A thumbnail is always rendered: card image, and on the built-in
+    // placeholder or a broken image the letter-circle fallback (never a
+    // blank white disc, never the gray placeholder image).
     assert.match(list, /@error="markAvatarFailed\(item\)"/, 'broken avatars fall back to the letter circle');
-    assert.match(list, /v-if="item\.char\.avatar && !avatarFailed\(item\)"/);
+    assert.match(list, /v-if="item\.char\.avatar && !avatarFailed\(item\) && !isDefaultAvatar\(item\.char\.avatar\)"/);
 
     // The characters view returns to the page it was opened from (the list, or
     // the chat's empty state) through the shared Back helper of the tab shell.

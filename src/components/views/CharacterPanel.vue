@@ -152,8 +152,16 @@
                         @pointerleave="endCharacterCardPress"
                         @click="openCharacterCard($event, char.originalIndex)">
 
-                        <!-- Avatar Background -->
-                        <img :src="char?.avatar" class="absolute inset-0 w-full h-full object-cover" loading="lazy">
+                        <!-- Avatar Background. The built-in placeholder shows
+                             as the letter circle, never as the gray image. -->
+                        <img v-if="!isDefaultAvatar(char?.avatar)" :src="char?.avatar"
+                            class="absolute inset-0 w-full h-full object-cover" loading="lazy">
+                        <div v-else class="absolute inset-0 flex items-center justify-center">
+                            <span
+                                class="w-16 h-16 rounded-full bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center text-2xl font-bold text-white shadow-lg">
+                                {{ (char?.name || '?').charAt(0).toUpperCase() }}
+                            </span>
+                        </div>
 
                         <!-- Gradient Overlay -->
                         <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div>
@@ -244,7 +252,13 @@
                         @pointerleave="endCharacterCardPress"
                         @click="openCharacterCard($event, char.originalIndex)">
                         <div class="aspect-w-2 aspect-h-3 relative h-[500px] overflow-hidden">
-                            <img :src="char?.avatar"
+                            <div v-if="isDefaultAvatar(char?.avatar)" class="absolute inset-0 flex items-center justify-center">
+                                <span
+                                    class="w-20 h-20 rounded-full bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center text-3xl font-bold text-white shadow-lg">
+                                    {{ (char?.name || '?').charAt(0).toUpperCase() }}
+                                </span>
+                            </div>
+                            <img v-else :src="char?.avatar"
                                 class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
                                 loading="lazy">
                             <div
@@ -459,7 +473,7 @@ export default {
       el.style.height = `${offsetHeight}px`;
       el.style.position = 'absolute';
     };
-    return { ...(ctx || {}), openCharacterCard, onCardBeforeLeave };
+    return { ...(ctx || {}), isDefaultAvatar, openCharacterCard, onCardBeforeLeave };
   }
 };
 </script>

@@ -54,7 +54,11 @@
                         <div class="flex flex-col items-center flex-shrink min-h-0">
                             <div
                                 class="w-auto h-[40vh] md:h-[45vh] aspect-[2/3] bg-gray-100 rounded-2xl border border-gray-200 overflow-hidden relative group shadow-xl ring-4 ring-white">
-                                <img :src="editingCharacter?.data?.avatar" class="w-full h-full object-cover">
+                                <div v-if="isDefaultAvatar(editingCharacter?.data?.avatar)"
+                                    class="w-full h-full bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center text-7xl font-bold text-white">
+                                    {{ (editingCharacter?.data?.name || '?').charAt(0).toUpperCase() }}
+                                </div>
+                                <img v-else :src="editingCharacter?.data?.avatar" class="w-full h-full object-cover">
                                 <label
                                     class="absolute inset-0 bg-black/50 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer backdrop-blur-[2px]">
                                     <svg class="w-8 h-8 text-white mb-2" fill="none" stroke="currentColor"
@@ -157,6 +161,7 @@
 import { inject } from "vue";
 import { computed, onMounted } from "vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
+import { isDefaultAvatar } from "../../modules/utils.mjs";
 // Split from WorldInfoPanel.vue (2026-11-28, audit #9): this modal belongs
 // to its own domain; all state and handlers still come from the shared
 // app context, so behavior is unchanged.
@@ -182,7 +187,7 @@ export default {
       ...ttsVoiceOptions.value
     ]));
     onMounted(() => { ctx?.loadTtsVoiceChoices?.(); });
-    return { ...(ctx || {}), ttsVoiceOptions, characterVoiceSelectOptions };
+    return { ...(ctx || {}), isDefaultAvatar, ttsVoiceOptions, characterVoiceSelectOptions };
   }
 };
 </script>

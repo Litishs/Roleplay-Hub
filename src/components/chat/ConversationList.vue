@@ -164,7 +164,7 @@
                     flashKey === rowKey(item) ? 'conversation-row--flash' : '']">
                 <span class="conversation-row__avatar relative flex-shrink-0 rounded-full overflow-hidden border border-gray-200 bg-gray-100"
                     :class="compact ? 'w-8 h-8' : 'w-11 h-11'">
-                    <img v-if="item.char.avatar && !avatarFailed(item)" :src="item.char.avatar" alt=""
+                    <img v-if="item.char.avatar && !avatarFailed(item) && !isDefaultAvatar(item.char.avatar)" :src="item.char.avatar" alt=""
                         class="conversation-row__avatar-media h-full w-full object-cover" @error="markAvatarFailed(item)" />
                     <span v-else
                         class="conversation-row__avatar-media flex h-full w-full items-center justify-center bg-gradient-to-br from-primary-500 to-primary-600 font-bold text-white"
@@ -217,6 +217,7 @@
 import { computed, inject, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { armFlightFromElement } from "../../modules/motion-flight.mjs";
 import { endStaggerWindow, staggerWindowOpen } from "../../modules/stagger-entrance.mjs";
+import { isDefaultAvatar } from "../../modules/utils.mjs";
 
 // Relative labels are enough for a conversation list: exact timestamps are one
 // tap away inside the chat.
@@ -247,9 +248,10 @@ export default {
     const importInputRef = ref(null);
 
     // Thumbnails must never render blank: PNG imports carry the card image as
-    // a data URL, JSON imports fall back to a gray placeholder, and when even
-    // that image fails to decode (corrupt backup, bad data URL) the row falls
-    // back to the letter circle below.
+    // a data URL. The built-in placeholder avatar and a failed decode (corrupt
+    // backup, bad data URL) both fall back to the letter circle below — the
+    // placeholder never renders as the gray image (2026-12-22, the
+    // maintainer's call).
     const avatarFailures = ref(new Set());
     const avatarKey = (item) => item.char?.uuid || `${item.index}:${item.char?.name || ''}`;
     const markAvatarFailed = (item) => {
@@ -596,6 +598,7 @@ export default {
       rowDelete,
       avatarFailed,
       markAvatarFailed,
+      isDefaultAvatar,
       visibleConversations,
       isGeneratingHere,
       isUnread,

@@ -89,10 +89,12 @@ test('the WebView client rewrites octet-stream media responses with the sniffed 
 });
 
 test('the built-in default avatar is the inline SVG that lands in a .bin file', async () => {
-    const [app, operations] = await Promise.all([
-        readSource('../src/modules/app.mjs'),
+    const [utils, operations] = await Promise.all([
+        readSource('../src/modules/utils.mjs'),
         readSource('../src/composables/useCardOperations.mjs')
     ]);
-    assert.match(app, /const defaultAvatar = 'data:image\/svg\+xml;base64,/, 'default avatar is an inline SVG data URL');
+    // 2026-12-22: the constant moved to utils.mjs (DEFAULT_AVATAR); app.mjs
+    // re-exports it under the context key `defaultAvatar`.
+    assert.match(utils, /export const DEFAULT_AVATAR = 'data:image\/svg\+xml;base64,/, 'default avatar is an inline SVG data URL');
     assert.match(operations, /avatar: defaultAvatar/, 'new characters start with the default avatar');
 });
