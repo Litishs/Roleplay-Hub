@@ -383,6 +383,79 @@ test('export defaults to copy mode when called without arguments', async (t) => 
     assert.ok(written.length > 0);
 });
 
+// --- copy→file promotion (the v3.5.0 truncated-crash-export incident) ---------
+
+const withNativeFileBridge = (t) => {
+    withWindow(t, {
+        Capacitor: {
+            Plugins: {
+                NativeStorage: {
+                    exportFileStart: async () => ({ ready: true }),
+                    exportFileEnd: async () => ({ saved: true })
+                }
+            }
+        }
+    });
+};
+
+test('copy promotes to the native file channel instead of truncating on the clipboard', async (t) => {
+    withNativeFileBridge(t);
+    let written = '';
+    await withNavigatorClipboard(t, async (text) => { written = text; return true; });
+    seedRecord({ category: 'chat', outcome: 'ok' });
+    const h = createHarness();
+    const result = await h.composable.exportRequestDiagnostics('copy');
+    // The crash notice and failure toast pass 'copy'; on a device with the
+    // chunked export bridge the full JSON must land in a file, not in a
+    // paste target that clamps it.
+    assert.deepEqual(h.calls.downloads.length, 1, 'downloadBlob was used');
+    assert.equal(written, '', 'the clipboard was not touched');
+    assert.equal(result.ok, true);
+    assert.equal(result.mode, 'file');
+});
+
+test('an empty journal still short-circuits before the native picker opens', async (t) => {
+    withNativeFileBridge(t);
+    await withNavigatorClipboard(t, async () => true);
+    const h = createHarness();
+    const result = await h.composable.exportRequestDiagnostics('copy');
+    assert.deepEqual(result, { ok: false, empty: true });
+    assert.equal(h.calls.downloads.length, 0, 'no picker for an empty journal');
+});
+
+test('a cancelled native export reports cancelled instead of a fake success', async (t) => {
+    withNativeFileBridge(t);
+    seedRecord({ category: 'chat', outcome: 'ok' });
+    const h = createHarness({
+        cardUtils: { downloadBlob: async () => ({ saved: false, cancelled: true, target: 'document' }) }
+    });
+    const result = await h.composable.exportRequestDiagnostics('copy');
+    assert.deepEqual(result, { ok: false, mode: 'file', cancelled: true });
+    assert.deepEqual(h.calls.toasts, [{ message: '已取消导出', type: 'info' }],
+        'a picker dismissal is user intent, not a failure toast');
+});
+
+test('the short summary stays on the clipboard even when the file channel exists', async (t) => {
+    withNativeFileBridge(t);
+    const nativeWrites = [];
+    withWindow(t, {
+        Capacitor: {
+            Plugins: {
+                NativeStorage: {
+                    clipboardWrite: async ({ text }) => { nativeWrites.push(text); },
+                    exportFileStart: async () => ({ ready: true }),
+                    exportFileEnd: async () => ({ saved: true })
+                }
+            }
+        }
+    });
+    seedRecord({ category: 'chat', outcome: 'ok' });
+    const h = createHarness();
+    await h.composable.copyDiagnosticsSummary();
+    assert.equal(nativeWrites.length, 1, 'the summary went to the clipboard');
+    assert.equal(h.calls.downloads.length, 0, 'the summary never opens the file picker');
+});
+
 test('downloadBlob is asked to stay quiet and a targetless success still saves', async (t) => {
     withWindow(t, {});
     const optionsSeen = [];
