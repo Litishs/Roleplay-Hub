@@ -484,7 +484,7 @@ test('app.mjs wires useApiConfig with single call and site destructuring', () =>
     assert.ok(useProviderConfigSource.includes('const normalizeApiProviderSettings = () => {'));
     assert.ok(useProviderConfigSource.includes('const selectedApiProvider = computed(() => {'));
     assert.ok(useModelSelectionSource.includes('const fetchModelsForProvider = async (providerId, options = {}) => {'));
-    assert.ok(app.includes('const modelMode = computed({'));
+    assert.ok(useModelSelectionSource.includes('const modelMode = computed({'));
 });
 
 test('app.mjs no longer declares API config state inline', () => {

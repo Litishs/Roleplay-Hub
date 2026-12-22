@@ -275,9 +275,9 @@ test('fetchModels has a 15s timeout', () => {
 });
 
 test('chat model falls back to configured presets when legacy Web storage lacks settings.model', () => {
-    assert.ok(app.includes('const resolveChatModel = () => ['));
-    assert.ok(app.includes('settings.qualityModel,'));
-    assert.ok(app.includes('const syncChatModelFromPresets = () => {'));
+    assert.ok(modelSelection.includes('const resolveChatModel = () => ['));
+    assert.ok(modelSelection.includes('settings.qualityModel,'));
+    assert.ok(modelSelection.includes('const syncChatModelFromPresets = () => {'));
     // Phase 3.0: the loadData call site moved to useDataLoader.mjs
     assert.ok(dataLoaderSource.includes('syncChatModelFromPresets();'));
     assert.ok(sender.includes('const requestModel = syncChatModelFromPresets();'));

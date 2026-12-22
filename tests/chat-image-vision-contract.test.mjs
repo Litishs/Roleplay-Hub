@@ -8,13 +8,15 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const [apiConfigHtml, app, messageInput, messageList, sender, settingsState] = await Promise.all([
+const [apiConfigHtml, app, messageInput, messageList, sender, settingsState, modelSelection] = await Promise.all([
     readFile(new URL('../src/components/views/ApiConfigPage.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/chat/MessageInput.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/chat/MessageList.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8'),
+    // The model selection glue moved here in arch slimming C6.
+    readFile(new URL('../src/composables/useModelSelection.mjs', import.meta.url), 'utf8'),
 ]);
 
 test('settings state declares the vision model', () => {
@@ -37,7 +39,7 @@ test('ApiConfig.vue adds the vision model selector and renames the accordion to 
 });
 
 test('app.mjs vision target does not rebind the chat provider', () => {
-    assert.match(app, /if \(modelSelectionTarget\.value === 'visionModel'\) \{\s*\/\/ Vision model rides the chat request path \(upstream parity\):\s*\/\/ picking one must NOT rebind the chat provider or a slot\.\s*settings\.visionModel = modelId;/,
+    assert.match(modelSelection, /if \(modelSelectionTarget\.value === 'visionModel'\) \{\s*\/\/ Vision model rides the chat request path \(upstream parity\):\s*\/\/ picking one must NOT rebind the chat provider or a slot\.\s*settings\.visionModel = modelId;/,
         'selectModel assigns visionModel and returns before chatProviderId binding');
 });
 

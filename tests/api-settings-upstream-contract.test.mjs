@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [apiConfigHtml, modalDialogHtml, app, settingsStateSource, apiConfigSource, uiSelectSource, balanceComposable] = await Promise.all([
+const [apiConfigHtml, modalDialogHtml, app, settingsStateSource, apiConfigSource, uiSelectSource, balanceComposable, modelSelection] = await Promise.all([
     readFile(new URL('../src/components/views/ApiConfigPage.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/common/ModalDialog.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
@@ -18,6 +18,8 @@ const [apiConfigHtml, modalDialogHtml, app, settingsStateSource, apiConfigSource
     readFile(new URL('../src/modules/ui-select.mjs', import.meta.url), 'utf8'),
     // The balance glue moved here in arch slimming C4.
     readFile(new URL('../src/composables/useProviderBalance.mjs', import.meta.url), 'utf8'),
+    // The model selection glue moved here in arch slimming C6.
+    readFile(new URL('../src/composables/useModelSelection.mjs', import.meta.url), 'utf8'),
 ]);
 
 // --- Task A: merged slot selector ---
@@ -50,24 +52,24 @@ test('ModalDialog.vue supports the slot-batch mode next to single-model mode', (
 });
 
 test('app.mjs exposes selectQuickModels and commits all three slots', () => {
-    assert.match(app, /const selectQuickModels = \(slotModels, slotProviders = \[\]\) => \{/);
-    assert.match(app, /settings\.qualityModel = slotModels\[0\] \|\| '';/);
-    assert.match(app, /settings\.balancedModel = slotModels\[1\] \|\| '';/);
-    assert.match(app, /settings\.fastModel = slotModels\[2\] \|\| '';/);
-    assert.match(app, /const slotProviderKeys = \['qualityModelProvider', 'balancedModelProvider', 'fastModelProvider'\];/,
+    assert.match(modelSelection, /const selectQuickModels = \(slotModels, slotProviders = \[\]\) => \{/);
+    assert.match(modelSelection, /settings\.qualityModel = slotModels\[0\] \|\| '';/);
+    assert.match(modelSelection, /settings\.balancedModel = slotModels\[1\] \|\| '';/);
+    assert.match(modelSelection, /settings\.fastModel = slotModels\[2\] \|\| '';/);
+    assert.match(modelSelection, /const slotProviderKeys = \['qualityModelProvider', 'balancedModelProvider', 'fastModelProvider'\];/,
         'batch commits also persist each slot\'s provider binding');
-    assert.match(app, /modelMode\.value = modeMap\[nonEmptyIdx\];/,
+    assert.match(modelSelection, /modelMode\.value = modeMap\[nonEmptyIdx\];/,
         'the active chat mode follows the first non-empty slot');
-    assert.match(app, /if \(isValidChatProviderId\(boundProviderId\)\) \{\s*settings\.chatProviderId = boundProviderId;/,
+    assert.match(modelSelection, /if \(isValidChatProviderId\(boundProviderId\)\) \{\s*settings\.chatProviderId = boundProviderId;/,
         'auto-switching to the first non-empty slot rebinds the chat provider');
     assert.match(app, /fetchModels, selectModel, selectQuickModels, sendMessage/,
         'selectQuickModels is exposed through appContext for ModalDialog');
 });
 
 test('single-model picks record per-slot provider bindings', () => {
-    assert.match(app, /const slotProviderTargets = \{\s*qualityModel: 'qualityModelProvider',\s*balancedModel: 'balancedModelProvider',\s*fastModel: 'fastModelProvider'\s*\};/,
+    assert.match(modelSelection, /const slotProviderTargets = \{\s*qualityModel: 'qualityModelProvider',\s*balancedModel: 'balancedModelProvider',\s*fastModel: 'fastModelProvider'\s*\};/,
         'selectModel maps slot targets to their provider fields');
-    assert.match(app, /settings\[slotProviderTargets\[modelSelectionTarget\.value\]\] = selectedProviderId;/);
+    assert.match(modelSelection, /settings\[slotProviderTargets\[modelSelectionTarget\.value\]\] = selectedProviderId;/);
 });
 
 // --- Task B: image-gen status + quota ---
