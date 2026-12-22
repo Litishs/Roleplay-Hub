@@ -32,6 +32,8 @@ const rendererSource = (await readFile(new URL('../src/composables/useTemplateRe
 const cardOpsSource = (await readFile(new URL('../src/composables/useCardOperations.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const _dataIoSource = (await readFile(new URL('../src/composables/useDataIO.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const backupRestoreSource = (await readFile(new URL('../src/composables/useBackupRestore.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+// The balance glue moved here in arch slimming C4.
+const useProviderBalanceSource = (await readFile(new URL('../src/composables/useProviderBalance.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const dataLoaderSource = (await readFile(new URL('../src/composables/useDataLoader.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const pipelineSource = (await readFile(new URL('../src/composables/useUiTemplatePipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const activeToolPipelineSource = (await readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
@@ -832,7 +834,9 @@ test('every showVueConfirmModal call site declares its own button labels', () =>
     // matching its own action: restore backup shows 立即恢复/取消恢复, the three
     // retry prompts show 立即重试/取消. A new call site without labels fails
     // here on purpose so the button semantics are decided at the call site.
-    const combined = app + '\n' + backupRestoreSource;
+    // The balance guard moved to useProviderBalance (arch slimming C4); its
+    // labelled call site is counted there now.
+    const combined = app + '\n' + backupRestoreSource + '\n' + useProviderBalanceSource;
     const callCount = (combined.match(/showVueConfirmModal\(/g) || []).length;
     const confirmCount = (combined.match(/confirmLabel:\s*'/g) || []).length;
     const cancelCount = (combined.match(/cancelLabel:\s*'/g) || []).length;

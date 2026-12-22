@@ -30,14 +30,16 @@ import {
     resolveBalanceProfile
 } from '../src/modules/provider-balance.mjs';
 
-const [app, sender, templatePipeline, apiConfigHtml, settingsState, apiConfigComposable, storageRepo] = await Promise.all([
+const [app, sender, templatePipeline, apiConfigHtml, settingsState, apiConfigComposable, storageRepo, balanceComposable] = await Promise.all([
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useUiTemplatePipeline.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/views/ApiConfigPage.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useApiConfig.mjs', import.meta.url), 'utf8'),
-    readFile(new URL('../src/modules/storage-repository.mjs', import.meta.url), 'utf8')
+    readFile(new URL('../src/modules/storage-repository.mjs', import.meta.url), 'utf8'),
+    // The balance glue moved here in arch slimming C4.
+    readFile(new URL('../src/composables/useProviderBalance.mjs', import.meta.url), 'utf8')
 ]);
 
 // --- 1. Pure module: profile resolution ---
@@ -238,24 +240,24 @@ test('settings carry off-by-default guard knobs', () => {
     assert.ok(settingsState.includes('balanceBlockBelow: BALANCE_GUARD_CARD_DEFAULTS.balanceBlockBelow'));
 });
 
-test('app.mjs owns balance fetch, persistence and the guard decision', () => {
-    assert.ok(app.includes('const BALANCE_STORAGE_KEY = \'provider_balances\';'));
-    assert.ok(app.includes('const fetchProviderBalance = async (providerId, options = {}) => {'));
-    assert.ok(app.includes('const refreshAllProviderBalances = async (options = {}) => {'));
-    assert.ok(app.includes('const confirmBalanceAllowsRequest = async (providerId, label = \'当前供应商\') => {'));
+test('useProviderBalance owns balance fetch, persistence and the guard decision', () => {
+    assert.ok(balanceComposable.includes('const BALANCE_STORAGE_KEY = \'provider_balances\';'));
+    assert.ok(balanceComposable.includes('const fetchProviderBalance = async (providerId, options = {}) => {'));
+    assert.ok(balanceComposable.includes('const refreshAllProviderBalances = async (options = {}) => {'));
+    assert.ok(balanceComposable.includes('const confirmBalanceAllowsRequest = async (providerId, label = \'当前供应商\') => {'));
     // Failures keep the previous reading and flip status instead of blanking.
-    assert.match(app, /status: 'error',[\s\S]{0,200}fetchedAt: previous\.fetchedAt \|\| 0/);
+    assert.match(balanceComposable, /status: 'error',[\s\S]{0,200}fetchedAt: previous\.fetchedAt \|\| 0/);
     // Single-flight: a repeated tap must not stack requests.
-    assert.ok(app.includes('if (balanceInflight.has(requestKey)) return balanceInflight.get(requestKey);'));
+    assert.ok(balanceComposable.includes('if (balanceInflight.has(requestKey)) return balanceInflight.get(requestKey);'));
     // Startup: cached values paint first, refresh runs in the background.
     assert.ok(app.includes('await loadProviderBalances();'));
     assert.ok(app.includes('refreshAllProviderBalances().catch(error => console.error(\'Balance refresh failed:\', error));'));
 });
 
 test('the guard never awaits the network and skips tool continuations', () => {
-    assert.ok(app.includes('// Cached verdict for one provider id. The guard deliberately returns'),
+    assert.ok(balanceComposable.includes('// Cached verdict for one provider id. The guard deliberately returns'),
         'the cache-only contract is documented at the decision point');
-    assert.ok(app.includes('if (!entry || entry.status !== \'ok\' || entry.unlimited || isBalanceStale(entry)) {'),
+    assert.ok(balanceComposable.includes('if (!entry || entry.status !== \'ok\' || entry.unlimited || isBalanceStale(entry)) {'),
         'stale/unsupported/unlimited entries never produce a verdict');
     assert.ok(sender.includes('if (activeToolDepth === 0 && typeof confirmBalanceAllowsRequest === \'function\') {'),
         'a tool continuation is already paid for and must not re-prompt');
@@ -263,9 +265,9 @@ test('the guard never awaits the network and skips tool continuations', () => {
 });
 
 test('a block still asks once instead of refusing outright', () => {
-    assert.match(app, /const proceed = await showVueConfirmModal\(\s*'余额低于阈值',/,
+    assert.match(balanceComposable, /const proceed = await showVueConfirmModal\(\s*'余额低于阈值',/,
         'blocked sends go through one labelled confirm, not a hard refusal');
-    assert.ok(app.includes("{ confirmLabel: '继续请求', cancelLabel: '取消' }"),
+    assert.ok(balanceComposable.includes("{ confirmLabel: '继续请求', cancelLabel: '取消' }"),
         'the confirm declares its own button labels');
 });
 
@@ -322,12 +324,12 @@ test('rows are driven by cached balances, not by the provider catalogue', () => 
 
 test('a cached entry carries what a refresh needs to survive a catalogue gap', () => {
     // label: renders a row for a provider the catalogue never listed.
-    assert.match(app, /label: profile\.label,/);
+    assert.match(balanceComposable, /label: profile\.label,/);
     // apiUrl: refreshing such an id has no other way to recover its endpoint.
-    assert.match(app, /apiUrl: connection\.apiUrl,/);
-    assert.ok(app.includes("if (!apiUrl) apiUrl = String(providerBalances[id]?.apiUrl || '');"));
+    assert.match(balanceComposable, /apiUrl: connection\.apiUrl,/);
+    assert.ok(balanceComposable.includes("if (!apiUrl) apiUrl = String(providerBalances[id]?.apiUrl || '');"));
     // The refresh sweep must include cached ids, not just catalogue entries.
-    assert.ok(app.includes('...Object.keys(providerBalances)'));
+    assert.ok(balanceComposable.includes('...Object.keys(providerBalances)'));
 });
 
 test('the threshold controls mirror the guard modes and default to off', () => {
@@ -354,7 +356,7 @@ test('the query toggle is honoured by the refresh path and hides stale rows', ()
     // Turning queries off must also remove the rows: a lingering old number
     // reads as a live balance.
     assert.ok(apiConfigHtml.includes('if (!ctx?.settings?.providerBalanceQueryEnabled) return [];'));
-    assert.ok(app.includes('if (!options.silent) showToast(\'已在设置中关闭余额查询\', \'info\');'));
+    assert.ok(balanceComposable.includes('if (!options.silent) showToast(\'已在设置中关闭余额查询\', \'info\');'));
 });
 
 test('a stale reading says so instead of posing as live', () => {

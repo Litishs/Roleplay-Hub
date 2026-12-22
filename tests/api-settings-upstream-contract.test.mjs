@@ -9,13 +9,15 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [apiConfigHtml, modalDialogHtml, app, settingsStateSource, apiConfigSource, uiSelectSource] = await Promise.all([
+const [apiConfigHtml, modalDialogHtml, app, settingsStateSource, apiConfigSource, uiSelectSource, balanceComposable] = await Promise.all([
     readFile(new URL('../src/components/views/ApiConfigPage.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/common/ModalDialog.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useApiConfig.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/ui-select.mjs', import.meta.url), 'utf8'),
+    // The balance glue moved here in arch slimming C4.
+    readFile(new URL('../src/composables/useProviderBalance.mjs', import.meta.url), 'utf8'),
 ]);
 
 // --- Task A: merged slot selector ---
@@ -102,7 +104,7 @@ test('entering the settings page silently re-checks the connection and balances'
     // statuses, so entering it renews the probe too.
     assert.match(app, /if \(newView === 'settings' \|\| newView === 'apiconfig'\) \{\s+checkAllStatuses\(\);\s+refreshAllProviderBalances\(\{ silent: true \}\)\.catch\(\(\) => \{\}\);\s+\}/,
         'the settings/apiconfig views trigger a silent checkAllStatuses + balance refresh');
-    assert.match(app, /const refreshAllProviderBalances = async \(options = \{\}\) => \{\s+if \(!settings\.providerBalanceQueryEnabled\) \{\s+if \(!options\.silent\) showToast\('已在设置中关闭余额查询', 'info'\)/,
+    assert.match(balanceComposable, /const refreshAllProviderBalances = async \(options = \{\}\) => \{\s+if \(!settings\.providerBalanceQueryEnabled\) \{\s+if \(!options\.silent\) showToast\('已在设置中关闭余额查询', 'info'\)/,
         'the silent flag suppresses the disabled-feature toast');
 });
 
