@@ -14,10 +14,11 @@ import test from 'node:test';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-const [page, app, modal] = await Promise.all([
+const [page, modal, providerConfig] = await Promise.all([
     read('../src/components/views/ApiConfigPage.vue'),
-    read('../src/modules/app.mjs'),
     read('../src/components/common/ModalDialog.vue'),
+    // The provider glue moved here in arch slimming C5.
+    read('../src/composables/useProviderConfig.mjs'),
 ]);
 
 test('the chip long-press menu renders through a body teleport', () => {
@@ -34,21 +35,21 @@ test('the chip long-press menu renders through a body teleport', () => {
 });
 
 test('selectApiProvider resets the stale connection status', () => {
-    const fnStart = app.indexOf('const selectApiProvider = (provider) => {');
+    const fnStart = providerConfig.indexOf('const selectApiProvider = (provider) => {');
     assert.ok(fnStart > -1, 'selectApiProvider exists');
-    const fnBody = app.slice(fnStart, fnStart + 900);
+    const fnBody = providerConfig.slice(fnStart, fnStart + 900);
     assert.match(fnBody, /selectedApiProviderId\.value !== provider\.id[\s\S]*?apiStatus\.value = 'unknown';[\s\S]*?apiLatency\.value = 0;/,
         'the pill must drop the outgoing provider probe result when the id changes');
 });
 
 test('the outgoing-key sync refuses to write into deleted providers', () => {
-    const fnStart = app.indexOf('const syncCurrentApiKeyToProvider = () => {');
+    const fnStart = providerConfig.indexOf('const syncCurrentApiKeyToProvider = () => {');
     assert.ok(fnStart > -1, 'syncCurrentApiKeyToProvider exists');
-    const fnBody = app.slice(fnStart, fnStart + 700);
+    const fnBody = providerConfig.slice(fnStart, fnStart + 700);
     assert.match(fnBody, /!getApiProviderById\(providerId\) && !getCustomProviderById\(providerId\)/,
         'the sync must skip providers that no longer exist (removeProvider re-selection path)');
-    const removeStart = app.indexOf('const removeProvider = (id) => {');
-    const removeBody = app.slice(removeStart, removeStart + 1600);
+    const removeStart = providerConfig.indexOf('const removeProvider = (id) => {');
+    const removeBody = providerConfig.slice(removeStart, removeStart + 1600);
     const reselectAt = removeBody.indexOf('selectApiProvider(getApiProviderById(DEFAULT_API_PROVIDER_ID))');
     assert.ok(reselectAt > -1, 'removeProvider re-selects the default provider');
     const afterReselect = removeBody.slice(reselectAt);
@@ -57,8 +58,8 @@ test('the outgoing-key sync refuses to write into deleted providers', () => {
 });
 
 test('the model picker names dynamic providers and drops the teal accent', () => {
-    const fnStart = app.indexOf('const getProviderDisplayName = (id) => {');
-    const fnBody = app.slice(fnStart, fnStart + 500);
+    const fnStart = providerConfig.indexOf('const getProviderDisplayName = (id) => {');
+    const fnBody = providerConfig.slice(fnStart, fnStart + 500);
     const custom2At = fnBody.indexOf("if (id === 'custom2') return '自定义2'");
     const dynamicAt = fnBody.indexOf('getCustomProviderById(id)');
     assert.ok(custom2At > -1 && dynamicAt > -1 && dynamicAt < custom2At,

@@ -34,6 +34,8 @@ const _dataIoSource = (await readFile(new URL('../src/composables/useDataIO.mjs'
 const backupRestoreSource = (await readFile(new URL('../src/composables/useBackupRestore.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 // The balance glue moved here in arch slimming C4.
 const useProviderBalanceSource = (await readFile(new URL('../src/composables/useProviderBalance.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+// The provider selection glue moved here in arch slimming C5.
+const useProviderConfigSource = (await readFile(new URL('../src/composables/useProviderConfig.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const dataLoaderSource = (await readFile(new URL('../src/composables/useDataLoader.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const pipelineSource = (await readFile(new URL('../src/composables/useUiTemplatePipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const activeToolPipelineSource = (await readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
@@ -474,11 +476,11 @@ test('app.mjs wires useApiConfig with single call and site destructuring', () =>
     assert.ok(app.includes('const { apiStatus, apiLatency, imageGenStatus, imageGenLatency, providerBalances, balancesLoading } = apiConfigState;'));
     assert.ok(app.includes('const { apiKeyInput, apiKeyVisible, toggleApiKeyVisibility, ttsProviderOptions, getTtsProviderById } = apiConfigState;'));
     assert.ok(app.includes('const { currentModelMode } = apiConfigState;'));
-    // settings-dependent logic and computed stay in app.mjs
-    assert.ok(app.includes('const selectedApiProviderId = ref(DEFAULT_API_PROVIDER_ID);'));
-    assert.ok(app.includes('const syncCurrentApiKeyToProvider = () => {'));
-    assert.ok(app.includes('const normalizeApiProviderSettings = () => {'));
-    assert.ok(app.includes('const selectedApiProvider = computed(() => {'));
+    // settings-dependent logic and computed live in useProviderConfig (arch slimming C5)
+    assert.ok(useProviderConfigSource.includes('const selectedApiProviderId = ref(DEFAULT_API_PROVIDER_ID);'));
+    assert.ok(useProviderConfigSource.includes('const syncCurrentApiKeyToProvider = () => {'));
+    assert.ok(useProviderConfigSource.includes('const normalizeApiProviderSettings = () => {'));
+    assert.ok(useProviderConfigSource.includes('const selectedApiProvider = computed(() => {'));
     assert.ok(app.includes('const fetchModelsForProvider = async (providerId, options = {}) => {'));
     assert.ok(app.includes('const modelMode = computed({'));
 });
