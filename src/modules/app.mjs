@@ -1227,7 +1227,7 @@ const __app = createApp({
             syncApiKeyInput, pasteApiKeyFromClipboard, normalizeApiProviderSettings, getProviderDisplayName,
             getChatProvider, getChatProviderEndpoint, getMemoryProvider, getMemoryApiEndpoint,
             memoryProviderLabel, memoryProviderSelectOptions, selectedApiProvider, isCustomApiProvider,
-            selectApiProvider, addCustomProvider, renameProvider, removeProvider, restoreHiddenProviders
+            selectApiProvider, addCustomProvider, renameProvider, removeProvider, restoreHiddenProviders, isValidChatProviderId, getApiEndpoint, checkApiStatus
         } = providerConfig;
 
         const syncSettingsToGenerator = () => {
@@ -1348,10 +1348,6 @@ const __app = createApp({
             { mode: 'balanced', model: settings.balancedModel || '', providerId: settings.balancedModelProvider || '', providerLabel: getProviderDisplayName(settings.balancedModelProvider) },
             { mode: 'fast', model: settings.fastModel || '', providerId: settings.fastModelProvider || '', providerLabel: getProviderDisplayName(settings.fastModelProvider) },
         ]);
-        const isValidChatProviderId = (providerId) => {
-            const id = String(providerId || '').trim();
-            return Boolean(id) && (Boolean(getApiProviderById(id)) || isCustomApiProviderId(id));
-        };
         const selectChatModelSlot = (slot) => {
             if (!slot || !slot.model) return;
             modelMode.value = slot.mode;
@@ -4082,11 +4078,6 @@ const __app = createApp({
         };
 
         // API & Models
-        const getApiEndpoint = (path) => {
-            const baseUrl = (settings.apiUrl || '').replace(/\/+$/, '');
-            const apiUrl = /\/v\d+$/i.test(baseUrl) ? baseUrl : `${baseUrl}/v1`;
-            return `${apiUrl}/${String(path || '').replace(/^\/+/, '')}`;
-        };
 
         const fetchModels = async (isManual = false) => {
             const apiKey = syncApiKeyInput();
@@ -4262,19 +4253,6 @@ const __app = createApp({
             } catch (_) { /* crash notice is best-effort */ }
         };
 
-        const checkApiStatus = async () => {
-            syncApiKeyInput();
-            if (!settings.apiUrl || !settings.apiKey) {
-                apiStatus.value = 'error';
-                return;
-            }
-            await checkConnectionStatus(apiStatus, apiLatency, 'API', signal => (
-                fetch(getApiEndpoint('models'), {
-                    headers: { 'Authorization': `Bearer ${settings.apiKey}` },
-                    signal
-                })
-            ));
-        };
 
         const checkImageGenStatus = async () => {
             await checkConnectionStatus(

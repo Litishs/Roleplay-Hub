@@ -52,6 +52,8 @@ test('MessageInput hosts the inline quick-settings panel bound to existing setti
 
 test('app.mjs defines and exposes chatModelSlots and selectChatModelSlot', async () => {
   const source = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
+  // The provider glue moved here in arch slimming C5.
+  const providerConfig = await readFile(new URL('../src/composables/useProviderConfig.mjs', import.meta.url), 'utf8');
 
   // Slots derived from the three configured slot models, each carrying its
   // bound chat provider (2026-09-06: slots swap provider+model together)
@@ -62,7 +64,7 @@ test('app.mjs defines and exposes chatModelSlots and selectChatModelSlot', async
   assert.match(source, /const selectChatModelSlot = \(slot\) => \{\s*if \(!slot \|\| !slot\.model\) return;\s*modelMode\.value = slot\.mode;\s*if \(isValidChatProviderId\(slot\.providerId\)\) \{\s*settings\.chatProviderId = slot\.providerId;\s*\}\s*\};/);
 
   // Slot provider bindings are only written for known provider ids
-  assert.match(source, /const isValidChatProviderId = \(providerId\) => \{/);
+  assert.match(providerConfig, /const isValidChatProviderId = \(providerId\) => \{/);
 
   // Exposed to appContext so MessageInput.vue (full ctx passthrough) can use them
   assert.match(source, /modelMode, chatModelSlots, selectChatModelSlot, reasoningEffortSlider, reasoningEffortLabel, latestMainTokenUsage, showNoMemoryNeededModal/);

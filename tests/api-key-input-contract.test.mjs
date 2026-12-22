@@ -20,7 +20,7 @@ test('API Key input explicitly synchronizes WebView password and paste events', 
 
 test('API actions read the live input before validation or iframe sync', () => {
     assert.match(app, /const fetchModels = async \(isManual = false\) => \{\s+const apiKey = syncApiKeyInput\(\)/);
-    assert.match(app, /const checkApiStatus = async \(\) => \{\s+syncApiKeyInput\(\)/);
+    assert.match(providerConfig, /const checkApiStatus = async \(\) => \{\s+syncApiKeyInput\(\)/);
     assert.match(app, /const syncSettingsToGenerator = \(\) => \{\s+syncApiKeyInput\(\)/);
 });
 

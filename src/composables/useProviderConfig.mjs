@@ -11,6 +11,7 @@
 //   destructures it later than this factory is created;
 // - showToast arrives as a wrapper for the same reason.
 import { ref, computed, watch, nextTick } from 'vue';
+import { checkConnectionStatus } from '../modules/utils.mjs';
 
 export function useProviderConfig({ settings, DEFAULT_API_PROVIDER_ID, memorySystemState, apiConfigState, showToast }) {
     const { memorySettings } = memorySystemState;
@@ -323,7 +324,33 @@ export function useProviderConfig({ settings, DEFAULT_API_PROVIDER_ID, memorySys
         }
     });
 
+    const isValidChatProviderId = (providerId) => {
+        const id = String(providerId || '').trim();
+        return Boolean(id) && (Boolean(getApiProviderById(id)) || isCustomApiProviderId(id));
+    };
+    const getApiEndpoint = (path) => {
+        const baseUrl = (settings.apiUrl || '').replace(/\/+$/, '');
+        const apiUrl = /\/v\d+$/i.test(baseUrl) ? baseUrl : `${baseUrl}/v1`;
+        return `${apiUrl}/${String(path || '').replace(/^\/+/, '')}`;
+    };
+    const checkApiStatus = async () => {
+        syncApiKeyInput();
+        if (!settings.apiUrl || !settings.apiKey) {
+            apiStatus.value = 'error';
+            return;
+        }
+        await checkConnectionStatus(apiStatus, apiLatency, 'API', signal => (
+            fetch(getApiEndpoint('models'), {
+                headers: { 'Authorization': `Bearer ${settings.apiKey}` },
+                signal
+            })
+        ));
+    };
+
     return {
+        isValidChatProviderId,
+        getApiEndpoint,
+        checkApiStatus,
         syncApiKeyInput,
         readClipboardText,
         pasteApiKeyFromClipboard,

@@ -744,3 +744,64 @@ test('the apiKey watch keeps an object key map and uses the fallback chain', asy
             'the slot resolves through selectedApiProvider when apiProviderId is empty');
     } finally { /* nothing */ }
 });
+
+// ------------------------------------------------- step 2 (C5): the three strays
+
+test('isValidChatProviderId accepts built-ins, custom entries and nothing else', () => {
+    const t = build({ settingsOverrides: { customApiProviders: [{ id: 'custom_dyn_1', name: '我的中转', apiUrl: '' }] } });
+    try {
+        assert.equal(t.api.isValidChatProviderId('deepseek'), true);
+        assert.equal(t.api.isValidChatProviderId('custom_dyn_1'), true);
+        assert.equal(t.api.isValidChatProviderId(''), false);
+        assert.equal(t.api.isValidChatProviderId('   '), false);
+        assert.equal(t.api.isValidChatProviderId('ghost'), false);
+    } finally { /* nothing */ }
+});
+
+test('getApiEndpoint follows the editing provider URL with the /v1 rule', () => {
+    const t = build();
+    try {
+        t.settings.apiUrl = 'https://api.deepseek.com/v1';
+        assert.equal(t.api.getApiEndpoint('chat/completions'), 'https://api.deepseek.com/v1/chat/completions');
+        t.settings.apiUrl = 'https://relay.example.com';
+        assert.equal(t.api.getApiEndpoint('/models'), 'https://relay.example.com/v1/models');
+    } finally { /* nothing */ }
+});
+
+test('checkApiStatus fails fast without URL or key and probes /models otherwise', async () => {
+    const originalFetch = globalThis.fetch;
+    const calls = [];
+    const originalWarn = console.warn;
+    try {
+        const t = build();
+        // The recorder is installed before the first probe so the fast-fail
+        // branch cannot be masked by a real network call.
+        globalThis.fetch = async (url, init) => {
+            calls.push({ url: String(url), auth: init?.headers?.Authorization });
+            return { ok: true, json: async () => ({ data: [] }) };
+        };
+        console.warn = () => {};
+        // No key: immediate error, no request.
+        t.apiConfigState.apiStatus.value = 'connected';
+        await t.api.checkApiStatus();
+        assert.equal(t.apiConfigState.apiStatus.value, 'error');
+        assert.equal(calls.length, 0);
+        // With key and URL: probes getApiEndpoint('models') with the key header.
+        t.settings.apiKey = 'sk-probe';
+        t.inputEl.value = 'sk-probe';
+        await t.api.checkApiStatus();
+        assert.equal(t.apiConfigState.apiStatus.value, 'connected');
+        assert.deepEqual(calls, [{ url: 'https://api.deepseek.com/v1/models', auth: 'Bearer sk-probe' }]);
+        // A failed probe flips to error.
+        const warns = [];
+        console.warn = (...args) => warns.push(args.map(a => String(a?.message || a)).join(' '));
+        globalThis.fetch = async () => { throw new Error('down'); };
+        await t.api.checkApiStatus();
+        assert.equal(t.apiConfigState.apiStatus.value, 'error');
+        assert.deepEqual(warns, ['API Status Check Failed: down']);
+    } finally {
+        globalThis.fetch = originalFetch;
+        console.warn = originalWarn;
+    }
+});
+
