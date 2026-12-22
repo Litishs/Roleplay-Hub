@@ -115,7 +115,16 @@ export function useDiagnosticsExport({ currentView, settings, appVersionName, ap
             return { error: String(error?.message || error?.name || 'chat audit failed').slice(0, 80) };
         }
     };
+    // The native create-document channel streams files without a size cap;
+    // the mobile clipboard does not survive paste targets with large JSON
+    // (the v3.5.0 crash-report export was truncated). When the chunked
+    // export bridge exists, "copy" affordances save a file instead.
+    const hasNativeFileExport = () => {
+        const native = window.Capacitor?.Plugins?.NativeStorage;
+        return !!(native?.exportFileStart && native?.exportFileEnd);
+    };
     const exportRequestDiagnostics = async (mode = 'copy') => {
+        if (mode === 'copy' && hasNativeFileExport()) mode = 'file';
         const diagnostics = RPHRequestDiagnostics;
         if (!diagnostics) { showToast('请求诊断不可用', 'error'); return { ok: false }; }
         const envelope = buildDiagnosticsExportEnvelope();
@@ -153,6 +162,12 @@ export function useDiagnosticsExport({ currentView, settings, appVersionName, ap
             if (cardUtils && typeof cardUtils.downloadBlob === 'function') {
                 try {
                     const result = await cardUtils.downloadBlob(blob, fileName, { quiet: true });
+                    // The user dismissed the system save picker — not a
+                    // failure, and certainly not a success.
+                    if (result?.cancelled) {
+                        showToast('已取消导出', 'info');
+                        return { ok: false, mode: 'file', cancelled: true };
+                    }
                     saved = !!(result && (result.saved || result.target));
                     target = result?.target || target;
                 } catch (downloadErr) {
@@ -207,7 +222,9 @@ export function useDiagnosticsExport({ currentView, settings, appVersionName, ap
         });
     };
 
-    // Copy the diagnostics summary text (shareable short block) to the clipboard.
+    // Copy the diagnostics summary text (shareable short block, ~10 lines)
+    // to the clipboard. Deliberately untouched by the copy→file promotion:
+    // the whole point of the summary is pasting, and its size is bounded.
     const copyDiagnosticsSummary = async () => {
         try {
             const diagnostics = RPHRequestDiagnostics;
@@ -226,8 +243,10 @@ export function useDiagnosticsExport({ currentView, settings, appVersionName, ap
     };
 
     // Export entry point for failure toasts (4-layer plan L3-2): the error
-    // moment is when users are most willing to report; the action copies
-    // the diagnostics JSON to the clipboard for pasting into chat groups.
+    // moment is when users are most willing to report; the action exports
+    // the diagnostics JSON (a file via the native picker, clipboard only
+    // where no file channel exists — full JSON truncates on mobile paste
+    // targets). The short summary copy below stays clipboard-only.
     const buildDiagnosticsToastAction = () => ({
         label: '导出诊断',
         run: () => { exportRequestDiagnostics('copy'); }

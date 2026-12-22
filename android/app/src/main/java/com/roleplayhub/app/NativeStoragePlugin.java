@@ -451,36 +451,71 @@ public class NativeStoragePlugin extends Plugin {
     @PluginMethod
     public void mediaSweep(PluginCall call) {
         boolean dryRun = call.getBoolean("dryRun", false);
+        // Throwable, not Exception: an escaping Error (the full-store OOM
+        // class behind the v3.5.0 delete/clear crash reports) must reject
+        // the promise, never reach the default uncaught handler — that
+        // handler writes a fatal crash record and the process exits to the
+        // launcher mid operation.
         try {
-            StringBuilder storageText = database.buildStorageText();
             JSONArray rows = database.listMediaRows();
             long graceCutoff = System.currentTimeMillis() - MEDIA_SWEEP_GRACE_MS;
             File mediaDirectory = getMediaDirectory();
 
-            List<String> orphanRowPaths = new ArrayList<>();
+            // Phase 1 — collect candidate names that pass the grace window
+            // and the whitelist. Row paths and disk files go into one
+            // pending-name set (the reference check is per bare name, same
+            // as the previous storage-text indexOf semantics).
             java.util.Set<String> registeredPaths = new java.util.HashSet<>();
+            java.util.Set<String> pendingNames = new java.util.HashSet<>();
+            List<String> rowCandidatePaths = new ArrayList<>();
             for (int index = 0; index < rows.length(); index++) {
                 JSONObject row = rows.getJSONObject(index);
                 String relativePath = row.getString("relativePath");
                 registeredPaths.add(relativePath);
                 if (row.getLong("createdAt") > graceCutoff) continue;
                 if (MEDIA_SWEEP_WHITELIST.contains(mediaBaseName(relativePath))) continue;
-                if (storageText.indexOf(mediaBaseName(relativePath)) >= 0) continue;
-                orphanRowPaths.add(relativePath);
+                pendingNames.add(mediaBaseName(relativePath));
+                rowCandidatePaths.add(relativePath);
             }
 
             List<File> diskFiles = new ArrayList<>();
             collectMediaFiles(mediaDirectory, diskFiles);
             int unregisteredCount = 0;
-            List<File> orphanFiles = new ArrayList<>();
+            List<File> fileCandidates = new ArrayList<>();
             for (File file : diskFiles) {
                 String relativePath = MEDIA_DIRECTORY + "/" + relativeMediaPath(mediaDirectory, file);
                 if (registeredPaths.contains(relativePath)) continue;
                 unregisteredCount++;
                 if (MEDIA_SWEEP_WHITELIST.contains(file.getName())) continue;
                 if (file.lastModified() > graceCutoff) continue;
-                if (storageText.indexOf(file.getName()) >= 0) continue;
-                orphanFiles.add(file);
+                pendingNames.add(file.getName());
+                fileCandidates.add(file);
+            }
+
+            // Phase 2 — one streamed pass over every stored value; a stored
+            // mention claims the candidate name (referenced ⇒ never
+            // deleted). Values stream one row at a time (forEachStoredValue)
+            // — the old full-store text concatenation OOMed the 256MB app
+            // heap on long-chat libraries and killed the process mid
+            // delete/clear (the v3.5.0 crash reports).
+            if (!pendingNames.isEmpty()) {
+                database.forEachStoredValue(value -> {
+                    java.util.Iterator<String> names = pendingNames.iterator();
+                    while (names.hasNext()) {
+                        if (value.contains(names.next())) names.remove();
+                    }
+                    return !pendingNames.isEmpty(); // stop early once all names are referenced
+                });
+            }
+
+            // Phase 3 — whatever stayed unclaimed is an orphan.
+            List<String> orphanRowPaths = new ArrayList<>();
+            for (String relativePath : rowCandidatePaths) {
+                if (pendingNames.contains(mediaBaseName(relativePath))) orphanRowPaths.add(relativePath);
+            }
+            List<File> orphanFiles = new ArrayList<>();
+            for (File file : fileCandidates) {
+                if (pendingNames.contains(file.getName())) orphanFiles.add(file);
             }
 
             int orphanCount = orphanRowPaths.size() + orphanFiles.size();
@@ -512,8 +547,11 @@ public class NativeStoragePlugin extends Plugin {
             result.put("freedBytes", freedBytes);
             result.put("dryRun", dryRun);
             call.resolve(result);
-        } catch (Exception error) {
-            call.reject("Unable to sweep media", error);
+        } catch (Throwable error) {
+            // reject(String, Throwable) does not exist — wrap non-Exception
+            // errors so the message still reaches the JS side.
+            Exception exception = error instanceof Exception ? (Exception) error : new Exception(error);
+            call.reject("Unable to sweep media", exception);
         }
     }
 

@@ -103,21 +103,29 @@ test('mediaSweep exists on both sides of the bridge and returns counters only', 
         'the fallback (no native plugin) rejects instead of pretending');
 });
 
-test('the sweep reads the full storage text without payload rows in Cursors', () => {
-    const buildFrom = databaseSource.indexOf('StringBuilder buildStorageText()');
-    const buildTo = databaseSource.indexOf('JSONArray listMediaRows()', buildFrom);
-    const buildBody = databaseSource.slice(buildFrom, buildTo);
+test('the sweep streams stored values one row at a time without payload rows in Cursors', () => {
+    // The v3.5.0 crash: the old buildStorageText() concatenated every kv
+    // json + every message json into one Java string; a long-chat library
+    // crossed the 256MB app heap and the escaping OutOfMemoryError killed
+    // the process mid delete/clear. The stream never concatenates: peak
+    // memory is one row.
+    assert.ok(!databaseSource.includes('buildStorageText'), 'the full-store text build is gone');
+    const streamFrom = databaseSource.indexOf('void forEachStoredValue(');
+    assert.ok(streamFrom >= 0, 'the streamed scan exists');
+    const streamBody = databaseSource.slice(streamFrom, databaseSource.indexOf('void checkpoint()', streamFrom));
     // Red line (P2-B): kv and message payloads go through their own
     // SQLiteStatement; the Cursors here select only key/id columns.
-    assert.match(buildBody, /query\("kv_store", new String\[\]\{"key"\}/, 'the kv Cursor carries only key names');
-    assert.match(buildBody, /query\(\s*"chat_messages", new String\[\]\{"character_id", "message_id"\}/,
+    assert.match(streamBody, /query\("kv_store", new String\[\]\{"key"\}/, 'the kv Cursor carries only key names');
+    assert.match(streamBody, /query\(\s*"chat_messages", new String\[\]\{"character_id", "message_id"\}/,
         'the message Cursor carries only ids');
-    assert.equal((buildBody.match(/simpleQueryForString/g) || []).length, 2,
+    assert.equal((streamBody.match(/simpleQueryForString/g) || []).length, 2,
         'both payloads are read per row through SQLiteStatement');
-    assert.ok(!buildBody.includes('group_concat'), 'no group_concat: a concatenation of small rows is still one big cell');
-    assert.match(buildBody, /SELECT json FROM kv_store WHERE key = \?/, 'kv payload via bound statement');
-    assert.match(buildBody, /SELECT message_json FROM chat_messages WHERE character_id = \? AND message_id = \?/,
+    assert.ok(!streamBody.includes('group_concat'), 'no group_concat: a concatenation of small rows is still one big cell');
+    assert.match(streamBody, /SELECT json FROM kv_store WHERE key = \?/, 'kv payload via bound statement');
+    assert.match(streamBody, /SELECT message_json FROM chat_messages WHERE character_id = \? AND message_id = \?/,
         'message payload via bound statement');
+    assert.ok(!streamBody.includes('StringBuilder'), 'nothing accumulates across rows: peak memory is one row');
+    assert.match(streamBody, /onValue\.test\(json\)/, 'the consumer decides to stop early');
 });
 
 test('the sweep deletes rows in one transaction and files only after it', () => {
@@ -143,8 +151,27 @@ test('the sweep enforces the grace window and the page-background whitelist', ()
         'the whitelist literal matches the JS spec');
     const whitelistHits = (sweepBody.match(/MEDIA_SWEEP_WHITELIST\.contains/g) || []).length;
     assert.ok(whitelistHits >= 2, 'the whitelist guards both the row branch and the disk branch');
-    assert.match(sweepBody, /indexOf\(mediaBaseName\(relativePath\)\)/, 'row branch: bare-name containment check');
-    assert.match(sweepBody, /indexOf\(file\.getName\(\)\)/, 'disk branch: bare-name containment check');
+    // Reference check goes through the streamed claim set (bare names),
+    // not a concatenated storage text.
+    assert.match(sweepBody, /pendingNames\.add\(mediaBaseName\(relativePath\)\)/, 'row branch: bare-name candidate');
+    assert.match(sweepBody, /pendingNames\.add\(file\.getName\(\)\)/, 'disk branch: bare-name candidate');
+    assert.match(sweepBody, /database\.forEachStoredValue/, 'the reference scan is the streamed pass');
+    assert.match(sweepBody, /value\.contains\(names\.next\(\)\)/, 'a stored mention claims the candidate name');
+    assert.match(sweepBody, /return !pendingNames\.isEmpty\(\); \/\/ stop early once all names are referenced/,
+        'the scan stops once every candidate is referenced');
+    assert.ok(!sweepBody.includes('indexOf('), 'no whole-store text indexOf remains in the sweep');
+});
+
+test('the sweep catches Throwable so an escaping Error rejects instead of killing the process', () => {
+    // The v3.5.0 crash reports: OutOfMemoryError (an Error, not an
+    // Exception) escaped catch (Exception), reached the default uncaught
+    // handler, and the app exited to the launcher mid delete/clear. The
+    // plugin method must catch Throwable and reject the promise.
+    const sweepFrom = pluginSource.indexOf('public void mediaSweep');
+    const sweepBody = pluginSource.slice(sweepFrom, pluginSource.indexOf('private static String mediaBaseName', sweepFrom));
+    assert.match(sweepBody, /catch \(Throwable error\) \{[\s\S]*?call\.reject\("Unable to sweep media", exception\);/,
+        'the sweep tail catches Throwable and rejects');
+    assert.ok(!/catch \(Exception/.test(sweepBody), 'no Exception-only catch left in the sweep');
 });
 // ---- 3. app wiring (P2-D entry points + auto triggers) --------------------------------
 
