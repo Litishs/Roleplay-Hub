@@ -335,17 +335,23 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
     }
 
     /**
-     * Data-safety P2-D: the full storage text for the media sweep's
-     * brute-force reference check — every kv_store json concatenated with
-     * every chat_messages message_json. Red line (P2-B): a single kv row or
-     * message row can exceed the 2MB CursorWindow (the >1MB character JSON
-     * incident; image-bearing messages), so the payload is assembled strictly
-     * through SQLiteStatement.simpleQueryForString — the Cursors here carry
-     * only the key/id columns, never a payload column, and group_concat is
-     * not used anywhere (a concatenation of small rows is still one big cell).
+     * Streams every stored payload — each kv_store json, then each
+     * chat_messages message_json — to the predicate one row at a time.
+     * The predicate returns true to keep scanning, false to stop early.
+     *
+     * Red line (P2-B): a single kv row or message row can exceed the 2MB
+     * CursorWindow (the >1MB character JSON incident; image-bearing
+     * messages), so the payload travels strictly through
+     * SQLiteStatement.simpleQueryForString — the Cursors here carry only the
+     * key/id columns, never a payload column, and group_concat is not used
+     * anywhere (a concatenation of small rows is still one big cell).
+     * Deliberately never concatenates across rows either: peak memory is
+     * one row, not the whole store — the old full-store text build pushed
+     * long-chat libraries past the 256MB app heap limit and crashed the
+     * process (OutOfMemoryError escapes catch(Exception)) mid delete/clear
+     * on the v3.5.0 crash reports.
      */
-    StringBuilder buildStorageText() {
-        StringBuilder text = new StringBuilder();
+    void forEachStoredValue(java.util.function.Predicate<String> onValue) {
         List<String> keys = new ArrayList<>();
         try (Cursor cursor = getReadableDatabase().query("kv_store", new String[]{"key"}, null, null, null, null, null)) {
             while (cursor.moveToNext()) keys.add(cursor.getString(0));
@@ -353,14 +359,16 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
         SQLiteStatement kvStatement = getReadableDatabase().compileStatement("SELECT json FROM kv_store WHERE key = ?");
         try {
             for (int index = 0; index < keys.size(); index++) {
+                String json;
                 try {
                     kvStatement.bindString(1, keys.get(index));
-                    String json = kvStatement.simpleQueryForString();
-                    if (json != null) text.append(json);
+                    json = kvStatement.simpleQueryForString();
                 } catch (SQLiteDoneException deletedMidScan) {
                     // The store changed while we scanned; a vanished key has
                     // no text to contribute.
+                    continue;
                 }
+                if (json != null && !onValue.test(json)) return;
             }
         } finally {
             kvStatement.close();
@@ -374,19 +382,20 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
                 "SELECT message_json FROM chat_messages WHERE character_id = ? AND message_id = ?");
         try {
             for (int index = 0; index < messageIds.size(); index++) {
+                String json;
                 try {
                     messageStatement.bindString(1, messageIds.get(index)[0]);
                     messageStatement.bindString(2, messageIds.get(index)[1]);
-                    String json = messageStatement.simpleQueryForString();
-                    if (json != null) text.append(json);
+                    json = messageStatement.simpleQueryForString();
                 } catch (SQLiteDoneException deletedMidScan) {
                     // Same as above: nothing to contribute.
+                    continue;
                 }
+                if (json != null && !onValue.test(json)) return;
             }
         } finally {
             messageStatement.close();
         }
-        return text;
     }
 
     /**
