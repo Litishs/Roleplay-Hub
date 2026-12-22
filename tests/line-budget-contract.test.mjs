@@ -452,11 +452,14 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-21 (arch slimming C3, step 1): app.mjs 10441 → 10405 (−36) — the five pure token usage helpers (the two payload extractors, the record type label, the time range table and the time filter options) moved to token-usage-format.mjs (type island); the sender and the UI template pipeline import getApiUsagePayload instead of taking it as a deps key.
 // 2026-12-21 (arch slimming C3, step 2): app.mjs 10405 → 10303 (−102) — the usage history state, the serialized save queue, recordApiUsage with its cache-outcome downgrade hook and the filtered / paged computeds moved to useTokenUsage.mjs; app.mjs keeps an 8-line wiring after confirmAction and reads the save queue through getTokenUsageSaveQueue().
 // 2026-12-22 (usage category fix): utils.mjs 965 → 970 (+5) — getTokenUsageCategory learned the memory / fact / ui_template_batch record types and documents which types fall in which usage filter (five comment lines, no new code).
-const APP_MJS_LOW_WATER_MARK = 10303;
+// 2026-12-22 (default-avatar letter circles): app.mjs 10303 → 10300 (−3) — the placeholder value moved to utils.mjs (DEFAULT_AVATAR + isDefaultAvatar, so app.mjs lost its const and gained one import) and currentCharacterAvatar resolves the placeholder to '' in the same single line.
+// 2026-12-22 (default-avatar letter circles): utils.mjs 970 → 985 (+15) — DEFAULT_AVATAR and isDefaultAvatar moved here from app.mjs.
+// 2026-12-22 (default-avatar letter circles): MessageList.vue 858 → 889 (+31) — the per-message/legacy avatar helpers plus letter-circle fallbacks on the floor avatar, the empty-chat state and the typing bubble (the placeholder renders as the initial everywhere).
+const APP_MJS_LOW_WATER_MARK = 10300;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 10303],
+    ['src/modules/app.mjs', 10300],
     ['assets/css/styles.css', 7027],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -464,10 +467,10 @@ const BUDGETS = [
     ['src/modules/request-diagnostics.mjs', 1174],
     ['src/modules/memory-ledger.mjs', 1133],
     ['src/components/views/ApiConfigPage.vue', 1133],
-    ['src/modules/utils.mjs', 970],
+    ['src/modules/utils.mjs', 985],
     ['src/components/views/MemoryPanel.vue', 975],
     ['src/modules/card-utils.mjs', 874],
-    ['src/components/chat/MessageList.vue', 858],
+    ['src/components/chat/MessageList.vue', 889],
     ['src/composables/useDataIO.mjs', 839],
 ];
 
@@ -491,7 +494,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 10303],
+        ['src/modules/app.mjs', 10300],
         ['assets/css/styles.css', 7027],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
@@ -499,10 +502,10 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
         ['src/modules/request-diagnostics.mjs', 1174],
         ['src/modules/memory-ledger.mjs', 1133],
         ['src/components/views/ApiConfigPage.vue', 1133],
-        ['src/modules/utils.mjs', 970],
+        ['src/modules/utils.mjs', 985],
         ['src/components/views/MemoryPanel.vue', 975],
         ['src/modules/card-utils.mjs', 874],
-        ['src/components/chat/MessageList.vue', 858],
+        ['src/components/chat/MessageList.vue', 889],
         ['src/composables/useDataIO.mjs', 839],
     ]);
 });

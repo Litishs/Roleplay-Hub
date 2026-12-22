@@ -32,8 +32,10 @@ test('F2: the gap towards the bubble sits on the avatar column, so the number ce
     // gap and sat 3px off (first cut, measured)
     assert.equal(list.includes("'overflow-hidden shadow-sm transition-transform', msg.isSelf ? 'ml-1.5' : 'mr-1.5'"), false, 'the avatar carries no side margin');
 
-    assert.match(list, /<img v-else :src="currentCharacterAvatar"\s+class="w-9 h-9 rounded-full object-cover border border-gray-200 shadow-sm transition-transform">\s+<span class="msg-floor-num"/,
-        'the character avatar has no margin either, and the number follows it');
+    // 2026-12-22: the placeholder avatar renders as the letter circle (no
+    // margin either); the resolved avatar binds through characterAvatarUrl.
+    assert.match(list, /<div v-if="!characterAvatarUrl"\s+class="w-9 h-9 rounded-full bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center text-xs font-bold text-white border border-gray-200 shadow-sm transition-transform">\s+\{\{ characterInitial \}\}\s+<\/div>\s+<img v-else :src="characterAvatarUrl"\s+class="w-9 h-9 rounded-full object-cover border border-gray-200 shadow-sm transition-transform">\s+<span class="msg-floor-num"/,
+        'the letter circle and the character avatar have no margin either, and the number follows them');
 });
 
 test('F3: the number reads in both themes and follows the touch-surface rules', async () => {

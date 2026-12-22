@@ -266,7 +266,7 @@ test('MessageList.vue: candidate bar anchored above the bubble + bubble swipe ge
     assert.ok(messageList.includes('let flyInStarted = false;'), 'fly-in must be idempotent');
     assert.ok(messageList.includes('setTimeout(startFlyIn, 200);'), 'fly-in needs a wall-clock fallback');
     // gesture state stays local to the component (no ctx pollution)
-    assert.ok(messageList.includes('return { ...(ctx || {}), canSwipeGesture'), 'ctx spread with local handlers');
+    assert.ok(messageList.includes('return { ...(ctx || {}), characterAvatarUrl, characterInitial, messageAvatarUrl, legacyAvatarUrl, canSwipeGesture'), 'ctx spread with local handlers');
 });
 
 test('MessageList.vue: left swipe past the last candidate triggers regeneration', () => {

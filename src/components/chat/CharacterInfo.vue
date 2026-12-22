@@ -1,6 +1,6 @@
 <template>
                 <!-- Character Background Layer -->
-                <div v-if="settings.useCharacterBackground && currentCharacter && currentCharacter?.avatar"
+                <div v-if="settings.useCharacterBackground && currentCharacter && currentCharacter?.avatar && currentCharacterAvatar"
                     class="absolute -inset-4 bg-cover bg-center bg-no-repeat pointer-events-none transition-opacity duration-500 z-0 blur-[2px] char-bg-blur"
                     :style="{ backgroundImage: `url(${currentCharacterAvatar})`, opacity: 0.9 }">
                 </div>
@@ -19,7 +19,11 @@
                             <button type="button" @click="editCharacter(currentCharacterIndex)"
                                 class="group flex-shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-300"
                                 title="编辑角色">
-                                <img :src="currentCharacterAvatar"
+                                <div v-if="!currentCharacterAvatar"
+                                    class="w-14 h-14 rounded-xl bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center text-lg font-bold text-white border border-white shadow-sm transition-transform duration-200 group-hover:scale-[1.02]">
+                                    {{ (currentCharacter?.name || '?').charAt(0).toUpperCase() }}
+                                </div>
+                                <img v-else :src="currentCharacterAvatar"
                                     class="w-14 h-14 rounded-xl object-cover border border-white shadow-sm transition-transform duration-200 group-hover:scale-[1.02]">
                             </button>
 
@@ -95,10 +99,11 @@
 
 <script>
 import { inject } from "vue";
+import { isDefaultAvatar } from "../../modules/utils.mjs";
 export default {
   setup() {
     const ctx = inject("appContext");
-    return ctx || {};
+    return { ...(ctx || {}), isDefaultAvatar };
   }
 };
 </script>

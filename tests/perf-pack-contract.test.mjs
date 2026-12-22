@@ -175,7 +175,10 @@ test('chat avatars render through the resolver-backed computed', async () => {
     const list = await read('src/components/chat/MessageList.vue');
 
     assert.match(app, /import \{ createAvatarUrlResolver \} from '\.\/avatar-url\.mjs'/);
-    assert.match(app, /const currentCharacterAvatar = computed\(\(\) => avatarUrlResolver\.resolve\(currentCharacter\.value\?\.avatar \|\| ''\)\)/);
+    // 2026-12-22: the computed also resolves the built-in placeholder avatar
+    // (utils.mjs isDefaultAvatar) to '', so every binding falls to its letter
+    // fallback instead of rendering the gray image.
+    assert.match(app, /const currentCharacterAvatar = computed\(\(\) => \{ const raw = currentCharacter\.value\?\.avatar; return !raw \|\| isDefaultAvatar\(raw\) \? '' : avatarUrlResolver\.resolve\(raw\); \}\)/);
     assert.match(app, /currentCharacter, currentCharacterAvatar, currentCharacterIndex/);
 
     for (const [name, source] of [['CharacterInfo', info], ['MessageList', list]]) {
