@@ -94,9 +94,10 @@ test('resolveAutoContextBudget: hit derives, miss returns 0', () => {
 });
 
 test('wiring: the fetch site sweeps windows into the settings cache', async () => {
-    const app = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
-    assert.match(app, /import \{ recordModelWindows \} from '\.\/model-context-window\.mjs';/);
-    assert.match(app, /recordModelWindows\(settings\.modelContextWindows, resolvedId, data\.data \|\| \[\]\)/);
+    // The fetch site moved to useModelSelection (arch slimming C6).
+    const modelSelection = await readFile(new URL('../src/composables/useModelSelection.mjs', import.meta.url), 'utf8');
+    assert.match(modelSelection, /import \{ recordModelWindows \} from '\.\.\/modules\/model-context-window\.mjs';/);
+    assert.match(modelSelection, /recordModelWindows\(settings\.modelContextWindows, resolvedId, data\.data \|\| \[\]\)/);
 });
 
 test('budget getter priority: manual slider > inference > stored value', async () => {

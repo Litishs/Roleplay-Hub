@@ -215,9 +215,10 @@ test("list panels have empty states and the model selector splits loading from e
   assert.match(apiConfig, /const modelsLoading = ref\(false\);/, "modelsLoading ref must exist");
   assert.match(apiConfig, /modelsLoading,/, "modelsLoading must be exported from useApiConfig");
 
-  const app = await read("src/modules/app.mjs");
-  assert.match(app, /modelsLoading\.value = true;/, "model fetches must set modelsLoading");
-  assert.match(app, /finally \{\s*modelsLoading\.value = false;\s*\}/, "model fetches must reset modelsLoading in finally");
+  // The model fetch glue moved to useModelSelection (arch slimming C6).
+  const modelSelection = await read("src/composables/useModelSelection.mjs");
+  assert.match(modelSelection, /modelsLoading\.value = true;/, "model fetches must set modelsLoading");
+  assert.match(modelSelection, /finally \{\s*modelsLoading\.value = false;\s*\}/, "model fetches must reset modelsLoading in finally");
 
   const modal = await read("src/components/common/ModalDialog.vue");
   assert.match(modal, /v-if="modelsLoading"/, "model selector must show a dedicated loading state");

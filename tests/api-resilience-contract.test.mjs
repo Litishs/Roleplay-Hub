@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplatePipeline, dataLoaderSource, requestDiagnostics, toolPipeline, apiError, diagnosticsExport, providerConfig] = await Promise.all([
+const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplatePipeline, dataLoaderSource, requestDiagnostics, toolPipeline, apiError, diagnosticsExport, providerConfig, modelSelection] = await Promise.all([
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/chat-request-guard.mjs', import.meta.url), 'utf8'),
@@ -18,7 +18,9 @@ const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplate
     readFile(new URL('../src/modules/api-error.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useDiagnosticsExport.mjs', import.meta.url), 'utf8'),
     // The provider glue moved here in arch slimming C5.
-    readFile(new URL('../src/composables/useProviderConfig.mjs', import.meta.url), 'utf8')
+    readFile(new URL('../src/composables/useProviderConfig.mjs', import.meta.url), 'utf8'),
+    // The model fetch glue moved here in arch slimming C6.
+    readFile(new URL('../src/composables/useModelSelection.mjs', import.meta.url), 'utf8')
 ]);
     const _appJs = readFileSync(new URL("../src/modules/app.mjs", import.meta.url), "utf8");
 const [aboutPanelHtml, usagePanelHtml, settingsPanelHtml, _worldInfoHtml] = await Promise.all([
@@ -177,7 +179,7 @@ test('offline chat flow no longer pops toasts (UI template analysis + auto model
     assert.ok(uiTemplatePipeline.includes("markUiTemplateStatus('error', message, 0, targetMessageId);"));
     assert.ok(!uiTemplatePipeline.includes("showToast(message, 'error');"));
     // 自动拉取模型失败保持静默，只有手动拉取才弹 toast
-    assert.ok(app.includes("if (isManual) showToast('\u83b7\u53d6\u6a21\u578b\u5931\u8d25: ' + error.message, 'error');"));
+    assert.ok(modelSelection.includes("if (isManual) showToast('\u83b7\u53d6\u6a21\u578b\u5931\u8d25: ' + error.message, 'error');"));
     // 变量分析失败提示以内联红条展示在设置页
     const uiHtml = readFileSync(new URL('../src/components/views/UiTemplatePanel.vue', import.meta.url), 'utf8');
     assert.ok(uiHtml.includes("uiTemplateUpdateStatus.state === 'error'"));
@@ -269,7 +271,7 @@ test('chat errors get friendly network hints and are truncated', () => {
 });
 
 test('fetchModels has a 15s timeout', () => {
-    assert.ok(app.includes('AbortSignal.timeout(15000)'));
+    assert.ok(modelSelection.includes('AbortSignal.timeout(15000)'));
 });
 
 test('chat model falls back to configured presets when legacy Web storage lacks settings.model', () => {

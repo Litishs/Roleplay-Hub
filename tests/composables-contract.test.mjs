@@ -36,6 +36,8 @@ const backupRestoreSource = (await readFile(new URL('../src/composables/useBacku
 const useProviderBalanceSource = (await readFile(new URL('../src/composables/useProviderBalance.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 // The provider selection glue moved here in arch slimming C5.
 const useProviderConfigSource = (await readFile(new URL('../src/composables/useProviderConfig.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+// The model selection glue moved here in arch slimming C6.
+const useModelSelectionSource = (await readFile(new URL('../src/composables/useModelSelection.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const dataLoaderSource = (await readFile(new URL('../src/composables/useDataLoader.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const pipelineSource = (await readFile(new URL('../src/composables/useUiTemplatePipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const activeToolPipelineSource = (await readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
@@ -481,7 +483,7 @@ test('app.mjs wires useApiConfig with single call and site destructuring', () =>
     assert.ok(useProviderConfigSource.includes('const syncCurrentApiKeyToProvider = () => {'));
     assert.ok(useProviderConfigSource.includes('const normalizeApiProviderSettings = () => {'));
     assert.ok(useProviderConfigSource.includes('const selectedApiProvider = computed(() => {'));
-    assert.ok(app.includes('const fetchModelsForProvider = async (providerId, options = {}) => {'));
+    assert.ok(useModelSelectionSource.includes('const fetchModelsForProvider = async (providerId, options = {}) => {'));
     assert.ok(app.includes('const modelMode = computed({'));
 });
 

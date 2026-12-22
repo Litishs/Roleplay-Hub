@@ -458,11 +458,12 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-22 (arch slimming C4): app.mjs 10300 → 10093 (−207) — the provider balance glue (the storage key, the serialized save queue, single-flight fetch, connection resolution, the refresh sweep, the cached guard verdict and the send-time confirm) moved to useProviderBalance.mjs (9 deps); the only body change is if (!db) → if (!getDb()) on the save path.
 // 2026-12-22 (arch slimming C5, step 1): app.mjs 10093 → 9801 (−292) — the provider selection and key glue (the three key-input helpers, 20 selection/catalogue declarations, the startup normalizeApiProviderSettings() call and the two key watchers) moved to useProviderConfig.mjs (5 deps: showToast wrapped, memorySettings via memorySystemState).
 // 2026-12-22 (arch slimming C5, step 2): app.mjs 9801 → 9779 (−22) — the three stray helpers (isValidChatProviderId, getApiEndpoint, checkApiStatus) joined useProviderConfig.mjs, which now imports checkConnectionStatus from utils.mjs.
-const APP_MJS_LOW_WATER_MARK = 9779;
+// 2026-12-22 (arch slimming C6, step 1): app.mjs 9779 → 9704 (−75) — the model fetch glue (the per-provider and editing-provider fetch, the keyed sweep, the private list id) moved to useModelSelection.mjs (7 deps, providerConfig domain object from C5).
+const APP_MJS_LOW_WATER_MARK = 9704;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 9779],
+    ['src/modules/app.mjs', 9704],
     ['assets/css/styles.css', 7027],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -497,7 +498,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 9779],
+        ['src/modules/app.mjs', 9704],
         ['assets/css/styles.css', 7027],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
