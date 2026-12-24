@@ -43,6 +43,7 @@ export default defineConfig({
         '**/dist/**',
         '**/debug_apk/**',
         '**/documents/**',
+        '**/tmp/**',
         '**/.zcode/**',
         '**/.mimosa/**',
         '**/.openclaw*/**',

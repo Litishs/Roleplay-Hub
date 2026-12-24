@@ -59,6 +59,9 @@ desktop.ini
 /tmp-*.js
 *.bak
 
+# Agent/dev scratch dir at repo root (probes, screenshots, downloads; disposable, see AGENTS.md 1.6)
+/tmp/
+
 # OpenClaw / AutoClaw local agent workspace (persona docs + runtime data)
 .openclaw/
 .openclaw-attachments/

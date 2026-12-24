@@ -23,6 +23,9 @@ const MUST_IGNORE = [
     'dist',
     'debug_apk',
     'documents',
+    // tmp/ is the disposable agent/dev scratch dir (AGENTS.md 1.6) — scratch
+    // files must never stall the dev server either.
+    'tmp',
 ];
 
 test('the dev server never watches the toolchain, build output or notes', async () => {
