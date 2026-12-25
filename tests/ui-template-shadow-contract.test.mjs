@@ -23,14 +23,15 @@ test('index.html loads Vite module entry point', async () => {
 });
 
 test('renderUiTemplateHtml returns plain template HTML, no iframe wrapper', async () => {
-  const source = await read('src/modules/app.mjs');
+  // C7 moved the editor helpers to useUiTemplateState — the pin follows.
+  const source = await read('src/composables/useUiTemplateState.mjs');
 
   assert.match(source, /const renderUiTemplateHtml = \(template\) => \{\s*if \(!template \|\| !template\.htmlTemplate\) return '';\s*const variables = template\.variableState \|\| \{\};\s*return renderUiTemplateString\(stripUiTemplateCodeFence\(template\.htmlTemplate\), variables\);/);
   assert.doesNotMatch(source, /renderUiTemplateHtml = \(template\) => \{[\s\S]*?<iframe/);
 });
 
 test('handleUiTemplateClick walks composedPath for data-slash inside shadow DOM', async () => {
-  const source = await read('src/modules/app.mjs');
+  const source = await read('src/composables/useUiTemplateState.mjs');
 
   assert.match(source, /const handleUiTemplateClick = \(event\) => \{[\s\S]*?event\.composedPath \? event\.composedPath\(\) : \[event\.target\][\s\S]*?path\.find\(node => node\?\.getAttribute\?\.\('data-slash'\)\)/);
 });

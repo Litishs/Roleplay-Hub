@@ -40,6 +40,8 @@ const useProviderConfigSource = (await readFile(new URL('../src/composables/useP
 const useModelSelectionSource = (await readFile(new URL('../src/composables/useModelSelection.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const dataLoaderSource = (await readFile(new URL('../src/composables/useDataLoader.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const pipelineSource = (await readFile(new URL('../src/composables/useUiTemplatePipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+// The UI template library state and editor CRUD moved here in arch slimming C7.
+const useUiTemplateStateSource = (await readFile(new URL('../src/composables/useUiTemplateState.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const activeToolPipelineSource = (await readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const specialRulesSource = (await readFile(new URL('../src/composables/useSpecialRules.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const _rollingSummarySource = (await readFile(new URL('../src/composables/useRollingSummary.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
@@ -485,6 +487,21 @@ test('app.mjs wires useApiConfig with single call and site destructuring', () =>
     assert.ok(useProviderConfigSource.includes('const selectedApiProvider = computed(() => {'));
     assert.ok(useModelSelectionSource.includes('const fetchModelsForProvider = async (providerId, options = {}) => {'));
     assert.ok(useModelSelectionSource.includes('const modelMode = computed({'));
+});
+
+test('UI template library state and editor CRUD live in useUiTemplateState (arch slimming C7)', () => {
+    // the creation call replaces the old globalUiTemplates declaration and
+    // stays ahead of the auto-save watcher and saveData (setup-time readers)
+    assert.ok(app.includes('} = useUiTemplateState({'));
+    assert.ok(app.includes('saveData: (...args) => saveData(...args),'));
+    assert.ok(app.includes('confirmAction: (...args) => confirmAction(...args)'));
+    assert.ok(!app.includes('const globalUiTemplates = ref([]);'), 'library state moved to the composable');
+    assert.ok(!app.includes('const editingUiTemplate = reactive('), 'editing dialog state moved to the composable');
+    assert.ok(!app.includes('const createUiTemplate = () => {'), 'editor CRUD moved to the composable');
+    assert.ok(useUiTemplateStateSource.includes('const globalUiTemplates = ref([]);'));
+    assert.ok(useUiTemplateStateSource.includes("const editingUiTemplate = reactive({ id: undefined, data: {}, tab: 'history' });"));
+    assert.ok(useUiTemplateStateSource.includes('const saveUiTemplate = () => {'));
+    assert.ok(useUiTemplateStateSource.includes('const normalizeCharacterUiTemplates = (char) => {'));
 });
 
 test('app.mjs no longer declares API config state inline', () => {
