@@ -172,8 +172,9 @@ const getTtsProviderById = (id) => ttsProviderOptions.find(provider => provider.
 
     // --- Provider balance display state (2026-11-25) ---
     // Cached account balances keyed by provider id. Fetch/parse/persist logic
-    // lives in app.mjs (provider-balance.mjs is the pure half); this is display
-    // state only, mirroring how apiStatus/apiLatency are split.
+    // lives in useProviderBalance (arch slimming C4; provider-balance.mjs is
+    // the pure half); this is display state only, mirroring how
+    // apiStatus/apiLatency are split.
     const providerBalances = reactive({});
     const balancesLoading = ref(false);
 

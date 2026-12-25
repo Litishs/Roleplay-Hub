@@ -455,11 +455,12 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-22 (default-avatar letter circles): app.mjs 10303 → 10300 (−3) — the placeholder value moved to utils.mjs (DEFAULT_AVATAR + isDefaultAvatar, so app.mjs lost its const and gained one import) and currentCharacterAvatar resolves the placeholder to '' in the same single line.
 // 2026-12-22 (default-avatar letter circles): utils.mjs 970 → 985 (+15) — DEFAULT_AVATAR and isDefaultAvatar moved here from app.mjs.
 // 2026-12-22 (default-avatar letter circles): MessageList.vue 858 → 889 (+31) — the per-message/legacy avatar helpers plus letter-circle fallbacks on the floor avatar, the empty-chat state and the typing bubble (the placeholder renders as the initial everywhere).
-const APP_MJS_LOW_WATER_MARK = 10300;
+// 2026-12-22 (arch slimming C4): app.mjs 10300 → 10093 (−207) — the provider balance glue (the storage key, the serialized save queue, single-flight fetch, connection resolution, the refresh sweep, the cached guard verdict and the send-time confirm) moved to useProviderBalance.mjs (9 deps); the only body change is if (!db) → if (!getDb()) on the save path.
+const APP_MJS_LOW_WATER_MARK = 10093;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 10300],
+    ['src/modules/app.mjs', 10093],
     ['assets/css/styles.css', 7027],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -494,7 +495,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 10300],
+        ['src/modules/app.mjs', 10093],
         ['assets/css/styles.css', 7027],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
