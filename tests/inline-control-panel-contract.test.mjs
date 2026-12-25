@@ -54,14 +54,16 @@ test('app.mjs defines and exposes chatModelSlots and selectChatModelSlot', async
   const source = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
   // The provider glue moved here in arch slimming C5.
   const providerConfig = await readFile(new URL('../src/composables/useProviderConfig.mjs', import.meta.url), 'utf8');
+  // The model selection glue moved here in arch slimming C6.
+  const modelSelection = await readFile(new URL('../src/composables/useModelSelection.mjs', import.meta.url), 'utf8');
 
   // Slots derived from the three configured slot models, each carrying its
   // bound chat provider (2026-09-06: slots swap provider+model together)
-  assert.match(source, /const chatModelSlots = computed\(\(\) => \[[\s\S]*?mode: 'quality', model: settings\.qualityModel \|\| '', providerId: settings\.qualityModelProvider \|\| ''[\s\S]*?mode: 'balanced', model: settings\.balancedModel \|\| '', providerId: settings\.balancedModelProvider \|\| ''[\s\S]*?mode: 'fast', model: settings\.fastModel \|\| '', providerId: settings\.fastModelProvider \|\| ''[\s\S]*?\]\);/);
+  assert.match(modelSelection, /const chatModelSlots = computed\(\(\) => \[[\s\S]*?mode: 'quality', model: settings\.qualityModel \|\| '', providerId: settings\.qualityModelProvider \|\| ''[\s\S]*?mode: 'balanced', model: settings\.balancedModel \|\| '', providerId: settings\.balancedModelProvider \|\| ''[\s\S]*?mode: 'fast', model: settings\.fastModel \|\| '', providerId: settings\.fastModelProvider \|\| ''[\s\S]*?\]\);/);
 
   // Selection delegates to modelMode, whose setter syncs settings.model, and
   // rebinds chatProviderId when the slot carries a valid provider binding
-  assert.match(source, /const selectChatModelSlot = \(slot\) => \{\s*if \(!slot \|\| !slot\.model\) return;\s*modelMode\.value = slot\.mode;\s*if \(isValidChatProviderId\(slot\.providerId\)\) \{\s*settings\.chatProviderId = slot\.providerId;\s*\}\s*\};/);
+  assert.match(modelSelection, /const selectChatModelSlot = \(slot\) => \{\s*if \(!slot \|\| !slot\.model\) return;\s*modelMode\.value = slot\.mode;\s*if \(isValidChatProviderId\(slot\.providerId\)\) \{\s*settings\.chatProviderId = slot\.providerId;\s*\}\s*\};/);
 
   // Slot provider bindings are only written for known provider ids
   assert.match(providerConfig, /const isValidChatProviderId = \(providerId\) => \{/);
