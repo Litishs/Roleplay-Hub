@@ -44,6 +44,8 @@ const pipelineSource = (await readFile(new URL('../src/composables/useUiTemplate
 const useUiTemplateStateSource = (await readFile(new URL('../src/composables/useUiTemplateState.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 // The UI template runtime ledger moved here in arch slimming C8.
 const useUiTemplateRuntimeSource = (await readFile(new URL('../src/composables/useUiTemplateRuntime.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+// The main-model update chain moved here in arch slimming C9.
+const useUiTemplateMainModelUpdatesSource = (await readFile(new URL('../src/composables/useUiTemplateMainModelUpdates.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const activeToolPipelineSource = (await readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const specialRulesSource = (await readFile(new URL('../src/composables/useSpecialRules.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const _rollingSummarySource = (await readFile(new URL('../src/composables/useRollingSummary.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
@@ -503,6 +505,20 @@ test('the UI template runtime ledger lives in useUiTemplateRuntime (arch slimmin
     assert.ok(!app.includes('const swapUiTemplateTurn = (segment'), 'segment swap moved to the composable');
     assert.ok(useUiTemplateRuntimeSource.includes('const getUiTemplateRuntimeKey = (char = currentCharacter.value) => {'));
     assert.ok(useUiTemplateRuntimeSource.includes('const { status: uiTemplateUpdateStatus, mark: markUiTemplateStatus, abort: abortUiTemplateUpdate } = pipeline;'));
+});
+
+test('the UI template main-model update chain lives in useUiTemplateMainModelUpdates (arch slimming C9)', () => {
+    // the creation call replaces the old buildUiTemplateContextSystemPrompt
+    // site, after the C8 runtime composable and getAssistantTurnAtIndex
+    assert.ok(app.includes('} = useUiTemplateMainModelUpdates({'));
+    assert.ok(app.includes('runtime: { attachUiTemplateBlocksToLastAssistant, buildUiTemplateStateAtTurn, saveGlobalUiTemplateRuntimeForCharacter }'));
+    assert.ok(app.includes('pipeline: { mark: (...args) => markUiTemplateStatus(...args), fail: (...args) => failUiTemplateAnalysis(...args) }'));
+    assert.ok(!app.includes('const applyMainModelUiTemplateUpdates = (targetMessage'), 'the applier moved to the composable');
+    assert.ok(!app.includes('const buildUiTemplateContextSystemPrompt = () => {'), 'the context prompt moved to the composable');
+    assert.ok(!app.includes('const UI_TEMPLATE_UPDATES_OPEN_TAG'), 'the tag constants moved to the composable');
+    assert.ok(useUiTemplateMainModelUpdatesSource.includes("const UI_TEMPLATE_UPDATES_PATTERN = /<ui_template_updates\\b[^>]*>([\\s\\S]*?)<\\/ui_template_updates>/i;"));
+    assert.ok(useUiTemplateMainModelUpdatesSource.includes('const buildMainModelUiTemplateUpdatePrompt = () => {'));
+    assert.ok(useUiTemplateMainModelUpdatesSource.includes('const applyMainModelUiTemplateUpdates = (targetMessage, model = settings.model) => {'));
 });
 
 test('UI template library state and editor CRUD live in useUiTemplateState (arch slimming C7)', () => {

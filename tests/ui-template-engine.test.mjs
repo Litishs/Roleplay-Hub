@@ -148,7 +148,9 @@ test('app.js reuses engine functions instead of redefining them', async () => {
 });
 
 test('app.js: applyMainModelUiTemplateUpdates renders panel before early returns and marks needsFallback', async () => {
-  const source = await read('src/modules/app.mjs');
+  // C9 (arch slimming) moved the applier to useUiTemplateMainModelUpdates;
+  // the pin follows the code.
+  const source = await read('src/composables/useUiTemplateMainModelUpdates.mjs');
   const block = source.match(/const applyMainModelUiTemplateUpdates = \(targetMessage, model = settings\.model\) => \{[\s\S]*?attachUiTemplateBlocksToLastAssistant\(\{ targetMessageId: targetMessage\.id \}\);\s*\n\s*const match = String\(targetMessage\.content[\s\S]*?needsFallback: true/);
   assert.ok(block, '主模型路径先渲染面板，未返回块时返回 needsFallback');
 });
@@ -176,9 +178,10 @@ test('app.js: B1 appends UI template instruction at end of messages', async () =
   assert.match(sender, /applyMessageInjections\(\{/, 'the sender delegates injections to the assembly stage');
   assert.match(source, /mainModelUiTemplatePrompt[\s\S]*?finalMessages\.push\(\{[\s\S]*?Instructions for next message[\s\S]*?mainModelUiTemplatePrompt/);
   assert.doesNotMatch(source, /insertUserMessageAtDepth\(mainModelUiTemplatePrompt, 1\)/);
-  // the CoT exclusion wording lives in buildUiTemplateContextSystemPrompt, which stays in app.mjs
-  const appSource = await read('src/modules/app.mjs');
-  assert.match(appSource, /不要写进思考过程（reasoning\/CoT）里/);
+  // the CoT exclusion wording lives in buildUiTemplateContextSystemPrompt,
+  // which moved to useUiTemplateMainModelUpdates in C9
+  const ctxPromptSource = await read('src/composables/useUiTemplateMainModelUpdates.mjs');
+  assert.match(ctxPromptSource, /不要写进思考过程（reasoning\/CoT）里/);
 });
 
 test('card-utils.js and app.js no longer persist updateMode', async () => {

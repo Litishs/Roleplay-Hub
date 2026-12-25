@@ -6,7 +6,7 @@
 // app.mjs uses) and stub the chat-side helpers.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { computed, reactive, ref } from 'vue';
+import { reactive, ref } from 'vue';
 import { useUiTemplateState } from '../src/composables/useUiTemplateState.mjs';
 import { useUiTemplateRuntime } from '../src/composables/useUiTemplateRuntime.mjs';
 
