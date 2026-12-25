@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [_html, _settingsHtml, app, apiConfigHtml, apiConfigState] = await Promise.all([
+const [_html, _settingsHtml, app, apiConfigHtml, apiConfigState, providerConfig] = await Promise.all([
     readFile(new URL('../index.html', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/views/SettingsPanel.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/views/ApiConfigPage.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useApiConfig.mjs', import.meta.url), 'utf8'),
+    // The paste/key glue moved here in arch slimming C5.
+    readFile(new URL('../src/composables/useProviderConfig.mjs', import.meta.url), 'utf8'),
 ]);
 
 test('API Key input explicitly synchronizes WebView password and paste events', () => {
@@ -18,7 +20,7 @@ test('API Key input explicitly synchronizes WebView password and paste events', 
 
 test('API actions read the live input before validation or iframe sync', () => {
     assert.match(app, /const fetchModels = async \(isManual = false\) => \{\s+const apiKey = syncApiKeyInput\(\)/);
-    assert.match(app, /const checkApiStatus = async \(\) => \{\s+syncApiKeyInput\(\)/);
+    assert.match(providerConfig, /const checkApiStatus = async \(\) => \{\s+syncApiKeyInput\(\)/);
     assert.match(app, /const syncSettingsToGenerator = \(\) => \{\s+syncApiKeyInput\(\)/);
 });
 
@@ -32,10 +34,10 @@ test('API Key input supports show/hide visibility toggle and paste from clipboar
 test('pasteApiKeyFromClipboard prefers the native clipboard plugin and writes settings.apiKey', () => {
     // apiKeyVisible lives in useApiConfig (Phase 2)
     assert.match(apiConfigState, /const apiKeyVisible = ref\(false\);/);
-    assert.match(app, /const pasteApiKeyFromClipboard = async \(\) => \{/);
-    assert.match(app, /window\.Capacitor\?\.Plugins\?\.NativeStorage/);
-    assert.match(app, /typeof native\.clipboardRead === 'function'/);
-    assert.match(app, /settings\.apiKey = text;/);
+    assert.match(providerConfig, /const pasteApiKeyFromClipboard = async \(\) => \{/);
+    assert.match(providerConfig, /window\.Capacitor\?\.Plugins\?\.NativeStorage/);
+    assert.match(providerConfig, /typeof native\.clipboardRead === 'function'/);
+    assert.match(providerConfig, /settings\.apiKey = text;/);
 });
 
 test('Android NativeStoragePlugin exposes clipboardRead', async () => {

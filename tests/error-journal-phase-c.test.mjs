@@ -121,7 +121,9 @@ test('native last-crash layer: writer, exception handler, WebView client, plugin
 test('system-kill renderer deaths surface as a toast, real crashes keep the modal', async () => {
     const app = await readSource('../src/modules/app.mjs');
     const from = app.indexOf('const maybeShowLastCrashNotice = async () => {');
-    const to = app.indexOf('const checkApiStatus = async', from);
+    // checkApiStatus moved to useProviderConfig (arch slimming C5); the next
+    // declaration in app.mjs is the image-gen probe.
+    const to = app.indexOf('const checkImageGenStatus = async', from);
     assert.ok(from >= 0 && to > from, 'crash notice handler exists');
     const body = app.slice(from, to);
     assert.match(body, /crash\.reason === 'system_kill'/, 'system_kill is detected from the crash record');

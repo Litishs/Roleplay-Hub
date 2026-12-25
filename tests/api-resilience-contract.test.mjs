@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplatePipeline, dataLoaderSource, requestDiagnostics, toolPipeline, apiError, diagnosticsExport] = await Promise.all([
+const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplatePipeline, dataLoaderSource, requestDiagnostics, toolPipeline, apiError, diagnosticsExport, providerConfig] = await Promise.all([
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useMessageSender.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/chat-request-guard.mjs', import.meta.url), 'utf8'),
@@ -16,7 +16,9 @@ const [app, sender, chatGuardSource, capConfig, java, uiState, utils, uiTemplate
     readFile(new URL('../src/modules/request-diagnostics.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/api-error.mjs', import.meta.url), 'utf8'),
-    readFile(new URL('../src/composables/useDiagnosticsExport.mjs', import.meta.url), 'utf8')
+    readFile(new URL('../src/composables/useDiagnosticsExport.mjs', import.meta.url), 'utf8'),
+    // The provider glue moved here in arch slimming C5.
+    readFile(new URL('../src/composables/useProviderConfig.mjs', import.meta.url), 'utf8')
 ]);
     const _appJs = readFileSync(new URL("../src/modules/app.mjs", import.meta.url), "utf8");
 const [aboutPanelHtml, usagePanelHtml, settingsPanelHtml, _worldInfoHtml] = await Promise.all([
@@ -30,9 +32,9 @@ const [aboutPanelHtml, usagePanelHtml, settingsPanelHtml, _worldInfoHtml] = awai
 
 
 test('API URL normalization is unified and handles trailing slashes', () => {
-    assert.ok(app.includes('const getApiEndpoint = (path) => {'));
-    assert.ok(app.includes("replace(/\\/+$/, '')"));
-    assert.ok(app.includes("replace(/^\\/+/, '')"));
+    assert.ok(providerConfig.includes('const getApiEndpoint = (path) => {'));
+    assert.ok(providerConfig.includes("replace(/\\/+$/, '')"));
+    assert.ok(providerConfig.includes("replace(/^\\/+/, '')"));
 });
 
 // 2026-08-29 (Phase 2.2): the chat generation pipeline moved from app.mjs to

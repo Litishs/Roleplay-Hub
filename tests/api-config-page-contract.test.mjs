@@ -17,13 +17,15 @@ import { tabOfView } from '../src/modules/tab-navigation.mjs';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-const [page, app, indexHtml, settingsPanel, sideNav, styles] = await Promise.all([
+const [page, app, indexHtml, settingsPanel, sideNav, styles, providerConfig] = await Promise.all([
     read('../src/components/views/ApiConfigPage.vue'),
     read('../src/modules/app.mjs'),
     read('../index.html'),
     read('../src/components/views/SettingsPanel.vue'),
     read('../src/components/common/SideNav.vue'),
     read('../assets/css/styles.css'),
+    // The provider glue moved here in arch slimming C5.
+    read('../src/composables/useProviderConfig.mjs'),
 ]);
 
 test('the standalone page exists, is mounted and belongs to the settings tab', () => {
@@ -79,9 +81,9 @@ test('the wizard keeps the three steps in provider → key → model order', () 
     assert.match(page, /@keydown="onRenameKeydown"/, 'rename input uses the composition-aware keydown handler');
     assert.match(page, /v-if="hiddenProviderCount > 0/, 'hidden built-ins get a restore entry point');
     assert.match(page, /Array\.isArray\(ctx\?\.settings\?\.hiddenApiProviders\)/, 'the restore counter reads settings through ctx (setup closures have no settings binding)');
-    assert.match(app, /const renameProvider = \(id, name\) => \{/, 'rename action exists (id-targeted)');
-    assert.match(app, /const removeProvider = \(id\) => \{/, 'remove action exists (dynamic delete / built-in hide)');
-    assert.match(app, /const restoreHiddenProviders = \(\) => \{/, 'restore action exists');
+    assert.match(providerConfig, /const renameProvider = \(id, name\) => \{/, 'rename action exists (id-targeted)');
+    assert.match(providerConfig, /const removeProvider = \(id\) => \{/, 'remove action exists (dynamic delete / built-in hide)');
+    assert.match(providerConfig, /const restoreHiddenProviders = \(\) => \{/, 'restore action exists');
     assert.match(app, /selectApiProvider, addCustomProvider, renameProvider, removeProvider, restoreHiddenProviders,/,
         'the actions are exposed through appContext');
     // The menu flows invoke the actions from setup closures, where the ctx
