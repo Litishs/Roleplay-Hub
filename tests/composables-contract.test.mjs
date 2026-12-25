@@ -42,6 +42,8 @@ const dataLoaderSource = (await readFile(new URL('../src/composables/useDataLoad
 const pipelineSource = (await readFile(new URL('../src/composables/useUiTemplatePipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 // The UI template library state and editor CRUD moved here in arch slimming C7.
 const useUiTemplateStateSource = (await readFile(new URL('../src/composables/useUiTemplateState.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+// The UI template runtime ledger moved here in arch slimming C8.
+const useUiTemplateRuntimeSource = (await readFile(new URL('../src/composables/useUiTemplateRuntime.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const activeToolPipelineSource = (await readFile(new URL('../src/composables/useActiveToolPipeline.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const specialRulesSource = (await readFile(new URL('../src/composables/useSpecialRules.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
 const _rollingSummarySource = (await readFile(new URL('../src/composables/useRollingSummary.mjs', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
@@ -487,6 +489,20 @@ test('app.mjs wires useApiConfig with single call and site destructuring', () =>
     assert.ok(useProviderConfigSource.includes('const selectedApiProvider = computed(() => {'));
     assert.ok(useModelSelectionSource.includes('const fetchModelsForProvider = async (providerId, options = {}) => {'));
     assert.ok(useModelSelectionSource.includes('const modelMode = computed({'));
+});
+
+test('the UI template runtime ledger lives in useUiTemplateRuntime (arch slimming C8)', () => {
+    // the creation call sits at the old attachUiTemplateBlocksToLastAssistant
+    // site, after the C7 library products and the chat helpers it reads
+    assert.ok(app.includes('} = useUiTemplateRuntime({'));
+    assert.ok(app.includes("library: { activeUiTemplates, currentUiTemplates, ensureGlobalUiTemplates, renderUiTemplateHtml }"));
+    assert.ok(app.includes('pipeline: { status: uiTemplateUpdateStatus, mark: (...args) => markUiTemplateStatus(...args), abort: (...args) => abortUiTemplateUpdate(...args) }'));
+    assert.ok(!app.includes('const attachUiTemplateBlocksToLastAssistant = ({'), 'attach moved to the composable');
+    assert.ok(!app.includes('const pruneUiTemplateChangesFromTurn = (turn) => {'), 'prune moved to the composable');
+    assert.ok(!app.includes('const copyUiTemplateRuntimeForBranch = (parentScopeId'), 'branch copy moved to the composable');
+    assert.ok(!app.includes('const swapUiTemplateTurn = (segment'), 'segment swap moved to the composable');
+    assert.ok(useUiTemplateRuntimeSource.includes('const getUiTemplateRuntimeKey = (char = currentCharacter.value) => {'));
+    assert.ok(useUiTemplateRuntimeSource.includes('const { status: uiTemplateUpdateStatus, mark: markUiTemplateStatus, abort: abortUiTemplateUpdate } = pipeline;'));
 });
 
 test('UI template library state and editor CRUD live in useUiTemplateState (arch slimming C7)', () => {

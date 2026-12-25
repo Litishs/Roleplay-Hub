@@ -4,12 +4,13 @@ import test from 'node:test';
 import * as storyBranch from '../src/modules/story-branch.mjs';
 import { filterLedgerForBranch, makeDigestEntry } from '../src/modules/memory-ledger.mjs';
 
-const [_html, app, presets, cardOps, branching] = await Promise.all([
+const [_html, app, presets, cardOps, branching, runtimeSource] = await Promise.all([
     readFile(new URL('../index.html', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/default-presets.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useCardOperations.mjs', import.meta.url), 'utf8'),
-    readFile(new URL('../src/composables/useStoryBranching.mjs', import.meta.url), 'utf8')
+    readFile(new URL('../src/composables/useStoryBranching.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../src/composables/useUiTemplateRuntime.mjs', import.meta.url), 'utf8')
 ]);
     const _mainJs = await readFile(new URL("../src/main.js", import.meta.url), "utf8");
 
@@ -117,8 +118,9 @@ test('app.js scopes chat and memory persistence by branch', () => {
     assert.ok(app.includes('const getCurrentChatStorageScopeId = ()'));
     assert.ok(app.includes('const characterId = getCurrentChatStorageScopeId();'));
     assert.ok(app.includes('loadStoredChatHistory = async (char, fallbackIndex = null, storyScopeId = getCurrentStoryBranchScopeId()'));
-    assert.ok(app.includes('getUiTemplateRuntimeKey = (char = currentCharacter.value)'));
-    assert.ok(app.includes('return getStoryBranchScopeId(char.uuid, activeStoryBranchId.value);'));
+    // C8 moved the template runtime key into useUiTemplateRuntime.
+    assert.ok(runtimeSource.includes('const getUiTemplateRuntimeKey = (char = currentCharacter.value)'));
+    assert.ok(runtimeSource.includes('return getStoryBranchScopeId(char.uuid, activeStoryBranchId.value);'));
     assert.ok(app.includes('setScopedStoredValue(\'branches\', char.uuid'));
     // fact fragment persistence removed with the fact layer (2026-09-06 audit);
     // db.applyFragments must not reappear without its schema module.

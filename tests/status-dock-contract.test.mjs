@@ -14,6 +14,7 @@ const indexHtml = await read('index.html');
 const renderer = await read('src/composables/useTemplateRenderer.mjs');
 const dockLogic = await read('src/modules/status-dock.mjs');
 const dockComposable = await read('src/composables/useStatusDock.mjs');
+const runtimeSource = await read('src/composables/useUiTemplateRuntime.mjs');
 const sheet = await read('src/components/chat/StatusDockSheet.vue');
 const messageList = await read('src/components/chat/MessageList.vue');
 const messageInput = await read('src/components/chat/MessageInput.vue');
@@ -190,9 +191,10 @@ test('T6b: the sheet is registered in both casing forms and mounted between the 
 });
 
 test('T6c: a panel\'s template name is stored next to its markup', () => {
-    const attach = app.slice(
-        app.indexOf('const attachUiTemplateBlocksToLastAssistant ='),
-        app.indexOf('const getAssistantTurnAtIndex'),
+    // C8 moved attachUiTemplateBlocksToLastAssistant to useUiTemplateRuntime.
+    const attach = runtimeSource.slice(
+        runtimeSource.indexOf('const attachUiTemplateBlocksToLastAssistant ='),
+        runtimeSource.indexOf('const buildUiTemplateStateAtTurn'),
     );
     assert.ok(attach.includes("name: template.name || ''"));
     assert.ok(attach.includes('topNames: topPanels.map(panel => panel.name)'));

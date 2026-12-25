@@ -333,7 +333,7 @@ test('deleteUiTemplate asks and removes through the confirm flow', () => {
 
 test('saveUiTemplate with a stale editing id only appends (no blind removal)', () => {
     const character = { uuid: 'char-11', uiTemplates: [{ id: 'a', name: '甲', scope: 'character' }, { id: 'b', name: '乙', scope: 'character' }] };
-    const { deps, calls } = makeDeps({ character });
+    const { deps } = makeDeps({ character });
     const ui = useUiTemplateState(deps);
     // the dialog points at an id that is no longer in the list: the old-list
     // cleanup must skip, and the save appends
