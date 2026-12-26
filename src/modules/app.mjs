@@ -151,7 +151,7 @@ const AsyncUsageStatsPanel = defineAsyncComponent(() => import('../components/vi
 const AsyncApiConfigPage = defineAsyncComponent(() => import('../components/views/ApiConfigPage.vue'));
 const AsyncMemoryPanel = defineAsyncComponent(() => import('../components/views/MemoryPanel.vue'));
 const AsyncAboutPanel = defineAsyncComponent(() => import('../components/views/AboutPanel.vue'));
-import { generateUUID, parseCot, DEFAULT_AVATAR, isDefaultAvatar } from './utils.mjs';
+import { generateUUID, parseCot, DEFAULT_AVATAR, isDefaultAvatar, readFileAsDataUrl } from './utils.mjs';
 import { buildConversationEntry, markConversationRead, mergeConversationEntry, sortConversations } from './conversation-summary.mjs';
 import { isTabRoot, pageTransitionFor, recordViewChange, tabOfView, tabSlideDirection } from './tab-navigation.mjs';
 import { useMemorySystem } from '../composables/useMemorySystem.mjs';
@@ -182,6 +182,8 @@ import { useProviderBalance } from '../composables/useProviderBalance.mjs';
 import { useProviderConfig } from '../composables/useProviderConfig.mjs';
 import { useModelSelection } from '../composables/useModelSelection.mjs';
 import { useModelPool } from '../composables/useModelPool.mjs';
+import { useProviderPane } from '../composables/useProviderPane.mjs';
+import { closePageOverlay, pageOverlayOpen } from './page-overlay.mjs';
 import { useTokenUsage } from '../composables/useTokenUsage.mjs';
 import { useTts } from '../composables/useTts.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
@@ -3599,8 +3601,9 @@ const __app = createApp({
             visionBindingLabel, memoryBindingLabel, poolEntryRows, poolUses, togglePoolEntry, addPoolModel, removePoolModel,
             setPoolAlias, setPoolVision, catalogModels
         } = useModelPool({ settings, memorySettings, apiConfigState, showToast, providerConfig });
-
-
+        // The API page's provider list / detail pane (useProviderPane): one
+        // reactive object the page and its two children read.
+        const providerPane = Vue.reactive(useProviderPane({ settings, memorySettings, apiConfigState, providerConfig, showToast, fetchModelsForProvider, openModelSelector }));
         // 2026-09-06: chatBindingLabel / embeddingBindingLabel removed along
         // with the ApiConfig "当前绑定" teal card (duplicated the quick-settings
         // slot selector and could disagree with it).
@@ -3780,12 +3783,6 @@ const __app = createApp({
         const appendMessageImageDescriptions = (message, content) => (
             [String(content || '').trim(), getMessageImageDescriptionText(message)].filter(Boolean).join('\n\n')
         );
-        const readFileAsDataUrl = (file) => new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = () => reject(new Error('图片读取失败'));
-            reader.readAsDataURL(file);
-        });
         const recognizeChatImage = async (image) => {
             try {
                 const provider = getVisionProvider();
@@ -7676,6 +7673,9 @@ const __app = createApp({
                 // own cancel/close buttons.
                 const backOverlayStack = [
                     [() => showConfirmModal.value, () => { showConfirmModal.value = false; }],
+                    // Page-owned overlays (provider-pane sheets, the 对话设置
+                    // panel) sit above everything the root knows about.
+                    [() => pageOverlayOpen(), () => closePageOverlay()],
                     // The status dock is not a modal: one press closes it outright.
                     [() => statusDock.statusDockOpen.value, () => statusDock.closeStatusDockSheet()],
                     [() => showStoryBranchNameEditor.value, () => { showStoryBranchNameEditor.value = false; }],
@@ -8391,7 +8391,7 @@ const __app = createApp({
             isGenerating, isRemoteGenerating, remoteEstimatedTime, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, modelSearchQuery, characterSearchQuery, filteredModels, filteredCharacters,
             user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, builtinProviderOptions, showApiProviderSelector, selectApiProvider, addCustomProvider, addProvider, renameProvider, removeProvider, unaddedBuiltinProviderOptions, addedProviderOptions,
             getVisionProvider, getVisionApiEndpoint, fetchModelsForProvider,
-            visionBindingLabel, memoryBindingLabel, poolEntryRows, poolUses, togglePoolEntry, addPoolModel, removePoolModel, setPoolAlias, setPoolVision, catalogModels,
+            visionBindingLabel, memoryBindingLabel, poolEntryRows, poolUses, togglePoolEntry, addPoolModel, removePoolModel, setPoolAlias, setPoolVision, catalogModels, providerPane,
             characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, chatHistory, sortedConversations, conversationSummaries, displayedChatMessages, chatTopSpacerHeight, chatBottomSpacerHeight, handleChatScroll, presets, presetRoleOptions, fontFamilyOptions, themeModeOptions, imageStyleOptions, imageModelOptions, availableImageStyleOptions, imageSizeOptions, imageGenCountOptions, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, regexScripts, worldInfo,
             materialEffectsTier,
             pageBackgroundUrl, pageBackgroundIsPreset, selectCustomPageBackground, clearPageBackground,

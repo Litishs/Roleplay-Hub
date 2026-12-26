@@ -6,7 +6,7 @@
             <div
                 class="rph-modal-panel bg-white rounded-xl border border-gray-200 w-full max-w-2xl max-h-[90vh] h-[90vh] flex flex-col shadow-2xl">
                 <div class="p-4 border-b border-gray-100 flex justify-between items-center">
-                    <h3 class="text-lg font-bold text-gray-800">{{ isSlotMode ? '聊天模型' : '选择模型' }}</h3>
+                    <h3 class="text-lg font-bold text-gray-800">选择模型</h3>
                     <button @click="closeModelSelector"
                         class="text-gray-400 hover:text-gray-600 focus:outline-none transition-colors p-2.5 -m-2.5">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -34,35 +34,9 @@
                             <span class="ml-1.5 opacity-70 font-mono text-[11px] leading-none">{{ tag.count }}</span>
                         </button>
                     </div>
-                    <div class="flex flex-wrap gap-2 max-h-[160px] overflow-y-auto custom-scrollbar items-center py-1">
-                        <button v-for="tag in modelTags" :key="tag.name" @click="activeModelTag = tag.name" :class="[
-                                'flex items-center px-3.5 py-1.5 text-xs font-bold rounded-full transition-all border outline-none active:scale-95 whitespace-nowrap hit-expand [--hit-out:-4px]',
-                                activeModelTag === tag.name
-                                    ? 'bg-primary-50 text-primary-700 border-primary-300 shadow-sm'
-                                    : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50 hover:text-gray-700 hover:border-gray-300 shadow-sm'
-                            ]">
-                            <span class="leading-none">{{ tag.name === 'all' ? '全部' : (tag.name === 'other' ? '其他' :
-                                tag.name.toUpperCase()) }}</span>
-                            <span class="ml-1.5 opacity-60 font-mono text-[11px] leading-none">{{ tag.count
-                                }}</span>
-                        </button>
-                    </div>
                 </div>
-                <!-- 槽位 tab 栏（仅 quickModels 模式） -->
-                <div v-if="isSlotMode" class="flex gap-2 p-4 border-b border-gray-100">
-                    <button v-for="(_, idx) in draftSlotModels" :key="idx"
-                        type="button" @click="activeSlot = idx"
-                        :class="[
-                            'flex-1 min-w-0 rounded-xl border px-3 py-2.5 text-left transition-colors',
-                            activeSlot === idx
-                                ? 'border-primary-300 bg-primary-50 text-primary-700 shadow-sm'
-                                : 'border-gray-200 bg-white text-gray-500 hover:bg-gray-50'
-                        ]">
-                        <span class="block text-xs font-bold mb-1">槽位 {{ idx + 1 }}</span>
-                        <span class="block truncate text-[11px] font-mono"
-                              :title="draftSlotModels[idx]">{{ draftSlotModels[idx] || '未选择' }}</span>
-                    </button>
-                </div>
+                <!-- The list is the persisted model pool (2026-12-26): rows are
+                     provider-scoped entries and reading them costs no request. -->
                 <div class="flex-1 overflow-y-auto p-2 min-h-[300px]">
                     <div v-if="modelsLoading"
                         class="flex flex-col items-center justify-center py-12 text-gray-400">
@@ -82,23 +56,21 @@
                             </path>
                         </svg>
                         未找到匹配的模型
-                        <p class="mt-1 text-xs">试试切换供应商/类型标签，或修改搜索关键词。</p>
+                        <p class="mt-1 text-xs">试试切换供应商标签，或修改搜索关键词。</p>
                     </div>
                     <div class="space-y-1">
                         <button v-for="model in filteredModels" :key="model._providerId + ':' + model.id"
-                            @click="isSlotMode ? chooseSlotModel(model.id, model._providerId) : selectModel(model.id, model._providerId)"
+                            @click="selectModel(model.id, model._providerId)"
                             class="w-full text-left px-4 py-3 rounded-xl hover:bg-gray-50 hover:shadow-[0_2px_4px_rgba(0,0,0,0.02)] transition-colors flex justify-between items-center group border border-transparent hover:border-gray-100 active:bg-gray-100">
                             <span class="min-w-0">
                                 <span
-                                    class="block text-gray-700 font-mono font-medium group-hover:text-primary-600 transition-colors">{{
-                                    model.id }}</span>
-                                <span class="block text-[10px] text-gray-400 mt-0.5">{{
-                                    getProviderDisplayName(model._providerId) }}</span>
+                                    class="block text-gray-700 font-mono font-medium group-hover:text-primary-600 transition-colors truncate">{{
+                                    model.alias || model.id }}</span>
+                                <span class="block text-[10px] text-gray-400 mt-0.5 truncate">{{
+                                    model.alias ? model.id + ' · ' : '' }}{{ getProviderDisplayName(model._providerId) }}</span>
                             </span>
                             <span
-                                v-if="isSlotMode
-                                    ? isSlotSelected(model.id)
-                                    : (modelSelectionTarget === 'memoryEmbeddingModel' ? memorySettings.embeddingModel : (modelSelectionTarget === 'memoryClassicModel' ? memorySettings.classicModel : settings[modelSelectionTarget])) === model.id"
+                                v-if="isModelSelected(model)"
                                 class="text-primary-600 bg-primary-50 p-1 rounded-full shadow-sm">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -557,50 +529,30 @@ export default {
   setup() {
     const ctx = inject("appContext") || {};
 
-    // --- quickModels 双模式支持 ---
-    // 模型选择器同时支持：单模型模式（默认，target !== 'quickModels'）
-    // 槽位批量模式（target === 'quickModels'，顶部 tab 栏 + 批量分配）
-    const isSlotMode = computed(() => ctx.modelSelectionTarget && ctx.modelSelectionTarget.value === 'quickModels');
-    const activeSlot = ref(0);
-    const draftSlotModels = ref(['', '', '']);
-    const draftSlotProviders = ref(['', '', '']);
-
-    // 弹窗打开时初始化槽位草稿
-    watch(ctx.showModelSelector, (visible) => {
-      if (visible && isSlotMode.value) {
-        draftSlotModels.value = [
-          (ctx.settings && ctx.settings.qualityModel) || '',
-          (ctx.settings && ctx.settings.balancedModel) || '',
-          (ctx.settings && ctx.settings.fastModel) || ''
-        ];
-        draftSlotProviders.value = [
-          (ctx.settings && ctx.settings.qualityModelProvider) || '',
-          (ctx.settings && ctx.settings.balancedModelProvider) || '',
-          (ctx.settings && ctx.settings.fastModelProvider) || ''
-        ];
-        activeSlot.value = 0;
+    // --- Model selector ---
+    // The list is the persisted pool (filteredModels, provider-scoped rows);
+    // the only local logic is the check mark: the row whose (provider, model)
+    // pair the active target is bound to. visionModel and memoryClassicModel
+    // carry their own provider binding; any other target rides the chat pair.
+    // appContext hands out raw refs, so the target is unwrapped by hand here
+    // (the template spread unwraps it; this closure does not).
+    const unwrap = (value) => (value && typeof value === 'object' && 'value' in value ? value.value : value);
+    const isModelSelected = (model) => {
+      const target = unwrap(ctx.modelSelectionTarget);
+      const providerId = String(model?._providerId || '');
+      const settings = ctx.settings || {};
+      if (target === 'memoryClassicModel') {
+        const memory = ctx.memorySettings || {};
+        return memory.classicModel === model.id && String(memory.memoryProviderId || '') === providerId;
       }
-    });
-
-    const chooseSlotModel = (modelId, providerId = '') => {
-      const idx = activeSlot.value;
-      draftSlotModels.value = [...draftSlotModels.value];
-      draftSlotProviders.value = [...draftSlotProviders.value];
-      const sameModel = draftSlotModels.value[idx] === modelId;
-      draftSlotModels.value[idx] = sameModel ? '' : modelId;
-      draftSlotProviders.value[idx] = sameModel ? '' : String(providerId || '').trim();
+      if (target === 'visionModel') {
+        return settings.visionModel === model.id && String(settings.visionModelProvider || '') === providerId;
+      }
+      return settings[target] === model.id && String(settings.chatProviderId || '') === providerId;
     };
-
     const closeModelSelector = () => {
-      if (isSlotMode.value) {
-        ctx.selectQuickModels?.([...draftSlotModels.value], [...draftSlotProviders.value]);
-      }
       if (ctx.showModelSelector) ctx.showModelSelector.value = false;
     };
-
-    // 槽位模式下的 ✓ 判定：当前激活 tab 绑定的模型 === 被点击模型
-    const isSlotSelected = (modelId) =>
-      isSlotMode.value && draftSlotModels.value[activeSlot.value] === modelId;
 
     // Motion plan P3 (2026-12-01): the two remaining <details> accordions in
     // the context viewer became button[aria-expanded] + the settings-collapse
@@ -616,12 +568,8 @@ export default {
 
     return {
       ...ctx,
-      isSlotMode,
-      activeSlot,
-      draftSlotModels,
-      chooseSlotModel,
+      isModelSelected,
       closeModelSelector,
-      isSlotSelected,
       wiSummaryOpen,
       isContextMsgOpen,
       toggleContextMsg,

@@ -69,8 +69,9 @@ test("numeric and URL inputs declare inputmode for the right soft keyboard", asy
   assert.match(tts, /type="number" inputmode="numeric" v-model\.number="settings\.ttsMaxChars"/, "TTS max-chars input needs inputmode");
   assert.match(tts, /type="text" inputmode="url" v-model\.trim="settings\.ttsCloudBaseUrl"/, "TTS base URL input needs inputmode=url");
 
-  const api = await read("src/components/views/ApiConfigPage.vue");
-  assert.match(api, /settings\.apiUrl" type="text" inputmode="url"/, "main API endpoint input needs inputmode=url");
+  // 2026-12-26: the endpoint input lives in the provider detail component.
+  const api = await read("src/components/api/ApiProviderDetail.vue");
+  assert.match(api, /pane\.settings\.apiUrl" type="text" inputmode="url"/, "main API endpoint input needs inputmode=url");
 
   const plugins = await read("src/components/settings/PluginMarketplace.vue");
   assert.match(

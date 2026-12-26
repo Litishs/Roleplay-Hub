@@ -24,13 +24,16 @@ test('settings state declares the vision model', () => {
         "settings.visionModel defaults to '' next to chatProviderId");
 });
 
-test('ApiConfig.vue adds the vision model selector and renames the accordion to 生图设置', () => {
-    // Vision selector sits next to the chat-slot selector and opens the picker
-    assert.match(apiConfigHtml, /openModelSelector\('visionModel'\)/,
-        '识图模型 card opens the model picker with the visionModel target');
-    assert.match(apiConfigHtml, />识图模型</, 'the 识图模型 label exists');
-    assert.match(apiConfigHtml, /\{\{ settings\.visionModel \|\| '请选择模型' \}\}/,
-        'the card shows the configured vision model name');
+test('the service bindings card routes the vision model through the pool picker; the accordion is 生图设置', async () => {
+    // 2026-12-26: the vision row lives on the provider pane next to the
+    // memory row; both open the pool-backed picker with their own target.
+    const pane = await readFile(new URL('../src/components/api/ApiProviderPane.vue', import.meta.url), 'utf8');
+    assert.match(pane, />识图模型</, 'the 识图模型 label exists');
+    assert.match(pane, /@click="pane\.openBinding\('visionModel'\)"/,
+        'the 识图模型 row opens the model picker with the visionModel target');
+    assert.match(pane, /\{\{ pane\.visionBindingLabel \}\}/, 'the row shows the bound model and provider');
+    assert.match(pane, /@click="pane\.openBinding\('memoryClassicModel'\)"/,
+        'the memory row binds through the same picker');
     // Accordion style preserved, label renamed
     assert.match(apiConfigHtml, /<span>生图设置<\/span>/, 'the section is renamed 生图设置');
     assert.ok(!apiConfigHtml.includes('生成参数'), 'the old 生成参数 label is gone');

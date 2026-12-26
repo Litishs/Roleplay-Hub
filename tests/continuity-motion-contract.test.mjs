@@ -151,13 +151,18 @@ test('the ui-select menu grows out of the trigger edge and staggers its entries'
 });
 
 test('the apiw chip menu grows out of the press point with staggered entries', async () => {
-    const src = await read('src/components/views/ApiConfigPage.vue');
+    // 2026-12-26: the menu moved with the provider rows into the pane
+    // component; the clamp maths lives in the useProviderPane composable.
+    const [src, paneSource] = await Promise.all([
+        read('src/components/api/ApiProviderPane.vue'),
+        read('src/composables/useProviderPane.mjs')
+    ]);
     // The clamp records whether the press sat outside the clamped rect, so
     // the growth origin can flip to the clamped edge.
-    assert.match(src, /flipX: x > maxX,\s*\n\s*flipY: y > maxY,/);
+    assert.match(paneSource, /flipX: pressX > maxX,\s*\n\s*flipY: pressY > maxY,/);
     assert.match(src, /<transition name="rph-chipmenu">/);
     assert.match(src, /<transition name="rph-chipmenu-fade">/);
-    assert.match(src, /\{ 'is-flip-x': chipMenu\.flipX, 'is-flip-y': chipMenu\.flipY \}/);
+    assert.match(src, /\{ 'is-flip-x': pane\.menu\.flipX, 'is-flip-y': pane\.menu\.flipY \}/);
     assert.match(src, /style="--item-i: 0"/);
 
     const css = await read('assets/css/styles.css');

@@ -14,23 +14,24 @@ import test from 'node:test';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-const [page, modal, providerConfig] = await Promise.all([
-    read('../src/components/views/ApiConfigPage.vue'),
+const [pane, modal, providerConfig] = await Promise.all([
+    // 2026-12-26: the provider rows (and their menu) live in the pane component.
+    read('../src/components/api/ApiProviderPane.vue'),
     read('../src/components/common/ModalDialog.vue'),
     // The provider glue moved here in arch slimming C5.
     read('../src/composables/useProviderConfig.mjs'),
 ]);
 
 test('the chip long-press menu renders through a body teleport', () => {
-    const teleportStart = page.indexOf('<teleport to="body">');
-    const teleportEnd = page.indexOf('</teleport>');
+    const teleportStart = pane.indexOf('<teleport to="body">');
+    const teleportEnd = pane.indexOf('</teleport>');
     assert.ok(teleportStart > -1 && teleportEnd > teleportStart,
         'the menu block must be wrapped in <teleport to="body">');
-    const scoped = page.slice(teleportStart, teleportEnd);
+    const scoped = pane.slice(teleportStart, teleportEnd);
     assert.ok(scoped.includes('apiw-menu-backdrop'), 'the backdrop travels with the menu');
     assert.ok(scoped.includes('apiw-chip-menu'), 'the menu travels with the backdrop');
     // No un-ported copy may remain outside the teleport block.
-    const outside = (page.slice(0, teleportStart) + page.slice(teleportEnd)).match(/class="apiw-chip-menu"/g);
+    const outside = (pane.slice(0, teleportStart) + pane.slice(teleportEnd)).match(/class="apiw-chip-menu"/g);
     assert.equal(outside, null, 'the fixed menu must not exist outside the teleport');
 });
 

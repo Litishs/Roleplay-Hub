@@ -17,240 +17,17 @@
                     </button>
                 </settings-page-header>
 
-                <!-- Wizard: provider → key → models, one card, numbered steps
-                     joined by a connector line (方案 B 连接向导流). -->
-                <h3 class="settings-group-caption">连接 · 三步</h3>
-                <div class="apiw-card">
-                    <!-- Step 1: provider chips -->
-                    <div class="apiw-step" :class="{ 'is-done': apiwStep1Done }">
-                        <span class="apiw-step-num">
-                            <svg v-if="apiwStep1Done" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4" d="M5 13l4 4L19 7"></path>
-                            </svg>
-                            <template v-else>1</template>
-                        </span>
-                        <div class="apiw-step-head">
-                            <span class="apiw-step-title">API 提供商</span>
-                            <span class="apiw-step-state" :class="{ 'is-ok': apiwProviderState.ok }">
-                                <span class="apiw-state-dot" :class="{ 'is-bad': apiwProviderState.bad }"></span>{{ apiwProviderState.text }}
-                            </span>
-                        </div>
-                        <div ref="chipsEl" class="apiw-chips" :class="{ 'stagger-batch': staggerOpen }" role="group" aria-label="API 提供商"
-                            @pointerdown="onChipsPointerDown" @pointermove="onChipsPointerMove"
-                            @pointerup="onChipsPointerUp" @pointercancel="onChipsPointerUp"
-                            @click.capture="onChipsClickCapture" @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart">
-                            <button v-for="(provider, i) in builtinProviderOptions" :key="provider.id"
-                                :style="{ '--stagger-i': i }"
-                                type="button" @click="onChipTap($event, provider, 'builtin')"
-                                @pointerdown="onChipPressStart($event, provider, 'builtin')"
-                                @contextmenu.prevent="onChipContextMenu($event, provider, 'builtin')"
-                                :class="['apiw-chip', selectedApiProvider.id === provider.id ? 'is-on' : '']">
-                                <span class="apiw-chip-icon">
-                                    <img v-if="provider.icon" :src="provider.icon" :alt="provider.name"
-                                        class="h-[18px] w-[18px] object-contain"
-                                        @error="$event.target.style.visibility = 'hidden'">
-                                    <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M12 2a10 10 0 100 20 10 10 0 000-20zM2 12h20M12 2c2.5 2.7 4 6.2 4 10s-1.5 7.3-4 10c-2.5-2.7-4-6.2-4-10s1.5-7.3 4-10z">
-                                        </path>
-                                    </svg>
-                                </span>
-                                <span class="apiw-chip-name">{{ provider.name }}</span>
-                                <span v-if="settings.apiProviderKeys && settings.apiProviderKeys[provider.id]"
-                                    class="apiw-chip-key" title="已配置 Key"></span>
-                            </button>
-                            <button v-for="(provider, i) in customApiProviderOptions" :key="provider.id"
-                                :style="{ '--stagger-i': builtinProviderOptions.length + i }"
-                                type="button" @click="onChipTap($event, provider, 'custom')"
-                                @pointerdown="onChipPressStart($event, provider, 'custom')"
-                                @contextmenu.prevent="onChipContextMenu($event, provider, 'custom')"
-                                :class="['apiw-chip', selectedApiProvider.id === provider.id ? 'is-on' : '']">
-                                <span class="apiw-chip-icon">
-                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M12 2a10 10 0 100 20 10 10 0 000-20zM2 12h20M12 2c2.5 2.7 4 6.2 4 10s-1.5 7.3-4 10c-2.5-2.7-4-6.2-4-10s1.5-7.3 4-10z">
-                                        </path>
-                                    </svg>
-                                </span>
-                                <span class="apiw-chip-name">{{ provider.name }}</span>
-                                <span v-if="settings.apiProviderKeys && settings.apiProviderKeys[provider.id]"
-                                    class="apiw-chip-key" title="已配置 Key"></span>
-                            </button>
-                            <!-- 新建自定义供应商（维护者 2026-12-01）：追加到
-                                 settings.customApiProviders 并立即选中，URL 在下方输入框填写。 -->
-                            <button type="button" @click="addCustomProvider"
-                                class="apiw-chip apiw-chip--add" title="新建自定义供应商">
-                                <span class="apiw-chip-icon">
-                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14"></path>
-                                    </svg>
-                                </span>
-                                <span class="apiw-chip-name">新建</span>
-                            </button>
-                        </div>
-                        <!-- 长按/右键菜单：重命名 + 删除(动态)/隐藏(内置)。
-                             两击确认；点空白或再次长按关闭。
-                             Teleport 到 body：position:fixed 菜单留在滚动容器
-                             内时，Android WebView 会把它当合成子层裁剪/错位
-                             绘制（真机 2026-12-01），portal 出去与 ui-select
-                             下拉同一拓扑，桌面/真机都正常。 -->
-                        <teleport to="body">
-                            <transition name="rph-chipmenu-fade">
-                                <div v-if="chipMenu" class="apiw-menu-backdrop" @pointerdown="closeChipMenu" @contextmenu.prevent="closeChipMenu"></div>
-                            </transition>
-                            <transition name="rph-chipmenu">
-                                <div v-if="chipMenu" class="apiw-chip-menu"
-                                    :class="{ 'is-flip-x': chipMenu.flipX, 'is-flip-y': chipMenu.flipY }"
-                                    :style="{ left: chipMenu.x + 'px', top: chipMenu.y + 'px' }" @contextmenu.prevent>
-                                    <button type="button" class="apiw-menu-item" style="--item-i: 0" @click="menuRename">
-                                        重命名
-                                    </button>
-                                    <button v-if="chipMenu.removable" type="button" style="--item-i: 1"
-                                        :class="['apiw-menu-item is-danger', { 'is-armed': chipMenu.armed }]"
-                                        @click="menuRemove">
-                                        {{ chipMenu.armed ? (chipMenu.kind === 'builtin' ? '确认隐藏' : '确认删除') : (chipMenu.kind === 'builtin' ? '隐藏' : '删除') }}
-                                    </button>
-                                </div>
-                            </transition>
-                        </teleport>
-                        <!-- 重命名编辑器（菜单触发，目标 id 记在 renameTargetId） -->
-                        <div v-if="renameOpen" class="apiw-custom-actions">
-                            <input v-model="renameDraft" class="apiw-rename-input" maxlength="24"
-                                @keydown="onRenameKeydown" :placeholder="renameTargetName"
-                                aria-label="供应商名称">
-                            <button type="button" @click="commitRenameProvider" class="apiw-custom-action is-ok">保存</button>
-                            <button type="button" @click="cancelRenameProvider" class="apiw-custom-action">取消</button>
-                        </div>
-                        <!-- 隐藏过的内置供应商：一键全部恢复 -->
-                        <button v-if="hiddenProviderCount > 0 && !renameOpen" type="button"
-                            @click="ctxRestoreHidden" class="apiw-restore-hidden">
-                            恢复隐藏的供应商（{{ hiddenProviderCount }}）
-                        </button>
-                        <button type="button" v-if="selectedApiProvider.id === 'sta1n'"
-                            @click="openExternal('https://cdn.sta1n.cn/keys')"
-                            class="mt-2 ml-auto text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium flex items-center hit-expand [--hit-out:-14px]">
-                            <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14">
-                                </path>
-                            </svg>
-                            获取API
-                        </button>
-                        <div v-if="isCustomApiProvider" class="relative mt-2">
-                            <input v-model="settings.apiUrl" type="text" inputmode="url"
-                                class="w-full h-12 bg-gray-50/60 border-2 border-gray-100 rounded-xl px-4 py-0 text-gray-800 font-medium focus:bg-white focus:border-primary-500 focus:ring-4 focus:ring-primary-100 focus:outline-none transition-all placeholder-gray-400 font-mono text-sm"
-                                placeholder="https://your-api.example/v1">
-                        </div>
-                    </div>
-
-                    <!-- Step 2: API key -->
-                    <div class="apiw-step" :class="{ 'is-done': apiwStep2Done }">
-                        <span class="apiw-step-num">
-                            <svg v-if="apiwStep2Done" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4" d="M5 13l4 4L19 7"></path>
-                            </svg>
-                            <template v-else>2</template>
-                        </span>
-                        <div class="apiw-step-head">
-                            <span class="apiw-step-title">API Key</span>
-                            <span class="apiw-step-state" :class="{ 'is-ok': apiwKeyState.ok }">
-                                <span class="apiw-state-dot"></span>{{ apiwKeyState.text }}
-                            </span>
-                        </div>
-                        <div class="apiw-step-desc">仅保存在本机，不随对话发送。提供商切换后 Key 分开记忆。</div>
-                        <div class="relative">
-                            <input ref="apiKeyInput" v-model="settings.apiKey"
-                                :type="apiKeyVisible ? 'text' : 'password'"
-                                @input="syncApiKeyInput" @change="syncApiKeyInput"
-                                @compositionend="syncApiKeyInput" @blur="syncApiKeyInput"
-                                autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
-                                class="w-full h-12 bg-gray-50/60 border-2 border-gray-100 rounded-xl pl-4 pr-40 py-0 text-gray-800 font-medium focus:bg-white focus:border-primary-500 focus:ring-4 focus:ring-primary-100 focus:outline-none transition-all placeholder-gray-400 font-mono text-sm"
-                                placeholder="sk-...">
-                            <div
-                                class="absolute right-1.5 top-0 bottom-0 flex items-center gap-1">
-                                <button type="button" @click="pasteApiKeyFromClipboard"
-                                    title="从剪贴板粘贴 API Key"
-                                    class="w-9 h-9 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-500 border border-gray-200 flex items-center justify-center transition-all active:scale-95 flex-shrink-0 hit-expand [--hit-out:-4px]">
-                                    <svg class="w-4 h-4" style="display:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path>
-                                    </svg>
-                                </button>
-                                <button type="button" @click="toggleApiKeyVisibility"
-                                    :title="apiKeyVisible ? '隐藏 API Key' : '显示 API Key'"
-                                    class="w-9 h-9 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-500 border border-gray-200 flex items-center justify-center transition-all active:scale-95 flex-shrink-0 hit-expand [--hit-out:-4px]">
-                                    <svg v-if="!apiKeyVisible" class="w-4 h-4" style="display:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
-                                    </svg>
-                                    <svg v-else class="w-4 h-4" style="display:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"></path>
-                                    </svg>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Step 3: models -->
-                    <div class="apiw-step" :class="{ 'is-done': apiwStep3Done }">
-                        <span class="apiw-step-num">
-                            <svg v-if="apiwStep3Done" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4" d="M5 13l4 4L19 7"></path>
-                            </svg>
-                            <template v-else>3</template>
-                        </span>
-                        <div class="apiw-step-head">
-                            <span class="apiw-step-title">选择模型</span>
-                            <span v-if="!settings.visionModel" class="apiw-step-state is-bad">
-                                <span class="apiw-state-dot is-bad"></span>识图未配置
-                            </span>
-                        </div>
-                        <div class="apiw-model-rows">
-                            <div class="apiw-rows-head">
-                                <span class="apiw-rows-label">聊天 · 三槽位</span>
-                                <span class="apiw-rows-note">已配置 {{ [settings.qualityModel, settings.balancedModel, settings.fastModel].filter(Boolean).length }} / 3 个槽位</span>
-                            </div>
-                            <button type="button" @click="openModelSelector('quickModels')" class="apiw-model-line">
-                                <span class="apiw-model-label">质量</span>
-                                <span class="apiw-model-value" :class="{ 'is-empty': !settings.qualityModel }">{{ settings.qualityModel || '点击选择 →' }}</span>
-                            </button>
-                            <button type="button" @click="openModelSelector('quickModels')" class="apiw-model-line">
-                                <span class="apiw-model-label">均衡</span>
-                                <span class="apiw-model-value" :class="{ 'is-empty': !settings.balancedModel }">{{ settings.balancedModel || '点击选择 →' }}</span>
-                            </button>
-                            <button type="button" @click="openModelSelector('quickModels')" class="apiw-model-line">
-                                <span class="apiw-model-label">极速</span>
-                                <span class="apiw-model-value" :class="{ 'is-empty': !settings.fastModel }">{{ settings.fastModel || '点击选择 →' }}</span>
-                            </button>
-                            <div class="apiw-rows-head apiw-rows-head--gap">
-                                <span class="apiw-rows-label">识图</span>
-                            </div>
-                            <button type="button" @click="openModelSelector('visionModel')" class="apiw-model-line">
-                                <span class="apiw-model-label">识图模型</span>
-                                <span class="apiw-model-value" :class="{ 'is-empty': !settings.visionModel }">{{ settings.visionModel || '请选择模型' }}</span>
-                            </button>
-                        </div>
-                        <button @pointerdown="syncApiKeyInput" @click="fetchModels(true)"
-                            class="apiw-refresh-models"
-                            title="刷新列表">
-                            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
-                                </path>
-                            </svg>
-                            刷新可用模型列表
-                        </button>
-                    </div>
-                </div>
+                <!-- Providers → models (2026-12-26 model pool). The pane lists the
+                     added providers next to the service bindings and shows one
+                     provider's key and model list: a drill-in view on phones, a
+                     sticky second column from md up. On phones the digest and
+                     the advanced group step aside while the detail is open. -->
+                <api-provider-pane></api-provider-pane>
 
                 <!-- Service status digest rows. The page visit silently probes
                      the API and (when the query switch is on) the balances, so
                      these rows are fresh without a manual refresh. -->
-                <div class="apiw-section-row">
+                <div v-show="providerPane.isWide || !providerPane.detailOpen" class="apiw-section-row">
                     <h3 class="settings-group-caption">服务状态 · 打开页面自动检测</h3>
                     <button @pointerdown="syncApiKeyInput" @click="refreshBalances" :disabled="balancesLoading"
                         class="text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium flex items-center hit-expand [--hit-out:-14px] disabled:opacity-50 disabled:cursor-default">
@@ -262,7 +39,7 @@
                         刷新余额
                     </button>
                 </div>
-                <div class="apiw-card">
+                <div v-show="providerPane.isWide || !providerPane.detailOpen" class="apiw-card">
                     <!-- General API Status -->
                     <div class="apiw-strip">
                         <div
@@ -318,8 +95,8 @@
 
                 <!-- Advanced: everything low-frequency, collapsed by default,
                      one summary per header. -->
-                <h3 class="settings-group-caption apiw-caption-gap">高级</h3>
-                <div class="space-y-2.5">
+                <h3 v-show="providerPane.isWide || !providerPane.detailOpen" class="settings-group-caption apiw-caption-gap">高级</h3>
+                <div v-show="providerPane.isWide || !providerPane.detailOpen" class="space-y-2.5">
                     <!-- 聊天参数（温度 / 输出长度上限 / 网络超时） -->
                     <!-- overflow-hidden 只在折叠时启用：展开后必须放开，否则卡内的说明气泡会被卡片边界切掉。 -->
                     <div :class="['settings-subsection-card', chatParamsOpen ? '' : 'overflow-hidden']">
@@ -716,16 +493,16 @@
 
             <!-- Memory View -->
 </template>
-
 <script>
-import { inject, ref, computed, onBeforeUnmount, onMounted } from "vue";
-import { endStaggerWindow, staggerWindowOpen } from "../../modules/stagger-entrance.mjs";
+import { inject, ref, computed, onBeforeUnmount, onMounted, provide } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 import SecretInput from "../common/SecretInput.vue";
 import { RPHRuntimePolicy } from "../../modules/runtime-policy.mjs";
 import { CHAT_PARAMS_CARD_DEFAULTS, IMAGE_GEN_CARD_DEFAULTS, BALANCE_GUARD_CARD_DEFAULTS } from "../../composables/useSettingsState.mjs";
 import { formatBalance, evaluateBalanceGuard, isBalanceStale } from "../../modules/provider-balance.mjs";
+import { registerPageOverlay } from "../../modules/page-overlay.mjs";
+import ApiProviderPane from "../api/ApiProviderPane.vue";
 // 2026-08-28 Phase 1.6: shared components are declared locally now that the
 // app-level global registration workaround has been removed. Anything used by
 // the collapsible sub-panels must be registered here (local registration is
@@ -765,204 +542,30 @@ const normalizeRequestTimeout = (key, settings) => {
 };
 
 export default {
-  components: { SettingsPageHeader, CustomSelect, SecretInput },
+  components: { SettingsPageHeader, CustomSelect, SecretInput, ApiProviderPane },
     setup() {
         const ctx = inject("appContext");
-                // Motion plan P4: stagger runs once per surface ("api-chips"). The window
-        // closes when the last item finishes (animationend) or via the 700ms
-        // fallback scheduled when the batch actually starts animating — CSS
-        // animations wait for first display on v-show surfaces, so neither event
-        // fires while the view is still hidden.
-        const staggerOpen = ref(staggerWindowOpen('api-chips'));
-        let staggerTimer = 0;
-        const endStagger = () => {
-            if (!staggerOpen.value) return;
-            clearTimeout(staggerTimer);
-            staggerOpen.value = false;
-            endStaggerWindow('api-chips');
-        };
-        const endStaggerOnStart = () => {
-            if (!staggerOpen.value || staggerTimer) return;
-            staggerTimer = setTimeout(endStagger, 700);
-        };
-        const endStaggerOnLast = (event) => {
-            if (!staggerOpen.value || !event.currentTarget) return;
-            const children = event.currentTarget.children;
-            if (children.length && event.target === children[children.length - 1]) endStagger();
-        };
-        // Provider chips pan: touch pans the row natively, but a mouse has no
-        // affordance (the scrollbar is hidden by design) — drag-to-scroll makes
-        // the row pannable with a pointer in the desktop preview too. Touch and
-        // pen inputs are left to native scrolling.
-        const chipsEl = ref(null);
-        const chipsDrag = { active: false, moved: false, startX: 0, startLeft: 0, pointerId: null };
-        const onChipsPointerDown = (event) => {
-            if (event.pointerType !== 'mouse' || event.button !== 0 || !chipsEl.value) return;
-            chipsDrag.active = true;
-            chipsDrag.moved = false;
-            chipsDrag.startX = event.clientX;
-            chipsDrag.startLeft = chipsEl.value.scrollLeft;
-            chipsDrag.pointerId = event.pointerId;
-            // Pointer capture is deferred to the first slop-crossing move: taking
-            // it on pointerdown would retarget the following click to the row,
-            // and plain chip taps would never reach their button.
-        };
-        const onChipsPointerMove = (event) => {
-            // Any real movement cancels a pending touch long-press.
-            if (pressTimer && pressPoint && Math.hypot(event.clientX - pressPoint.x, event.clientY - pressPoint.y) > 8) {
-                cancelChipPress();
-            }
-            if (!chipsDrag.active || event.pointerId !== chipsDrag.pointerId || !chipsEl.value) return;
-            const delta = event.clientX - chipsDrag.startX;
-            // A 6px slop separates a pan from a shaky click.
-            if (!chipsDrag.moved && Math.abs(delta) > 6) {
-                chipsDrag.moved = true;
-                chipsEl.value.setPointerCapture?.(chipsDrag.pointerId);
-                chipsEl.value.classList.add('is-dragging');
-            }
-            if (chipsDrag.moved) chipsEl.value.scrollLeft = chipsDrag.startLeft - delta;
-        };
-        const onChipsPointerUp = (event) => {
-            cancelChipPress();
-            // Reset the pan state unconditionally: a stale `moved` flag would
-            // swallow the next legit chip click via the capture handler.
-            chipsDrag.active = false;
-            chipsDrag.moved = false;
-            chipsEl.value?.classList.remove('is-dragging');
-        };
-        // A pan is not a tap: swallow the click that follows a drag so the chip
-        // under the release point does not get selected.
-        const onChipsClickCapture = (event) => {
-            if (chipsDrag.moved) {
-                event.stopPropagation();
-                event.preventDefault();
-                chipsDrag.moved = false;
-            }
-        };
-        // Long-press / right-click menu on provider chips (2026-12-01): rename
-        // every provider, delete dynamic entries, hide built-ins. Touch holds
-        // 500ms; a mouse right-clicks. The rename editor still lives under the
-        // chips and keys off a composition-aware keydown handler.
-        const chipMenu = ref(null);
-        const renameOpen = ref(false);
-        const renameDraft = ref('');
-        const renameTargetId = ref('');
-        const renameTargetName = ref('');
-        let pressTimer = null;
-        let pressPoint = null;
-        let suppressNextClick = false;
-        let menuArmTimer = null;
-        const cancelChipPress = () => {
-            if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
-        };
-        const openChipMenu = (provider, kind, x, y) => {
-            suppressNextClick = true;
-            const maxX = window.innerWidth - 150;
-            const maxY = window.innerHeight - 110;
-            const clampedX = Math.max(8, Math.min(x, maxX));
-            const clampedY = Math.max(8, Math.min(y, maxY));
-            chipMenu.value = {
-                id: provider.id,
-                name: provider.name,
-                kind,
-                // The fixed 自定义 slot is part of the manual-URL flow and
-                // cannot be removed; built-ins hide, dynamic entries delete.
-                removable: !(kind === 'custom' && provider.id === 'custom'),
-                x: clampedX,
-                y: clampedY,
-                // Continuity spec pattern f: the menu grows out of the press
-                // point. When the clamp pulled it away from the press, the
-                // growth origin flips to the clamped edge instead.
-                flipX: x > maxX,
-                flipY: y > maxY,
-                armed: false
-            };
-        };
-        const closeChipMenu = () => {
-            if (menuArmTimer) { clearTimeout(menuArmTimer); menuArmTimer = null; }
-            chipMenu.value = null;
-            // The click guard only needs to survive until the pointerup that
-            // follows the long-press; once the menu closes for any other
-            // reason the next chip tap must go through.
-            suppressNextClick = false;
-        };
-        const onChipPressStart = (event, provider, kind) => {
-            if (event.pointerType === 'mouse') return; // mouse uses right-click
-            pressPoint = { x: event.clientX, y: event.clientY };
-            cancelChipPress();
-            pressTimer = setTimeout(() => {
-                pressTimer = null;
-                closeChipMenu();
-                openChipMenu(provider, kind, pressPoint ? pressPoint.x : event.clientX, pressPoint ? pressPoint.y : event.clientY);
-            }, 500);
-        };
-        const onChipContextMenu = (event, provider, kind) => {
-            if (event.pointerType && event.pointerType !== 'mouse') return; // touch long-press opens it already
-            closeChipMenu();
-            openChipMenu(provider, kind, event.clientX, event.clientY);
-        };
-        const onChipTap = (event, provider, kind) => {
-            if (suppressNextClick) { suppressNextClick = false; return; }
-            ctx?.selectApiProvider?.(provider);
-        };
-        const menuRename = () => {
-            if (!chipMenu.value) return;
-            renameTargetId.value = chipMenu.value.id;
-            renameTargetName.value = chipMenu.value.name;
-            renameDraft.value = chipMenu.value.name;
-            closeChipMenu();
-            renameOpen.value = true;
-        };
-        const menuRemove = () => {
-            if (!chipMenu.value) return;
-            if (!chipMenu.value.armed) {
-                chipMenu.value = { ...chipMenu.value, armed: true };
-                if (menuArmTimer) clearTimeout(menuArmTimer);
-                menuArmTimer = setTimeout(() => {
-                    if (chipMenu.value) chipMenu.value = { ...chipMenu.value, armed: false };
-                }, 3500);
-                return;
-            }
-            if (menuArmTimer) clearTimeout(menuArmTimer);
-            ctx?.removeProvider?.(chipMenu.value.id);
-            closeChipMenu();
-        };
-        const hiddenProviderCount = computed(() => (
-            Array.isArray(ctx?.settings?.hiddenApiProviders) ? ctx.settings.hiddenApiProviders.length : 0
-        ));
-        const ctxRestoreHidden = () => {
-            ctx?.restoreHiddenProviders?.();
-        };
-        const cancelRenameProvider = () => {
-            renameOpen.value = false;
-            renameDraft.value = '';
-        };
-        const commitRenameProvider = () => {
-            // ctx-hopping like the old ApiConfig: these actions live on
-            // appContext, not in this file's lexical scope.
-            if (ctx?.renameProvider?.(renameTargetId.value, renameDraft.value)) {
-                renameOpen.value = false;
-                renameDraft.value = '';
-            }
-        };
-        const onRenameKeydown = (event) => {
-            if (event.isComposing) return;
-            if (event.key === 'Enter') {
-                event.preventDefault();
-                commitRenameProvider();
-            } else if (event.key === 'Escape') {
-                event.preventDefault();
-                cancelRenameProvider();
-            }
-        };
-        const openExternal = async (url) => {
-            const browser = window.Capacitor?.Plugins?.Browser;
-            if (browser) await browser.open({ url });
-            else window.open(url, '_blank', 'noopener,noreferrer');
-        };
+        // 2026-12-26 (model pool): the provider list / detail pane is a
+        // reactive composable instance created in app.mjs (useProviderPane).
+        // It reaches the pane components as a narrowed provided context (never
+        // the whole appContext); this page only needs the drill-in flag for
+        // its own narrow-screen layout.
+        const providerPane = ctx?.providerPane || {};
+        provide("providerPane", providerPane);
+        // Android back key: the pane's sheets and its phone drill-in view
+        // close before the page itself goes back. Registered while this page
+        // is mounted only, so a hidden page never claims the press.
+        let unregisterOverlay = () => {};
+        onMounted(() => {
+            unregisterOverlay = registerPageOverlay([
+                () => Boolean(providerPane.overlayOpen && providerPane.overlayOpen()),
+                () => providerPane.closeOverlay && providerPane.closeOverlay()
+            ]);
+        });
+        onBeforeUnmount(() => unregisterOverlay());
         // Chat params now live under 高级 with everything else collapsed:
-        // the standalone page leads with the wizard, so no card may open by
-        // default (方案 B §1: 高级默认全收起).
+        // the standalone page leads with the provider pane, so no card may
+        // open by default (方案 B §1: 高级默认全收起).
         const chatParamsOpen = ref(false);
         const genSectionOpen = ref(false);
         // 网络超时默认收起：四个滑杆是低频设置，常驻会把卡片撑到 400px 以上。
@@ -987,26 +590,6 @@ export default {
                 || ctx?.settings?.imageModel || '';
             return `${label} · ${ctx?.settings?.imageGenCount ?? ''} 张`;
         });
-        // Wizard step completion: a step is done when its deliverable exists.
-        // Step 1 also accepts a live "connected" probe (provider picked but the
-        // key map may lag one save behind).
-        const apiwSelectedProvider = computed(() => readCtx(ctx?.selectedApiProvider) || {});
-        const apiwStep1Done = computed(() => {
-            const keys = ctx?.settings?.apiProviderKeys || {};
-            return Boolean(keys[apiwSelectedProvider.value.id]) || readCtx(ctx?.apiStatus) === 'connected';
-        });
-        const apiwStep2Done = computed(() => Boolean(ctx?.settings?.apiKey));
-        const apiwStep3Done = computed(() => [ctx?.settings?.qualityModel, ctx?.settings?.balancedModel, ctx?.settings?.fastModel].filter(Boolean).length > 0);
-        const apiwProviderState = computed(() => {
-            const status = readCtx(ctx?.apiStatus);
-            if (status === 'connected') return { text: `${apiwSelectedProvider.value.name || ''} · 已连接`, ok: true, bad: false };
-            if (status === 'checking') return { text: '检测中', ok: false, bad: false };
-            if (status === 'error') return { text: '连接失败', ok: false, bad: true };
-            return { text: '未检测', ok: false, bad: false };
-        });
-        const apiwKeyState = computed(() => (
-            ctx?.settings?.apiKey ? { text: '已配置', ok: true } : { text: '未配置', ok: false }
-        ));
         const restoreBalanceGuardDefaults = () => {
             if (!ctx?.settings) return;
             Object.assign(ctx.settings, BALANCE_GUARD_CARD_DEFAULTS);
@@ -1078,34 +661,9 @@ export default {
             Object.assign(ctx.settings, IMAGE_GEN_CARD_DEFAULTS);
             ctx.showToast?.('生图设置已恢复默认，密钥保留', 'success');
         };
-        // Copy is display-only convenience: the key still lives in settings and
-        // goes through the same secret storage. Never log the value.
         return {
             ...(ctx || {}),
-            staggerOpen,
-            endStaggerOnStart,
-            endStaggerOnLast,
-            openExternal,
-            chipsEl,
-            onChipsPointerDown,
-            onChipsPointerMove,
-            onChipsPointerUp,
-            onChipsClickCapture,
-            chipMenu,
-            onChipPressStart,
-            onChipContextMenu,
-            onChipTap,
-            closeChipMenu,
-            menuRename,
-            menuRemove,
-            renameOpen,
-            renameDraft,
-            renameTargetName,
-            cancelRenameProvider,
-            commitRenameProvider,
-            onRenameKeydown,
-            hiddenProviderCount,
-            ctxRestoreHidden,
+            providerPane,
             chatParamsOpen,
             timeoutsOpen,
             genSectionOpen,
@@ -1114,12 +672,6 @@ export default {
             balanceGuardModeLabel,
             chatParamsSummary,
             imageGenSummary,
-            apiwSelectedProvider,
-            apiwStep1Done,
-            apiwStep2Done,
-            apiwStep3Done,
-            apiwProviderState,
-            apiwKeyState,
             restoreBalanceGuardDefaults,
             balanceRows,
             refreshBalances,

@@ -1000,3 +1000,16 @@ export const DEFAULT_AVATAR = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDo
  * @returns {boolean} True when the value is the built-in placeholder.
  */
 export const isDefaultAvatar = (avatar) => avatar === DEFAULT_AVATAR;
+
+/**
+ * Read a File as a data: URL (a chat image attachment before compression).
+ * Rejects when the browser cannot read the file.
+ * @param {Blob} file The file the user picked.
+ * @returns {Promise<string>} The data: URL.
+ */
+export const readFileAsDataUrl = (file) => /** @type {Promise<string>} */ (new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(/** @type {string} */ (reader.result));
+    reader.onerror = () => reject(new Error('图片读取失败'));
+    reader.readAsDataURL(file);
+}));

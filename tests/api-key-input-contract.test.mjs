@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [_html, _settingsHtml, app, apiConfigHtml, apiConfigState, providerConfig, modelSelection] = await Promise.all([
+const [_html, _settingsHtml, app, apiProviderDetail, apiConfigState, providerConfig, modelSelection] = await Promise.all([
     readFile(new URL('../index.html', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/views/SettingsPanel.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
-    readFile(new URL('../src/components/views/ApiConfigPage.vue', import.meta.url), 'utf8'),
+    // 2026-12-26: the key editor lives in the provider detail component and
+    // reaches the glue through the provider pane (pane.* on the template).
+    readFile(new URL('../src/components/api/ApiProviderDetail.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useApiConfig.mjs', import.meta.url), 'utf8'),
     // The paste/key glue moved here in arch slimming C5.
     readFile(new URL('../src/composables/useProviderConfig.mjs', import.meta.url), 'utf8'),
@@ -15,9 +17,9 @@ const [_html, _settingsHtml, app, apiConfigHtml, apiConfigState, providerConfig,
 ]);
 
 test('API Key input explicitly synchronizes WebView password and paste events', () => {
-    assert.match(apiConfigHtml, /ref="apiKeyInput"\s+v-model="settings\.apiKey"/);
-    assert.match(apiConfigHtml, /@input="syncApiKeyInput"\s+@change="syncApiKeyInput"/);
-    assert.match(apiConfigHtml, /@compositionend="syncApiKeyInput"\s+@blur="syncApiKeyInput"/);
+    assert.match(apiProviderDetail, /ref="apiKeyInput"\s+v-model="pane\.settings\.apiKey"/);
+    assert.match(apiProviderDetail, /@input="pane\.syncApiKeyInput"\s+@change="pane\.syncApiKeyInput"/);
+    assert.match(apiProviderDetail, /@compositionend="pane\.syncApiKeyInput"\s+@blur="pane\.syncApiKeyInput"/);
 });
 
 test('API actions read the live input before validation or iframe sync', () => {
@@ -27,10 +29,10 @@ test('API actions read the live input before validation or iframe sync', () => {
 });
 
 test('API Key input supports show/hide visibility toggle and paste from clipboard', () => {
-    assert.match(apiConfigHtml, /:type="apiKeyVisible \? 'text' : 'password'"/);
-    assert.match(apiConfigHtml, /@click="toggleApiKeyVisibility"/);
-    assert.match(apiConfigHtml, /@click="pasteApiKeyFromClipboard"/);
-    assert.match(apiConfigHtml, /autocomplete="off"\s+autocapitalize="none"\s+autocorrect="off"\s+spellcheck="false"/);
+    assert.match(apiProviderDetail, /:type="pane\.apiKeyVisible \? 'text' : 'password'"/);
+    assert.match(apiProviderDetail, /@click="pane\.toggleApiKeyVisibility"/);
+    assert.match(apiProviderDetail, /@click="pane\.pasteApiKeyFromClipboard"/);
+    assert.match(apiProviderDetail, /autocomplete="off"\s+autocapitalize="none"\s+autocorrect="off"\s+spellcheck="false"/);
 });
 
 test('pasteApiKeyFromClipboard prefers the native clipboard plugin and writes settings.apiKey', () => {
