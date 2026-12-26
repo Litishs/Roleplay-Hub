@@ -38,7 +38,8 @@ const PINNED_ISLAND = [
     'src/modules/api-error.mjs',
     'src/modules/diagnostics-format.mjs',
     'src/modules/token-usage-format.mjs',
-    'src/modules/avatar-media.mjs'
+    'src/modules/avatar-media.mjs',
+    'src/modules/host-theme.mjs'
 ];
 const PINNED_DECLARATIONS = ['src/types/globals.d.ts', 'src/types/sortablejs.d.ts'];
 

@@ -59,16 +59,29 @@ test('script-bearing UI templates render inside the shared executable-frame sand
   }
 
   // The sandboxed path joins the card channel, not a parallel one:
-  assert.match(source, /import \{ EXECUTABLE_FRAME_SANDBOX, buildExecutableHtmlDocument \} from '\.\/utils\.mjs';/);
+  assert.match(source, /import \{ EXECUTABLE_FRAME_MIN_REPORT, EXECUTABLE_FRAME_SANDBOX, buildExecutableHtmlDocument \} from '\.\/utils\.mjs';/);
   assert.match(source, /iframe\.setAttribute\('sandbox', EXECUTABLE_FRAME_SANDBOX\)/);
   assert.match(source, /iframe\.className = 'w-full block executable-html-frame'/);
-  assert.match(source, /iframe\.srcdoc = buildExecutableHtmlDocument\(html, \{ transparentBaseline: true \}\)/);
+  assert.match(source, /iframe\.srcdoc = buildExecutableHtmlDocument\(html, \{ transparentBaseline: true, dark: dark === true \}\)/);
   assert.ok(utils.includes('export const EXECUTABLE_FRAME_SANDBOX'), 'the sandbox literal is shared from utils.mjs');
+  assert.ok(utils.includes('export const EXECUTABLE_FRAME_MIN_REPORT'), 'the empty-report floor is shared from utils.mjs');
+
+  // 2026-12-26 (device findings): a panel mounts at the host's empty-report
+  // floor instead of the 150px iframe default (a one-line panel reports ~22px,
+  // under the floor, and its report is ignored on purpose), and its document
+  // states the host's colour scheme — a child frame composites transparently
+  // on the Android WebView only while its scheme equals the host's.
+  assert.match(source, /iframe\.style\.height = `\$\{EXECUTABLE_FRAME_MIN_REPORT\}px`;/);
+  assert.match(source, /import \{ isHostDarkTheme, subscribeHostTheme \} from '\.\/host-theme\.mjs';/);
+  assert.match(source, /this\._stopThemeWatch = subscribeHostTheme\(\(\) => this\.rematchHostTheme\(\)\)/);
+  assert.match(source, /if \(!this\._sandboxRendered \|\| this\._lastRenderedDark === isHostDarkTheme\(\)\) return;/);
+  assert.match(source, /this\._stopThemeWatch\(\);\s*this\._stopThemeWatch = null;/);
+  assert.match(utils, /dark \? 'html,body\{background:transparent;color:#f5f5f5;color-scheme:dark;\}' : 'html,body\{background:transparent;color:#111827;\}'/);
 
   // Routing: scripts → sandbox iframe; script-free → shadow DOM; the legacy
   // raw-iframe passthrough is kept.
   assert.match(source, /const hasScripts = split\.scripts\.some\(code => String\(code \|\| ''\)\.trim\(\)\)/);
-  assert.match(source, /el\.appendChild\(buildUiTemplateSandboxIframe\(html\)\)/);
+  assert.match(source, /el\.appendChild\(buildUiTemplateSandboxIframe\(html, dark\)\)/);
   assert.match(source, /attachShadow\(\{ mode: 'open' \}\)/);
   assert.match(source, /if \(\/<iframe\[\\s>\]\/i\.test\(html\)\)/);
 
@@ -97,6 +110,10 @@ test('UI template sandbox frames rely on document teardown for timer cleanup', a
   // template document inside a sandboxed iframe, unmount/suspend destroys the
   // document and every timer/observer it created dies with it. No host-side
   // tracking may be reintroduced for the sandbox path.
+  // No host-side tracking may be reintroduced for the sandbox path. (The one
+  // observer a panel now keeps is not template tracking: host-theme.mjs watches
+  // the <html data-theme> attribute so a panel can be rebuilt on a theme flip;
+  // its behaviour is covered by tests/ui-template-panel-baseline.test.mjs.)
   const source = await read('src/modules/ui-template-frame.mjs');
   assert.ok(!source.includes('clearInterval'), 'no host-side timer tracking for sandboxed templates');
   assert.ok(!source.includes('MutationObserver'), 'no host-side observer tracking for sandboxed templates');

@@ -140,7 +140,7 @@ test('HTML cards get a light baseline because they cannot see the app theme', as
     // keep the white one.
     assert.match(utils, /'html,body\{background:#ffffff;color:#111827;\}'/,
         'the card document needs an explicit light baseline');
-    assert.match(utils, /transparentBaseline\s*\?\s*'html,body\{background:transparent;color:#111827;\}'/, 'UI template panels keep a transparent baseline');
+    assert.match(utils, /transparentBaseline\s*\?\s*\(dark \? 'html,body\{background:transparent;color:#f5f5f5;color-scheme:dark;\}' : 'html,body\{background:transparent;color:#111827;\}'\)/, 'UI template panels keep a transparent baseline, declaring the dark scheme with a light text colour when the host is dark (2026-12-26: a child frame is transparent on the Android WebView only while its colour scheme matches the host)');
     assert.match(utils, /\+ lightBaseline \+/, 'the baseline must be injected into every card document');
 
     // And the frame shell around it must stay white rather than follow --bg-surface.

@@ -107,7 +107,11 @@ test('host validates every card frame message against a real frame window', asyn
 
   // 空报（正文未解析完，恒 4px）不得落地：落地即 4px 死亡螺旋（帧不再渲染、
   // rAF 停摆、真报永远不发）。24 与坞侧 minFittedCardHeight 同语义。
-  assert.match(app, /const EXECUTABLE_FRAME_MIN_REPORT = 24/);
+  // 2026-12-26：下限常量搬到 utils.mjs，UI 模板面板的起始高度（ui-template-frame.mjs）
+  // 与它取同一个值。
+  assert.match(utils, /export const EXECUTABLE_FRAME_MIN_REPORT = 24/);
+  assert.match(app, /import \{[^}]*\bEXECUTABLE_FRAME_MIN_REPORT\b[^}]*\} from '\.\/utils\.mjs';/);
+  assert.doesNotMatch(app, /const EXECUTABLE_FRAME_MIN_REPORT =/, 'the floor is defined once, in utils.mjs');
   assert.match(app, /if \(height < EXECUTABLE_FRAME_MIN_REPORT\) return;/);
 });
 
