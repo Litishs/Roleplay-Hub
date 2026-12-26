@@ -492,16 +492,24 @@ export const EXECUTABLE_HOST_CHANNEL = 'rph-executable-host';
 // allow-popups-to-escape-sandbox（弹窗脱离沙箱约束）。
 export const EXECUTABLE_FRAME_SANDBOX = 'allow-scripts allow-forms allow-popups allow-modals allow-downloads allow-pointer-lock allow-presentation';
 
+// 宿主受理帧自报高度的下限（app.mjs 的 handleExecutableFrameMessage 与
+// ui-template-frame.mjs 的面板起始高度共用这一份）。空报（正文未解析完，恒为
+// shim 的 +4 兜底，即 4px）不得落地：落地即死亡螺旋——帧被压到 4px 后宿主
+// 不再渲染它，rAF 停摆，真报永远发不出来（2026-12-15 状态栏坞关坞重建帧
+// 实测）。忽略空报让帧停在挂载高度上等真报。24 与坞侧 minFittedCardHeight
+// 同语义（低于它的卡高不可信）。
+export const EXECUTABLE_FRAME_MIN_REPORT = 24;
+
 /**
  * Wraps a card's HTML in a full sandboxed document with the host messaging
  * shim. A document that already has a head or html tag is decorated in place.
  *
  * @param {string} rawHtml
- * @param {{ transparentBaseline?: boolean }} [options] `transparentBaseline` true keeps the document background transparent (UI template panels).
+ * @param {{ transparentBaseline?: boolean, dark?: boolean }} [options] `transparentBaseline` true keeps the document background transparent (UI template panels); `dark` true (with it) declares a dark colour scheme and a light baseline text colour, for a host page in dark theme.
  * @returns {string}
  */
 export const buildExecutableHtmlDocument = (rawHtml, options = {}) => {
-            const { transparentBaseline = false } = options;
+            const { transparentBaseline = false, dark = false } = options;
             const metaViewport = '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">';
             // 卡片文档的浅色基线（2026-11-26）。卡片是作者按浅色主题写的独立沙箱：
             // body 通常不带背景、文字多为深色（#111827 之类）。应用切成深色主题时，
@@ -510,8 +518,17 @@ export const buildExecutableHtmlDocument = (rawHtml, options = {}) => {
             // 想适配深色的卡片本来就会自己写背景与颜色，这两条会被覆盖。
             // UI 模板面板（transparentBaseline）例外：它们在 shadow DOM 时代是透明
             // 底、跟随宿主卡片背景，白底会在深色模式下突兀。
+            // A panel document must also match the host page's colour scheme.
+            // Measured on the Android WebView 2026-12-26
+            // (documents/架构瘦身/device-frame-pixel-probe.mjs): a child frame
+            // composites transparently only while its used color-scheme equals
+            // the host's; on a mismatch the WebView paints the frame canvas in
+            // the frame's own scheme, so a default (light) panel in a dark page
+            // turned solid white. A sandboxed srcdoc document inherits nothing
+            // across the boundary, so the host states the scheme here, with a
+            // text colour that reads on the dark surface it shows through to.
             const lightBaseline = transparentBaseline
-                ? 'html,body{background:transparent;color:#111827;}'
+                ? (dark ? 'html,body{background:transparent;color:#f5f5f5;color-scheme:dark;}' : 'html,body{background:transparent;color:#111827;}')
                 : 'html,body{background:#ffffff;color:#111827;}';
             const hudCSS = '.sinan-hud{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;padding:12px;background:linear-gradient(to bottom right,rgba(255,255,255,0.9),rgba(255,255,255,0.6));border-radius:12px;border:1px solid rgba(0,0,0,0.08);backdrop-filter:blur(4px)}.char-card{flex:1 1 140px;background:#fff;padding:10px;border-radius:8px;border-left:4px solid #ddd;box-shadow:0 2px 6px rgba(0,0,0,0.04);display:flex;flex-direction:column;gap:4px;font-size:12px;position:relative;overflow:hidden;transition:transform 0.2s}.char-card:hover{transform:translateY(-2px);box-shadow:0 4px 8px rgba(0,0,0,0.1)}.char-name{font-weight:700;font-size:14px;color:#374151;display:flex;justify-content:space-between;align-items:center}.char-mood{color:#6b7280;font-size:12px}.char-loc{color:#9ca3af;font-size:11px;margin-top:auto;padding-top:4px}.bar-bg{height:4px;background:#f3f4f6;border-radius:2px;overflow:hidden;margin-top:6px}.bar-fill{height:100%;background:#10b981;border-radius:2px}.c-tongqiu{border-left-color:#f59e0b}.c-tongqiu .bar-fill{background:#f59e0b}.c-yufan{border-left-color:#3b82f6}.c-yufan .bar-fill{background:#3b82f6}.c-linghu{border-left-color:#8b5cf6}.c-linghu .bar-fill{background:#8b5cf6}.c-chongtian{border-left-color:#ef4444}.c-chongtian .bar-fill{background:#ef4444}';
             const resetStyle = '<style>html,body{margin:0!important;padding:0!important;width:100%!important;height:auto!important;min-height:auto!important;word-wrap:break-word!important;box-sizing:border-box!important;overflow:hidden!important;}' + lightBaseline + '::-webkit-scrollbar{display:none;}*,*::before,*::after{box-sizing:inherit!important;}img,video,canvas,svg{max-width:100%!important;height:auto!important;}table{display:block!important;overflow-x:auto!important;max-width:100%!important;}pre{white-space:pre-wrap!important;word-wrap:break-word!important;max-width:100%!important;}.container,.reality-panel,.app-container{max-width:100%!important;width:100%!important;margin:0!important;border-radius:0!important;box-shadow:none!important;border:none!important;height:auto!important;min-height:0!important;}body>div:first-child{margin:0!important;max-width:100%!important;height:auto!important;min-height:0!important;}#app{height:auto!important;min-height:auto!important;}.bottom-safe{display:none!important;height:0!important;min-height:0!important;margin:0!important;padding:0!important;}' + hudCSS + '</style>';

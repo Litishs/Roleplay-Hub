@@ -1,7 +1,8 @@
 
     'use strict';
 
-    import { EXECUTABLE_FRAME_SANDBOX, buildExecutableHtmlDocument } from './utils.mjs';
+    import { EXECUTABLE_FRAME_MIN_REPORT, EXECUTABLE_FRAME_SANDBOX, buildExecutableHtmlDocument } from './utils.mjs';
+    import { isHostDarkTheme, subscribeHostTheme } from './host-theme.mjs';
 
     const realDocument = window.document;
 
@@ -73,7 +74,9 @@
      * fail-closed：主窗口执行路径已整体删除，沙箱渲染失败时模板不执行，
      * 不存在任何主窗口回退。无脚本模板走零执行风险的 shadow DOM 路径。
      */
-    const buildUiTemplateSandboxIframe = (html) => {
+    /* `dark`：宿主当前是否深色主题。面板文档的 color-scheme 必须与宿主一致，
+     * WebView 才让它透明（见 utils.mjs 的 buildExecutableHtmlDocument）。 */
+    const buildUiTemplateSandboxIframe = (html, dark = isHostDarkTheme()) => {
         const iframe = realDocument.createElement('iframe');
         // 外壳不用 bg-white（P2 令牌化后走 --bg-surface，深色会变深灰）；
         // 模板面板在 shadow DOM 时代就是透明底、跟随宿主卡片背景，保持透明。
@@ -86,7 +89,14 @@
         iframe.setAttribute('sandbox', EXECUTABLE_FRAME_SANDBOX);
         // 高度不再由宿主测量（跨源读不到），由卡片 shim 经 postMessage 上报，
         // 宿主 handleExecutableFrameMessage 对所有 executable-html-frame 生效。
-        iframe.srcdoc = buildExecutableHtmlDocument(html, { transparentBaseline: true });
+        // Mount at the host's empty-report floor rather than the iframe default
+        // of 150px: a one-line panel reports ~22px, under that floor, and the
+        // host ignores the report on purpose (see EXECUTABLE_FRAME_MIN_REPORT) —
+        // measured on the device 2026-12-26, one line of text then sat above
+        // ~130px of blank canvas. Reports at or above the floor resize the
+        // frame exactly as before.
+        iframe.style.height = `${EXECUTABLE_FRAME_MIN_REPORT}px`;
+        iframe.srcdoc = buildExecutableHtmlDocument(html, { transparentBaseline: true, dark: dark === true });
         return iframe;
     };
 
@@ -96,9 +106,15 @@
         name: 'UiTemplateFrame',
         props: { html: { type: String, default: '' } },
         template: '<div class="ui-template-frame-host" style="width:100%;max-width:100%"></div>',
-        mounted() { this.renderShadow(); },
+        mounted() {
+            this.renderShadow();
+            // A sandboxed panel has to be rebuilt when the host theme flips:
+            // its document cannot inherit the new colour scheme.
+            this._stopThemeWatch = subscribeHostTheme(() => this.rematchHostTheme());
+        },
         updated() {
             // 只在 html 真正变化时重建，避免无关更新导致面板反复重建。
+            // 主题切换走 rematchHostTheme，不在这里重复判断。
             if (this._lastRenderedHtml === this.html) return;
             this.renderShadow();
         },
@@ -106,13 +122,27 @@
             // 沙箱 iframe 与 shadow 内容随元素卸载销毁；iframe 内文档销毁时
             // 模板创建的定时器/观察者一并终结（无主窗口泄漏面）。
             this._shadowRendered = false;
+            if (this._stopThemeWatch) {
+                this._stopThemeWatch();
+                this._stopThemeWatch = null;
+            }
         },
         methods: {
+            rematchHostTheme() {
+                // Only the sandbox path depends on the theme. A shadow-root
+                // panel inherits the host colours by itself and keeps whatever
+                // the user typed into it.
+                if (!this._sandboxRendered || this._lastRenderedDark === isHostDarkTheme()) return;
+                this.renderShadow();
+            },
             renderShadow() {
                 const el = this.$el;
                 if (!el) return;
                 const html = this.html || '';
+                const dark = isHostDarkTheme();
                 this._lastRenderedHtml = html;
+                this._lastRenderedDark = dark;
+                this._sandboxRendered = false;
 
                 let split;
                 try {
@@ -136,7 +166,8 @@
 
                 const hasScripts = split.scripts.some(code => String(code || '').trim());
                 if (hasScripts) {
-                    el.appendChild(buildUiTemplateSandboxIframe(html));
+                    el.appendChild(buildUiTemplateSandboxIframe(html, dark));
+                    this._sandboxRendered = true;
                     this._shadowRendered = false;
                     return;
                 }

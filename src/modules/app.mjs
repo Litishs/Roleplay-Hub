@@ -185,7 +185,7 @@ import { useTokenUsage } from '../composables/useTokenUsage.mjs';
 import { useTts } from '../composables/useTts.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
-import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, indentXmlText, isDesktopSidebarViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
+import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, EXECUTABLE_FRAME_MIN_REPORT, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, indentXmlText, isDesktopSidebarViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { createAvatarMediaPersister } from './avatar-media.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, normalizeMemoryFactPayload, parseMemoryToolTurnRange, trimMemoryText } from './memory-utils.mjs';
@@ -2959,12 +2959,8 @@ const __app = createApp({
 
         // 角色卡 iframe 上报值的封顶（不可信输入，见 runtime-policy.mjs）。
         const EXECUTABLE_FRAME_MAX_HEIGHT = RPHRuntimePolicy.limits.frameMaxHeight;
-        // 上报值的下限：卡片正文还没解析完时空报（shim 的 +4 兜底，即 4px）。把空报
-        // 当真会引发死亡螺旋——帧被压到 4px 后宿主不再渲染它，rAF 停摆，后续真报
-        // 永远发不出来，卡片就永远不可见（2026-12-15 状态栏坞关坞重建帧实测）。
-        // 忽略空报让帧停在挂载高度上等真报；24 与坞侧 minFittedCardHeight 同语义
-        // （低于它的卡高不可信）。
-        const EXECUTABLE_FRAME_MIN_REPORT = 24;
+        // 上报值的下限 EXECUTABLE_FRAME_MIN_REPORT 与 sandbox 字面量一样放在
+        // utils.mjs：UI 模板面板的起始高度（ui-template-frame.mjs）要跟它取同一个值。
         const EXECUTABLE_FRAME_MAX_SLASH_LENGTH = RPHRuntimePolicy.limits.frameSlashMaxLength;
 
         // 把 event.source 反查回具体的卡片 iframe。这一步同时也是鉴权：只有当前文档里
