@@ -167,6 +167,7 @@ import { useStatusDock } from '../composables/useStatusDock.mjs';
 import { useCardOperations } from '../composables/useCardOperations.mjs';
 import { useUiTemplatePipeline } from '../composables/useUiTemplatePipeline.mjs';
 import { useUiTemplateState } from '../composables/useUiTemplateState.mjs';
+import { useUiTemplateRuntime } from '../composables/useUiTemplateRuntime.mjs';
 import { useActiveToolPipeline } from '../composables/useActiveToolPipeline.mjs';
 import { useActiveTools } from '../composables/useActiveTools.mjs';
 import { useDataLoader } from '../composables/useDataLoader.mjs';
@@ -2882,9 +2883,7 @@ const __app = createApp({
         }
         const {
             cloneUiObject,
-            inferInitialUiTemplateState,
             normalizeUiTemplate,
-            setUiTemplateValue,
             parseUiTemplateUpdateJson,
             normalizeUiTemplateUpdateList,
             applyUiTemplateUpdateListToTemplate,
@@ -3177,52 +3176,30 @@ const __app = createApp({
             return { handled: true, changed: false };
         };
 
-        const attachUiTemplateBlocksToLastAssistant = ({ excludeTemplateIds = new Set(), targetMessageId = null } = {}) => {
-            const targetMessage = targetMessageId
-                ? chatHistory.value.find(msg => msg && msg.role === 'assistant' && msg.id === targetMessageId)
-                : getLastAssistantMessage();
-            if (!targetMessage) return false;
-            // Each panel keeps its template name next to its markup (same index),
-            // so the status dock can label it; older histories without the names
-            // fall back to a positional label.
-            const panels = (placement) => activeUiTemplates.value
-                .filter(template => template.placement === placement && !excludeTemplateIds.has(template.id))
-                .map(template => ({ html: renderUiTemplateHtml(template), name: template.name || '' }))
-                .filter(panel => panel.html);
-            const topPanels = panels('top');
-            const bottomPanels = panels('bottom');
-            const top = topPanels.map(panel => panel.html);
-            const bottom = bottomPanels.map(panel => panel.html);
-            targetMessage.uiTemplateBlocks = {
-                top,
-                bottom,
-                topNames: topPanels.map(panel => panel.name),
-                bottomNames: bottomPanels.map(panel => panel.name),
-                updatedAt: Date.now()
-            };
-            return top.length > 0 || bottom.length > 0;
-        };
+        // UI template runtime state lives in useUiTemplateRuntime (arch slimming
+        // C8); created here, after the C7 library products and the chat helpers
+        // it reads. The pipeline object is late-bound: useUiTemplatePipeline is
+        // wired later in setup and only its products are consumed.
+        const {
+            attachUiTemplateBlocksToLastAssistant, buildUiTemplateStateAtTurn,
+            saveGlobalUiTemplateRuntimeForCharacter, loadGlobalUiTemplateRuntimeForCharacter,
+            resetUiTemplateRuntimeState, pruneUiTemplateChangesFromTurn,
+            extractUiTemplateTurnSegment, swapUiTemplateTurn, copyUiTemplateRuntimeForBranch
+        } = useUiTemplateRuntime({
+            currentCharacter,
+            library: { activeUiTemplates, currentUiTemplates, ensureGlobalUiTemplates, renderUiTemplateHtml },
+            chatHistory,
+            getStoryBranchScopeId,
+            activeStoryBranchId,
+            pipeline: { status: uiTemplateUpdateStatus, mark: (...args) => markUiTemplateStatus(...args), abort: (...args) => abortUiTemplateUpdate(...args) },
+            buildConversationTurnSnapshot,
+            getLastAssistantMessage,
+            cloneForStorage
+        });
 
         const getAssistantTurnAtIndex = (index) => {
             const normalizedIndex = Math.max(0, Math.min(index, chatHistory.value.length - 1));
             return getConversationTurnAtIndex(normalizedIndex);
-        };
-
-        const buildUiTemplateStateAtTurn = (template, turn) => {
-            let state = cloneUiObject(inferInitialUiTemplateState(template));
-            const logs = Array.isArray(template.changeLog)
-                ? template.changeLog
-                    .filter(log => Number(log.turn || 0) <= turn)
-                    .sort((a, b) => (a.turn || 0) - (b.turn || 0) || (a.time || 0) - (b.time || 0))
-                : [];
-            logs.forEach(log => {
-                Object.entries(log.changes || {}).forEach(([key, change]) => {
-                    if (change && Object.prototype.hasOwnProperty.call(change, 'to')) {
-                        state = setUiTemplateValue(state, key, change.to);
-                    }
-                });
-            });
-            return state;
         };
 
         const UI_TEMPLATE_CONTEXT_OPEN_TAG = '<ui_template_state_context>';
@@ -3255,100 +3232,6 @@ const __app = createApp({
                 ...sections,
                 UI_TEMPLATE_CONTEXT_CLOSE_TAG
             ].join('\n');
-        };
-
-        const rebuildUiTemplateStateFromLogs = (template, remainingLogs, _allLogs) => {
-            let rebuilt = cloneUiObject(inferInitialUiTemplateState(template));
-            [...remainingLogs]
-                .sort((a, b) => (a.time || 0) - (b.time || 0))
-                .forEach(log => {
-                    Object.entries(log.changes || {}).forEach(([key, change]) => {
-                        if (change && Object.prototype.hasOwnProperty.call(change, 'to')) {
-                            rebuilt = setUiTemplateValue(rebuilt, key, change.to);
-                        }
-                    });
-                });
-            template.variableState = rebuilt;
-        };
-
-        const pruneUiTemplateChangesFromTurn = (turn) => {
-            if (!Number.isFinite(turn) || turn < 1) return { logs: 0, blocks: 0 };
-            let removedLogs = 0;
-            currentUiTemplates.value.forEach(template => {
-                const allLogs = Array.isArray(template.changeLog) ? template.changeLog : [];
-                const remainingLogs = allLogs.filter(log => (log.turn || 0) < turn);
-                removedLogs += allLogs.length - remainingLogs.length;
-                if (allLogs.length !== remainingLogs.length) {
-                    rebuildUiTemplateStateFromLogs(template, remainingLogs, allLogs);
-                    template.changeLog = remainingLogs;
-                }
-            });
-
-            let removedBlocks = 0;
-            const snapshot = buildConversationTurnSnapshot();
-            const blockMessageIndexes = new Set();
-            snapshot.turns.forEach(turnInfo => {
-                if ((turnInfo.turn || 0) < turn) return;
-                (turnInfo.sourceIndexes || []).forEach(sourceIndex => blockMessageIndexes.add(sourceIndex));
-            });
-            blockMessageIndexes.forEach(msgIndex => {
-                const msg = chatHistory.value[msgIndex];
-                if (msg?.role === 'assistant' && msg.uiTemplateBlocks) {
-                    delete msg.uiTemplateBlocks;
-                    removedBlocks++;
-                }
-            });
-
-            if (uiTemplateUpdateStatus.targetMessageId) {
-                const targetStillExists = chatHistory.value.some(msg => msg.id === uiTemplateUpdateStatus.targetMessageId);
-                if (!targetStillExists) {
-                    abortUiTemplateUpdate(uiTemplateUpdateStatus.targetMessageId);
-                }
-            }
-
-            return { logs: removedLogs, blocks: removedBlocks };
-        };
-
-        const resetUiTemplateRuntimeState = () => {
-            abortUiTemplateUpdate();
-            currentUiTemplates.value.forEach(template => {
-                template.variableState = cloneUiObject(template.initialVariableState || {});
-                template.changeLog = [];
-            });
-            saveGlobalUiTemplateRuntimeForCharacter();
-            chatHistory.value.forEach(msg => {
-                if (msg.uiTemplateBlocks) delete msg.uiTemplateBlocks;
-            });
-            markUiTemplateStatus('idle', '待命');
-        };
-
-        const getUiTemplateRuntimeKey = (char = currentCharacter.value) => {
-            if (!char?.uuid) return null;
-            return getStoryBranchScopeId(char.uuid, activeStoryBranchId.value);
-        };
-
-        const saveGlobalUiTemplateRuntimeForCharacter = (char = currentCharacter.value) => {
-            const key = getUiTemplateRuntimeKey(char);
-            if (!key) return;
-            ensureGlobalUiTemplates().forEach(template => {
-                if (!template.runtimeByCharacter || typeof template.runtimeByCharacter !== 'object') {
-                    template.runtimeByCharacter = {};
-                }
-                template.runtimeByCharacter[key] = {
-                    variableState: cloneUiObject(template.variableState || template.initialVariableState || {}),
-                    changeLog: Array.isArray(template.changeLog) ? JSON.parse(JSON.stringify(template.changeLog)) : []
-                };
-            });
-        };
-
-        const loadGlobalUiTemplateRuntimeForCharacter = (char = currentCharacter.value) => {
-            const key = getUiTemplateRuntimeKey(char);
-            ensureGlobalUiTemplates().forEach(template => {
-                const runtime = key && template.runtimeByCharacter ? template.runtimeByCharacter[key] : null;
-                template.variableState = cloneUiObject(runtime?.variableState || template.initialVariableState || {});
-                template.changeLog = Array.isArray(runtime?.changeLog) ? JSON.parse(JSON.stringify(runtime.changeLog)) : [];
-            });
-            markUiTemplateStatus('idle', '待命');
         };
 
         const { isCharacterFavorite, filteredCharacters, displayedCharacters, loadMoreCharacters } = characterState;
@@ -4567,45 +4450,6 @@ const __app = createApp({
             if (!pendingSwipeBase) return;
             pendingSwipeBase = null;
             console.warn(`[Swipe] Pending swipe base discarded on ${reason}`);
-        };
-
-        // Mirror of pruneUiTemplateChangesFromTurn's segment filter, but READ-only:
-        // extract the changeLog segment (turn >= turnIndex) without touching the live logs.
-        const extractUiTemplateTurnSegment = (turnIndex) => {
-            if (!Number.isFinite(turnIndex) || turnIndex < 1) return [];
-            const segment = [];
-            currentUiTemplates.value.forEach(template => {
-                (Array.isArray(template.changeLog) ? template.changeLog : [])
-                    .filter(log => (log.turn || 0) >= turnIndex)
-                    .forEach(log => segment.push({
-                        ...JSON.parse(JSON.stringify(log)),
-                        templateId: template.id
-                    }));
-            });
-            return segment;
-        };
-
-        // Swap a captured changeLog segment back in as a whole (design doc §9):
-        // replace the live tail segment (turn >= segmentTurn) with the given one,
-        // then rebuild every template's variable state from the resulting logs.
-        // When the target candidate carries no captured segment, fallbackTurn strips
-        // the live tail instead — "no segment" means "this candidate made no changes".
-        const swapUiTemplateTurn = (segment, fallbackTurn = null) => {
-            const entries = Array.isArray(segment) ? segment : [];
-            const segmentTurns = entries.map(log => Number(log.turn || 0)).filter(Number.isFinite);
-            const boundaryTurn = segmentTurns.length ? Math.min(...segmentTurns) : fallbackTurn;
-            currentUiTemplates.value.forEach(template => {
-                const allLogs = Array.isArray(template.changeLog) ? template.changeLog : [];
-                let remainingLogs = boundaryTurn === null || !Number.isFinite(boundaryTurn)
-                    ? allLogs
-                    : allLogs.filter(log => (log.turn || 0) < boundaryTurn);
-                const templateEntries = entries
-                    .filter(log => log.templateId === template.id)
-                    .map(({ templateId: _, ...log }) => log);
-                if (templateEntries.length) remainingLogs = [...remainingLogs, ...templateEntries];
-                rebuildUiTemplateStateFromLogs(template, remainingLogs, remainingLogs);
-                template.changeLog = remainingLogs;
-            });
         };
 
         // Swap the recentGenerationTimes record that belongs to a message id.
@@ -7241,32 +7085,6 @@ const __app = createApp({
             await saveClassicMemoriesNow();
             await saveMemoryLedgerNow(getCurrentChatStorageScopeId(), memoryLedger.value);
             return true;
-        };
-
-        const copyUiTemplateRuntimeForBranch = (parentScopeId, branchScopeId, forkTurn) => {
-            ensureGlobalUiTemplates().forEach(template => {
-                if (!template.runtimeByCharacter || typeof template.runtimeByCharacter !== 'object') {
-                    template.runtimeByCharacter = {};
-                }
-                const sourceRuntime = template.runtimeByCharacter[parentScopeId] || {
-                    variableState: template.variableState || template.initialVariableState || {},
-                    changeLog: Array.isArray(template.changeLog) ? JSON.parse(JSON.stringify(template.changeLog)) : []
-                };
-                if (Number.isFinite(forkTurn)) {
-                    const changeLog = Array.isArray(sourceRuntime.changeLog) ? sourceRuntime.changeLog : [];
-                    template.runtimeByCharacter[branchScopeId] = {
-                        variableState: buildUiTemplateStateAtTurn({ ...template, changeLog }, forkTurn),
-                        changeLog: cloneForStorage(changeLog.filter(log => Number(log?.turn || 0) <= forkTurn))
-                    };
-                } else {
-                    template.runtimeByCharacter[branchScopeId] = {
-                        variableState: cloneUiObject(sourceRuntime.variableState),
-                        changeLog: Array.isArray(sourceRuntime.changeLog)
-                            ? JSON.parse(JSON.stringify(sourceRuntime.changeLog))
-                            : []
-                    };
-                }
-            });
         };
 
         // Story branch creation lives in useStoryBranching (Phase 3.0); wired here

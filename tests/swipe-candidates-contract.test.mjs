@@ -11,6 +11,7 @@ import test from 'node:test';
 const read = (relativePath) => readFile(new URL(`../${relativePath}`, import.meta.url), 'utf8').then(s => s.replace(/\r\n/g, '\n'));
 
 const app = await read('src/modules/app.mjs');
+const runtimeSource = await read('src/composables/useUiTemplateRuntime.mjs');
 const swipeModule = await read('src/modules/swipe-candidates.mjs');
 const policy = await read('src/modules/runtime-policy.mjs');
 const cardOps = await read('src/composables/useCardOperations.mjs');
@@ -167,10 +168,10 @@ test('activateCandidate: lazy-capture four-piece + whole-segment swap + timing +
     assert.ok(fn.includes("showToast('切换失败：'"), 'failure toast');
     assert.ok(fn.includes('restoreLastMessage(previousTail);'), 'last-message rollback on failure');
     assert.ok(fn.includes('if (isConversationBusy.value) return;'), 'busy guard');
-    // helpers exist
-    assert.ok(app.includes('const extractUiTemplateTurnSegment = (turnIndex) => {'));
-    assert.ok(app.includes('const swapUiTemplateTurn = (segment, fallbackTurn = null) => {'));
-    assert.ok(app.includes('rebuildUiTemplateStateFromLogs(template, remainingLogs, remainingLogs);'), 'variable state rebuilt after segment swap');
+    // helpers exist (C8 moved the segment pair to useUiTemplateRuntime)
+    assert.ok(runtimeSource.includes('const extractUiTemplateTurnSegment = (turnIndex) => {'));
+    assert.ok(runtimeSource.includes('const swapUiTemplateTurn = (segment, fallbackTurn = null) => {'));
+    assert.ok(runtimeSource.includes('rebuildUiTemplateStateFromLogs(template, remainingLogs, remainingLogs);'), 'variable state rebuilt after segment swap');
     assert.ok(app.includes('const restoreLastMessage = (tailSnapshot) => {'));
 });
 
