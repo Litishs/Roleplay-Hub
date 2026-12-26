@@ -462,11 +462,12 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-26 (arch slimming C8): app.mjs 9350 → 9168 (−182) — the per-turn runtime ledger (attach, state-at-turn, log rebuild, turn prune, clear-chat reset, the branch-scoped runtime store, the swipe turn-segment pair and the branch copy) moved to useUiTemplateRuntime.mjs (9 deps; the C7 products ride a library domain object and the pipeline wiring a pipeline domain object).
 // 2026-12-26 (arch slimming C7): app.mjs 9504 → 9350 (−154) — the UI template library (the global list ref, the editing dialog state, the settings flag, the ensure/normalize helpers, the merged read models, the editor CRUD and the render/click helpers) moved to useUiTemplateState.mjs (5 deps; saveData/showToast/confirmAction late-bound).
 // 2026-12-26 (arch slimming C9): app.mjs 9168 → 9051 (−117) — the main-model update chain (the <ui_template_updates> tag constants, the block stripper, the update instruction builder, the sub-model context-injection system prompt and the inline applier) moved to useUiTemplateMainModelUpdates.mjs (8 deps; the C7 products ride a library key, the C8 runtime products a runtime domain object, and the pipeline mark/fail late-bound wrappers).
-const APP_MJS_LOW_WATER_MARK = 9051;
+// 2026-12-26 (default avatar vs the media store): app.mjs 9051 → 9049 (−2) — the avatar media writer moved into avatar-media.mjs (the placeholder is never written, stored copies go back to the constant at load); the creation call and the load-time restore replace the five-line inline writer.
+const APP_MJS_LOW_WATER_MARK = 9049;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 9051],
+    ['src/modules/app.mjs', 9049],
     ['assets/css/styles.css', 7027],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -501,7 +502,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 9051],
+        ['src/modules/app.mjs', 9049],
         ['assets/css/styles.css', 7027],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
