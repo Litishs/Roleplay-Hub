@@ -134,7 +134,8 @@ const composableFiles = [
     'src/composables/useTokenUsage.mjs',
     'src/composables/useProviderBalance.mjs',
     'src/composables/useUiTemplateState.mjs',
-    'src/composables/useUiTemplateRuntime.mjs'
+    'src/composables/useUiTemplateRuntime.mjs',
+    'src/composables/useUiTemplateMainModelUpdates.mjs'
 ];
 
 for (const file of composableFiles) {

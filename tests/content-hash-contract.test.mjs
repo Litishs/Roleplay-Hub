@@ -4,7 +4,8 @@
 // covers.h hashes and the summarizeBatch input. These locks keep the
 // definition deterministic (v6 design doc §16 risk 4): state-dependent
 // strippers must never enter it, the UI-template regexes must match the
-// app.mjs copies, and hashing must stay synchronous + stable.
+// main-model updates composable copies (moved out of app.mjs in C9), and
+// hashing must stay synchronous + stable.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -20,6 +21,9 @@ const [app, hashModule] = await Promise.all([
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/content-hash.mjs', import.meta.url), 'utf8')
 ]);
+// C9 (arch slimming) moved the strip regexes to the main-model updates
+// composable; the parity pin reads that source now.
+const mainModelUpdatesModule = await readFile(new URL('../src/composables/useUiTemplateMainModelUpdates.mjs', import.meta.url), 'utf8');
 
 test('content hash: canonical text keeps main + sys and drops CoT', () => {
     const canonical = canonicalMemoryText('<cot>思维链内容</cot>正文内容\n\n[系统指令:\n规则甲]');
@@ -55,12 +59,12 @@ test('content hash: canonical definition is setting-independent', () => {
     assert.ok(importLine.includes('stripUiTemplateContextInjection'));
 });
 
-test('content hash: UI-template strip regexes match the app.mjs copies', () => {
-    // app.mjs keeps its own strip function (used by send/display paths);
-    // the canonical definition must not drift from it.
-    assert.ok(app.includes('<ui_template_updates\\b[^>]*>[\\s\\S]*?<\\/ui_template_updates>'));
+test('content hash: UI-template strip regexes match the main-model updates composable copies', () => {
+    // app.mjs's strip function moved to useUiTemplateMainModelUpdates (C9,
+    // used by send/display paths); the canonical definition must not drift.
+    assert.ok(mainModelUpdatesModule.includes('<ui_template_updates\\b[^>]*>[\\s\\S]*?<\\/ui_template_updates>'));
     assert.ok(hashModule.includes('<ui_template_updates\\b[^>]*>[\\s\\S]*?<\\/ui_template_updates>'));
-    assert.ok(app.includes('<ui_template_updates\\b[^>]*>[\\s\\S]*$'));
+    assert.ok(mainModelUpdatesModule.includes('<ui_template_updates\\b[^>]*>[\\s\\S]*$'));
     assert.ok(hashModule.includes('<ui_template_updates\\b[^>]*>[\\s\\S]*$'));
 });
 
