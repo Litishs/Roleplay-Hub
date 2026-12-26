@@ -166,6 +166,7 @@ import { useTemplateRenderer } from '../composables/useTemplateRenderer.mjs';
 import { useStatusDock } from '../composables/useStatusDock.mjs';
 import { useCardOperations } from '../composables/useCardOperations.mjs';
 import { useUiTemplatePipeline } from '../composables/useUiTemplatePipeline.mjs';
+import { useUiTemplateState } from '../composables/useUiTemplateState.mjs';
 import { useActiveToolPipeline } from '../composables/useActiveToolPipeline.mjs';
 import { useActiveTools } from '../composables/useActiveTools.mjs';
 import { useDataLoader } from '../composables/useDataLoader.mjs';
@@ -182,7 +183,7 @@ import { useTokenUsage } from '../composables/useTokenUsage.mjs';
 import { useTts } from '../composables/useTts.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
-import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, indentXmlText, isDesktopSidebarViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stringifyUiSchema, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
+import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, indentXmlText, isDesktopSidebarViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, normalizeMemoryFactPayload, parseMemoryToolTurnRange, trimMemoryText } from './memory-utils.mjs';
 import { normalizeWorldInfoEntry as normalizeWorldInfoEntryModule, parseWorldInfoKeysText } from './world-info-normalize.mjs';
@@ -1339,10 +1340,6 @@ const __app = createApp({
             imageStyleOptions, imageModelOptions, availableImageStyleOptions, imageSizeOptions, imageGenCountOptions,
             getImageModelName, v5UnsupportedImageStyles
         } = settingsState;
-        const uiTemplatePlacementOptions = [
-            { value: 'top', label: '对话顶部' },
-            { value: 'bottom', label: '对话底部' }
-        ];
         const { worldInfoPositionOptions } = worldInfoState;
         const presetRoleDisplayLabels = {
             system: '系统',
@@ -1602,7 +1599,24 @@ const __app = createApp({
         };
 
         const { globalWorldInfo, worldInfo } = worldInfoState;
-        const globalUiTemplates = ref([]);
+        // UI template library state and CRUD live in useUiTemplateState (arch
+        // slimming C7); created here because saveData and the auto-save watcher
+        // below read globalUiTemplates at setup time. saveData / showToast /
+        // confirmAction are declared later in setup, so they pass late-bound
+        // wrappers (C5 pattern) that only resolve when an editor action runs.
+        const {
+            globalUiTemplates, showUiTemplateSettings, editingUiTemplate, currentUiTemplates, activeUiTemplates,
+            ensureCurrentUiTemplates, ensureGlobalUiTemplates,
+            createUiTemplate, editUiTemplate, saveUiTemplate, deleteUiTemplate,
+            renderEditingUiTemplatePreview, renderUiTemplateHtml, handleUiTemplateClick,
+            normalizeCharacterUiTemplates, formatUiTemplateChangeValue, uiTemplatePlacementOptions
+        } = useUiTemplateState({
+            currentCharacter,
+            showUiTemplateEditor,
+            saveData: (...args) => saveData(...args),
+            showToast: (...args) => showToast(...args),
+            confirmAction: (...args) => confirmAction(...args)
+        });
         const { recentGenerationTimes, currentWaitTime, waitHint, estimatedGenerationTime } = chatState;
 
         // --- Memory System State (moved to src/composables/useMemorySystem.mjs) ---
@@ -1759,13 +1773,11 @@ const __app = createApp({
         const { showWorldInfoSettings } = worldInfoState;
         const { showMemorySettings } = memorySystemState;
         const { settingsHelpTopic } = settingsState;
-        const showUiTemplateSettings = ref(false);
         const { worldInfoSettings } = worldInfoState;
 
         // Editing States
         const { editingCharacter, editorTab, isBatchDeleteMode, selectedCharacterIndices } = characterState;
         const editingPreset = reactive({ id: undefined, data: {} });
-        const editingUiTemplate = reactive({ id: undefined, data: {}, tab: 'history' });
         const editingRegex = reactive({ id: undefined, data: {} });
         const { editingWorldInfo, worldInfoKeysText } = worldInfoState;
 
@@ -2870,49 +2882,14 @@ const __app = createApp({
         }
         const {
             cloneUiObject,
-            stripUiTemplateCodeFence,
             inferInitialUiTemplateState,
             normalizeUiTemplate,
             setUiTemplateValue,
-            stringifyUiTemplateValue,
-            renderUiTemplateString,
             parseUiTemplateUpdateJson,
             normalizeUiTemplateUpdateList,
             applyUiTemplateUpdateListToTemplate,
-            analyzeUiTemplateScriptRisk,
             hasUiTemplateScripts
         } = uiTemplateEngine || {};
-
-        const ensureCurrentUiTemplates = () => {
-            if (!currentCharacter.value) return [];
-            if (!Array.isArray(currentCharacter.value.uiTemplates)) currentCharacter.value.uiTemplates = [];
-            if (currentCharacter.value.uiTemplates.some(template => template.scope !== 'character' || !template.id)) {
-                currentCharacter.value.uiTemplates = currentCharacter.value.uiTemplates.map(template => normalizeUiTemplate({ ...template, scope: 'character' }));
-            }
-            return currentCharacter.value.uiTemplates;
-        };
-
-        const ensureGlobalUiTemplates = () => {
-            if ((globalUiTemplates.value || []).some(template => template.scope !== 'global' || !template.id)) {
-                globalUiTemplates.value = globalUiTemplates.value.map(template => normalizeUiTemplate({ ...template, scope: 'global' }));
-            }
-            return globalUiTemplates.value;
-        };
-
-        const getUiTemplateListByScope = (scope) => scope === 'global' ? ensureGlobalUiTemplates() : ensureCurrentUiTemplates();
-
-        const currentUiTemplates = computed(() => [
-            ...ensureGlobalUiTemplates(),
-            ...ensureCurrentUiTemplates()
-        ].map((template, index) => ({ template, index }))
-            .sort((a, b) => (Number(b.template.order) || 0) - (Number(a.template.order) || 0) || a.index - b.index)
-            .map(item => item.template));
-        const activeUiTemplates = computed(() => currentUiTemplates.value.filter(t => t.enabled !== false));
-
-        const formatUiTemplateChangeValue = (value) => {
-            const text = stringifyUiTemplateValue(value);
-            return text === '' ? '空' : text;
-        };
 
         // 角色卡 HTML 在这个 sandbox 下执行。刻意不含 allow-same-origin：srcdoc 文档
         // 本来会继承父文档的源，配上 allow-scripts 等于完全没有隔离——卡片脚本能读到
@@ -3045,23 +3022,6 @@ const __app = createApp({
             }
         };
 
-        const renderUiTemplateHtml = (template) => {
-            if (!template || !template.htmlTemplate) return '';
-            const variables = template.variableState || {};
-            return renderUiTemplateString(stripUiTemplateCodeFence(template.htmlTemplate), variables);
-        };
-
-        const handleUiTemplateClick = (event) => {
-            const path = event.composedPath ? event.composedPath() : [event.target];
-            const trigger = path.find(node => node?.getAttribute?.('data-slash')) || event.target?.closest?.('[data-slash]');
-            if (!trigger) return;
-            const command = trigger.getAttribute('data-slash');
-            if (!command) return;
-            event.preventDefault();
-            event.stopPropagation();
-            window.triggerSlash(command);
-        };
-
         // 消息正文（v-html 渲染的 markdown）里的 data-slash 按钮。正文里的内联 on* 处理器
         // 已被 useTemplateRenderer 收走并改写成 data-slash，需要在这里补上委托，否则那些
         // 历史卡片的交互按钮会变成死按钮。
@@ -3114,20 +3074,6 @@ const __app = createApp({
             if (refs.length) memoryCitationRefs.value = refs;
         };
 
-        const renderEditingUiTemplatePreview = () => {
-            let variableState = editingUiTemplate.data.previewVariableState || {};
-            try {
-                variableState = JSON.parse(editingUiTemplate.data.variableStateText || '{}');
-            } catch (e) {
-                // 预览里 JSON 写错时，先沿用打开弹窗时的变量，避免整个弹窗空掉。
-            }
-            return renderUiTemplateHtml({
-                htmlTemplate: editingUiTemplate.data.htmlTemplate,
-                variableState
-            });
-        };
-
-        
         const getLastAssistantMessage = () => [...chatHistory.value].reverse().find(msg => msg && msg.role === 'assistant');
 
         const UI_TEMPLATE_UPDATES_OPEN_TAG = '<ui_template_updates>';
@@ -6953,100 +6899,6 @@ const __app = createApp({
             if (enabled && _initComplete) nextTick(() => startAutomaticMemoryPatrol());
         });
 
-        // Character Management
-        const createUiTemplate = () => {
-            editingUiTemplate.id = undefined;
-            editingUiTemplate.tab = 'edit';
-            const data = normalizeUiTemplate({ scope: currentCharacter.value ? 'character' : 'global' });
-            editingUiTemplate.data = {
-                ...data,
-                previewVariableState: cloneUiObject(data.initialVariableState || data.variableState),
-                variableStateText: JSON.stringify(data.initialVariableState || data.variableState, null, 2),
-                variableSchemaText: stringifyUiSchema(data.variableSchema)
-            };
-            showUiTemplateEditor.value = true;
-        };
-
-        const editUiTemplate = (index) => {
-            const template = currentUiTemplates.value[index];
-            if (!template) return;
-            editingUiTemplate.id = template.id;
-            editingUiTemplate.tab = 'history';
-            const data = normalizeUiTemplate(JSON.parse(JSON.stringify(template)));
-            editingUiTemplate.data = {
-                ...data,
-                previewVariableState: cloneUiObject(data.initialVariableState || data.variableState),
-                variableStateText: JSON.stringify(data.initialVariableState || data.variableState || {}, null, 2),
-                variableSchemaText: stringifyUiSchema(data.variableSchema)
-            };
-            showUiTemplateEditor.value = true;
-        };
-
-        const saveUiTemplate = () => {
-            if (!currentCharacter.value && editingUiTemplate.data.scope !== 'global') return;
-            let initialVariableState = {};
-            try {
-                initialVariableState = JSON.parse(editingUiTemplate.data.variableStateText || '{}');
-            } catch (e) {
-                showToast('变量 JSON 格式不正确', 'error');
-                return;
-            }
-            let variableSchema = '';
-            const schemaText = (editingUiTemplate.data.variableSchemaText || '').trim();
-            if (schemaText) {
-                try {
-                    variableSchema = JSON.parse(schemaText);
-                } catch (e) {
-                    variableSchema = schemaText;
-                }
-            }
-            const existingTemplate = editingUiTemplate.id !== undefined ? currentUiTemplates.value.find(template => template.id === editingUiTemplate.id) : null;
-            const runtimeVariableState = existingTemplate ? cloneUiObject(existingTemplate.variableState || initialVariableState) : initialVariableState;
-            const template = normalizeUiTemplate({
-                ...editingUiTemplate.data,
-                initialVariableState,
-                variableState: runtimeVariableState,
-                variableSchema
-            });
-            delete template.variableStateText;
-            delete template.variableSchemaText;
-            delete template.previewVariableState;
-            if (editingUiTemplate.id !== undefined) {
-                const oldScope = existingTemplate?.scope || 'character';
-                const oldList = getUiTemplateListByScope(oldScope);
-                const oldIndex = oldList.findIndex(item => item.id === editingUiTemplate.id);
-                if (oldIndex !== -1) oldList.splice(oldIndex, 1);
-            }
-            const list = getUiTemplateListByScope(template.scope);
-            const targetIndex = list.findIndex(item => item.id === template.id);
-            if (targetIndex !== -1) {
-                list[targetIndex] = template;
-            } else {
-                list.push(template);
-            }
-            showUiTemplateEditor.value = false;
-            saveData();
-            const scriptRisk = analyzeUiTemplateScriptRisk(template.htmlTemplate);
-            showToast(
-                scriptRisk.risky
-                    ? 'UI模板已保存（含可执行脚本，请确认来源可信）'
-                    : 'UI模板已保存',
-                scriptRisk.risky ? 'warning' : 'success',
-                4000
-            );
-        };
-
-        const deleteUiTemplate = (index) => {
-            confirmAction('确定要删除这个UI模板吗？此操作无法撤销。', () => {
-                const template = currentUiTemplates.value[index];
-                const list = getUiTemplateListByScope(template?.scope);
-                const targetIndex = list.findIndex(item => item.id === template?.id);
-                if (targetIndex !== -1) list.splice(targetIndex, 1);
-                saveData();
-                showToast('UI模板已删除', 'success');
-            });
-        };
-
         // Image-gen special rule injection lives in useSpecialRules (Phase 3.0).
         const { enforceSpecialRules } = useSpecialRules({
             settings,
@@ -7651,12 +7503,6 @@ const __app = createApp({
         // Late-bound to the system entry list app.mjs owns; the shape itself
         // lives in world-info-normalize.mjs.
         const normalizeWorldInfoEntry = (entry) => normalizeWorldInfoEntryModule(entry, systemWorldInfoNames);
-
-        const normalizeCharacterUiTemplates = (char) => {
-            char.uiTemplates = Array.isArray(char.uiTemplates)
-                ? char.uiTemplates.map(template => normalizeUiTemplate({ ...template, scope: 'character' }))
-                : [];
-        };
 
         // Startup data loading lives in useDataLoader (Phase 3.0); wired here
         // after its last dep (normalizeCharacterUiTemplates, above) is defined.
