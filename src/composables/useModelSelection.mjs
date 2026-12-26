@@ -1,16 +1,21 @@
-// useModelSelection — model list fetching and selection (arch slimming C6;
-// moved verbatim from app.mjs setup()). Reads providerConfig (arch slimming
-// C5) for provider names, keys and endpoints; the model browser state
-// (modelsLoading / availableModels / providerModels / the tag and search
-// refs) stays in useApiConfig and reaches this factory through
+// useModelSelection — model selection over the persisted pool, plus the
+// /models catalogue fetch (arch slimming C6; moved verbatim from app.mjs
+// setup(), pool-based since 2026-12-26).
+//
+// The pickers list settings.modelPool through the pool computeds below and
+// never touch the network. The /models catalogue (providerModels) is a cache
+// that only the "add model" sheet reads. The model browser state
+// (modelsLoading / availableModels / providerModels / the provider tag and
+// search refs) stays in useApiConfig and reaches this factory through
 // apiConfigState, so the moved bodies keep their names.
 import { computed } from 'vue';
 import { recordModelWindows } from '../modules/model-context-window.mjs';
+import { listPoolModels } from '../modules/model-pool.mjs';
 
 export function useModelSelection({ settings, DEFAULT_API_PROVIDER_ID, memorySettings, apiConfigState, uiState, showToast, providerConfig }) {
     const { getProviderDisplayName, isValidChatProviderId, syncApiKeyInput, getApiEndpoint, getChatProvider } = providerConfig;
     const { showModelSelector, showChatModelSelector, modelSelectionTarget } = uiState;
-    const { currentModelMode, modelsLoading, availableModels, providerModels, activeProviderTag, activeModelTag, modelSearchQuery, popularModelFamilies, apiProviderOptions, customApiProviderOptions, getApiProviderById, isCustomApiProviderId, readCustomProviderUrl } = apiConfigState;
+    const { modelsLoading, availableModels, providerModels, activeProviderTag, modelSearchQuery, addedProviderOptions, getApiProviderById, isCustomApiProviderId, readCustomProviderUrl } = apiConfigState;
 
     let _modelListProviderId = '';
     const fetchModelsForProvider = async (providerId, options = {}) => {
@@ -55,8 +60,10 @@ export function useModelSelection({ settings, DEFAULT_API_PROVIDER_ID, memorySet
             modelsLoading.value = false;
         }
     };
+    // Only providers on the list are probed: a built-in that was never added
+    // has nothing to offer even if a stale key survived.
     const fetchAllConfiguredProviderModels = () => {
-        const providerIds = [...apiProviderOptions, ...customApiProviderOptions.value]
+        const providerIds = addedProviderOptions.value
             .map(provider => provider.id)
             .filter(id => settings.apiProviderKeys && String(settings.apiProviderKeys[id] || '').trim());
         if (providerIds.length === 0) {
@@ -84,6 +91,11 @@ export function useModelSelection({ settings, DEFAULT_API_PROVIDER_ID, memorySet
             const data = await response.json();
             availableModels.value = data.data || [];
             _modelListProviderId = settings.apiProviderId || DEFAULT_API_PROVIDER_ID;
+            // Same window sweep as the per-provider fetch (M5-D1).
+            if (!settings.modelContextWindows || typeof settings.modelContextWindows !== 'object') {
+                settings.modelContextWindows = {};
+            }
+            recordModelWindows(settings.modelContextWindows, _modelListProviderId, data.data || []);
             if (isManual) showToast(`成功获取 ${availableModels.value.length} 个模型`, 'success');
         } catch (error) {
             console.error(error);
@@ -95,91 +107,16 @@ export function useModelSelection({ settings, DEFAULT_API_PROVIDER_ID, memorySet
         }
     };
 
-    // 旧版 Web 端存储可能只保留了预设模型，未同步当前聊天模型。
-    // 解析时优先保留用户当前选择；为空时按预设顺序回退，避免请求提交空 model。
-    const resolveChatModel = () => [
-        settings.model,
-        settings.qualityModel,
-        settings.balancedModel,
-        settings.fastModel
-    ].map(model => String(model || '').trim()).find(Boolean) || '';
-    const syncChatModelFromPresets = () => {
-        const model = resolveChatModel();
-        if (model && settings.model !== model) settings.model = model;
-        return model;
-    };
+    // The chat model is one (provider, model) pair since the pool replaced
+    // the slots; the two helpers keep their names for the existing callers.
+    const resolveChatModel = () => String(settings.model || '').trim();
+    const syncChatModelFromPresets = () => resolveChatModel();
 
-    const modelMode = computed({
-        get: () => {
-            return currentModelMode.value;
-        },
-        set: (val) => {
-            currentModelMode.value = val;
-            if (val === 'fast') {
-                settings.model = settings.fastModel;
-            } else if (val === 'balanced') {
-                settings.model = settings.balancedModel;
-            } else {
-                settings.model = settings.qualityModel;
-            }
-            showModelSelector.value = false;
-            showChatModelSelector.value = false;
-        }
-    });
-
-    // Inline control panel: three chat model slots derived from settings.
-    // Each slot carries its own provider binding (2026-09-06): switching
-    // slots swaps both the model and the chat provider, so a slot can jump
-    // between e.g. DeepSeek and a LAN server in one tap.  A slot recorded
-    // before this change has providerId '' and keeps the legacy behavior
-    // (model switch only, provider unchanged).
-    const chatModelSlots = computed(() => [
-        { mode: 'quality', model: settings.qualityModel || '', providerId: settings.qualityModelProvider || '', providerLabel: getProviderDisplayName(settings.qualityModelProvider) },
-        { mode: 'balanced', model: settings.balancedModel || '', providerId: settings.balancedModelProvider || '', providerLabel: getProviderDisplayName(settings.balancedModelProvider) },
-        { mode: 'fast', model: settings.fastModel || '', providerId: settings.fastModelProvider || '', providerLabel: getProviderDisplayName(settings.fastModelProvider) },
-    ]);
-    const selectChatModelSlot = (slot) => {
-        if (!slot || !slot.model) return;
-        modelMode.value = slot.mode;
-        if (isValidChatProviderId(slot.providerId)) {
-            settings.chatProviderId = slot.providerId;
-        }
-    };
-
-    const modelTags = computed(() => {
-        const counts = { all: allProviderModels.value.length, other: 0 };
-        const tags = new Set();
-
-        allProviderModels.value.forEach(m => {
-            const id = m.id.toLowerCase();
-            let found = false;
-            for (const family of popularModelFamilies) {
-                if (id.includes(family)) {
-                    tags.add(family);
-                    counts[family] = (counts[family] || 0) + 1;
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                counts.other++;
-            }
-        });
-        const result = [{ name: 'all', count: counts.all }];
-        Array.from(tags).sort().forEach(t => result.push({ name: t, count: counts[t] }));
-        if (counts.other > 0) result.push({ name: 'other', count: counts.other });
-        return result;
-    });
-
-    const allProviderModels = computed(() => {
-        const output = [];
-        Object.entries(providerModels).forEach(([providerId, models]) => {
-            (Array.isArray(models) ? models : []).forEach(model => {
-                output.push({ ...model, _providerId: providerId });
-            });
-        });
-        return output;
-    });
+    // --- The pool, shaped for the pickers ---
+    // One row per enabled entry in pool order; `_providerId` is the key the
+    // model selector template and its row keys already read.
+    const allProviderModels = computed(() => listPoolModels(settings)
+        .map(entry => ({ ...entry, _providerId: entry.providerId })));
 
     const providerTags = computed(() => {
         const counts = {};
@@ -203,35 +140,23 @@ export function useModelSelection({ settings, DEFAULT_API_PROVIDER_ID, memorySet
             result = result.filter(m => m._providerId === activeProviderTag.value);
         }
 
-        if (activeModelTag.value && activeModelTag.value !== 'all') {
-            if (activeModelTag.value === 'other') {
-                result = result.filter(m => {
-                    const id = m.id.toLowerCase();
-                    return !popularModelFamilies.some(family => id.includes(family));
-                });
-            } else {
-                result = result.filter(m => m.id.toLowerCase().includes(activeModelTag.value));
-            }
-        }
-
         const searchQuery = modelSearchQuery.value;
         if (searchQuery) {
             const query = searchQuery.toLowerCase();
-            result = result.filter(m => m.id.toLowerCase().includes(query));
+            result = result.filter(m => m.id.toLowerCase().includes(query) || String(m.alias || '').toLowerCase().includes(query));
         }
 
-        return result.sort((a, b) => {
-            const providerDiff = String(a._providerId).localeCompare(String(b._providerId));
-            if (providerDiff !== 0) return providerDiff;
-            return a.id.localeCompare(b.id);
-        });
+        return result;
     });
 
+    // Opening a picker is a pure read of the pool: no network, no loading
+    // state. A provider whose catalogue is wanted asks for it explicitly
+    // (fetchModelsForProvider) from the "add model" sheet.
     const openModelSelector = (target) => {
         modelSelectionTarget.value = target;
         showModelSelector.value = true;
         activeProviderTag.value = 'all';
-        fetchAllConfiguredProviderModels();
+        modelSearchQuery.value = '';
     };
 
     const selectModel = (modelId, providerId = '') => {
@@ -243,75 +168,41 @@ export function useModelSelection({ settings, DEFAULT_API_PROVIDER_ID, memorySet
             return;
         }
         if (modelSelectionTarget.value === 'visionModel') {
-            // Vision model rides the chat request path (upstream parity):
-            // picking one must NOT rebind the chat provider or a slot.
+            // Vision binds to a (provider, model) pair (2026-12-26): the call
+            // goes to that provider, not to the chat one. An invalid provider
+            // falls back to the legacy "rides the chat provider" binding.
             settings.visionModel = modelId;
+            settings.visionModelProvider = isValidChatProviderId(selectedProviderId) ? selectedProviderId : '';
             showModelSelector.value = false;
             return;
         }
 
         settings[modelSelectionTarget.value] = modelId;
         if (selectedProviderId) settings.chatProviderId = selectedProviderId;
-        // Slot targets remember their provider so the quick-settings panel
-        // can swap provider+model together (see selectChatModelSlot).
-        const slotProviderTargets = {
-            qualityModel: 'qualityModelProvider',
-            balancedModel: 'balancedModelProvider',
-            fastModel: 'fastModelProvider'
-        };
-        if (slotProviderTargets[modelSelectionTarget.value] && selectedProviderId) {
-            settings[slotProviderTargets[modelSelectionTarget.value]] = selectedProviderId;
-        }
-
-        if (
-            (modelSelectionTarget.value === 'qualityModel' && currentModelMode.value === 'quality') ||
-            (modelSelectionTarget.value === 'balancedModel' && currentModelMode.value === 'balanced') ||
-            (modelSelectionTarget.value === 'fastModel' && currentModelMode.value === 'fast')
-        ) {
-            settings.model = modelId;
-        }
-
         showModelSelector.value = false;
     };
 
-    // 槽位批量写入（quickModels 模式关闭弹窗时调用）；slotProviders 可选，
-    // 与 slotModels 一一对应（空串=该槽位不绑定供应商，保持现状）。
-    const selectQuickModels = (slotModels, slotProviders = []) => {
-        settings.qualityModel = slotModels[0] || '';
-        settings.balancedModel = slotModels[1] || '';
-        settings.fastModel = slotModels[2] || '';
-        const slotProviderKeys = ['qualityModelProvider', 'balancedModelProvider', 'fastModelProvider'];
-        slotProviderKeys.forEach((key, idx) => {
-            const providerId = String(slotProviders?.[idx] || '').trim();
-            if (providerId) settings[key] = providerId;
-        });
-        // 自动切到第一个非空槽位（modelMode setter 会同步 settings.model）
-        const nonEmptyIdx = slotModels.findIndex(m => m);
-        if (nonEmptyIdx >= 0) {
-            const modeMap = ['quality', 'balanced', 'fast'];
-            modelMode.value = modeMap[nonEmptyIdx];
-            const boundProviderId = String(slotProviders?.[nonEmptyIdx] || '').trim();
-            if (isValidChatProviderId(boundProviderId)) {
-                settings.chatProviderId = boundProviderId;
-            }
-        } else {
-            settings.model = '';
-        }
+    // Composer picker (三级菜单): switch the chat model and its provider in
+    // one go. Nothing happens for a pair the pool would not list.
+    const selectChatModel = (providerId, modelId) => {
+        const model = String(modelId || '').trim();
+        const provider = String(providerId || '').trim();
+        if (!model || !isValidChatProviderId(provider)) return false;
+        settings.model = model;
+        settings.chatProviderId = provider;
+        showChatModelSelector.value = false;
+        return true;
     };
 
     return {
         resolveChatModel,
         syncChatModelFromPresets,
-        modelMode,
-        chatModelSlots,
-        selectChatModelSlot,
-        modelTags,
         allProviderModels,
         providerTags,
         filteredModels,
         openModelSelector,
         selectModel,
-        selectQuickModels,
+        selectChatModel,
         fetchModels,
         fetchAllConfiguredProviderModels,
         fetchModelsForProvider,

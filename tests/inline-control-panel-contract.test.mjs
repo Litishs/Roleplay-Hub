@@ -50,30 +50,32 @@ test('MessageInput hosts the inline quick-settings panel bound to existing setti
   assert.match(messageInput, /v-model="settings\.immersiveMode"[\s\S]*?settings-toggle--compact settings-toggle--solid/);
 });
 
-test('app.mjs defines and exposes chatModelSlots and selectChatModelSlot', async () => {
+test('app.mjs exposes selectChatModel for the composer picker (the slot pair is retired)', async () => {
   const source = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
   // The provider glue moved here in arch slimming C5.
   const providerConfig = await readFile(new URL('../src/composables/useProviderConfig.mjs', import.meta.url), 'utf8');
   // The model selection glue moved here in arch slimming C6.
   const modelSelection = await readFile(new URL('../src/composables/useModelSelection.mjs', import.meta.url), 'utf8');
 
-  // Slots derived from the three configured slot models, each carrying its
-  // bound chat provider (2026-09-06: slots swap provider+model together)
-  assert.match(modelSelection, /const chatModelSlots = computed\(\(\) => \[[\s\S]*?mode: 'quality', model: settings\.qualityModel \|\| '', providerId: settings\.qualityModelProvider \|\| ''[\s\S]*?mode: 'balanced', model: settings\.balancedModel \|\| '', providerId: settings\.balancedModelProvider \|\| ''[\s\S]*?mode: 'fast', model: settings\.fastModel \|\| '', providerId: settings\.fastModelProvider \|\| ''[\s\S]*?\]\);/);
+  // 2026-12-26: the three slots became the model pool. The composer picker
+  // binds the chat model and its provider in one call; nothing switches a
+  // mode any more.
+  assert.match(modelSelection, /const selectChatModel = \(providerId, modelId\) => \{/);
+  assert.match(modelSelection, /if \(!model \|\| !isValidChatProviderId\(provider\)\) return false;\s*settings\.model = model;\s*settings\.chatProviderId = provider;/);
+  assert.doesNotMatch(modelSelection, /chatModelSlots|selectChatModelSlot|modelMode/);
 
-  // Selection delegates to modelMode, whose setter syncs settings.model, and
-  // rebinds chatProviderId when the slot carries a valid provider binding
-  assert.match(modelSelection, /const selectChatModelSlot = \(slot\) => \{\s*if \(!slot \|\| !slot\.model\) return;\s*modelMode\.value = slot\.mode;\s*if \(isValidChatProviderId\(slot\.providerId\)\) \{\s*settings\.chatProviderId = slot\.providerId;\s*\}\s*\};/);
-
-  // Slot provider bindings are only written for known provider ids
+  // Bindings are only written for known provider ids
   assert.match(providerConfig, /const isValidChatProviderId = \(providerId\) => \{/);
 
-  // Exposed to appContext so MessageInput.vue (full ctx passthrough) can use them
-  assert.match(source, /modelMode, chatModelSlots, selectChatModelSlot, reasoningEffortSlider, reasoningEffortLabel, latestMainTokenUsage, showNoMemoryNeededModal/);
+  // Exposed to appContext so the composer picker can use it
+  assert.match(source, /fetchModels, selectModel, selectChatModel, sendMessage/);
 });
 
-test('slot provider bindings persist in settings state', async () => {
+test('the model pool and the vision provider binding persist in settings state', async () => {
   const settingsState = await readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8');
-  assert.match(settingsState, /qualityModelProvider: '',[^\n]*\n\s*balancedModelProvider: '',\s*fastModelProvider: ''/,
-      "the three slot provider fields default to '' (legacy slots = model-only)");
+  assert.match(settingsState, /modelPool: \{\},\s*\n\s*modelPoolVersion: 0/,
+      'the pool rides the settings reactive and migrates once');
+  assert.match(settingsState, /visionModelProvider: '',/,
+      "the vision provider binding defaults to '' (legacy: rides the chat provider)");
+  assert.doesNotMatch(settingsState, /qualityModelProvider|fastModelProvider/);
 });

@@ -17,8 +17,9 @@ function build({ settingsOverrides = {}, fetchImpl = null } = {}) {
         apiUrl: DEEPSEEK_URL,
         apiKey: '',
         apiProviderKeys: {},
-        model: '', qualityModel: '', balancedModel: '', fastModel: '',
-        chatProviderId: '', qualityModelProvider: '', balancedModelProvider: '', fastModelProvider: '',
+        model: '',
+        chatProviderId: '', visionModel: '', visionModelProvider: '', uiTemplateModel: '',
+        modelPool: {}, addedApiProviders: ['deepseek'],
         modelContextWindows: {},
         autoFetchModels: true,
         customApiProviders: [],
@@ -145,18 +146,6 @@ test('fetchModels probes the editing provider and toasts both phases', async () 
     } finally { t.restore(); }
 });
 
-test('selectQuickModels writes mid providers and follows later non-empty slots', () => {
-    const t = build({ settingsOverrides: { balancedModelProvider: 'old-b' } });
-    try {
-        t.api.selectQuickModels(['', 'b2', 'f2'], ['deepseek', 'mid-b', 'ghost']);
-        assert.equal(t.settings.balancedModelProvider, 'mid-b', 'a filled provider is written');
-        assert.equal(t.api.modelMode.value, 'balanced', 'the second slot wins when the first is empty');
-        t.api.selectQuickModels(['', '', 'f3']);
-        assert.equal(t.api.modelMode.value, 'fast', 'the third slot wins when the first two are empty');
-        assert.equal(t.settings.model, 'f3', 'the mode setter synced settings.model');
-    } finally { t.restore(); }
-});
-
 test('fetchModels with no arguments stays silent on a missing key', async () => {
     const t = build();
     try {
@@ -278,184 +267,99 @@ test('the 15s timeout signal reaches fetch through fetchModelsForProvider', asyn
     } finally { t.restore(); }
 });
 
-// ------------------------------------------------- step 2 (C6): selection half
+/// ------------------------------------------------- step 2 (C6): selection half
 
-test('resolveChatModel takes the first non-empty preset; syncChatModelFromPresets writes it back', () => {
+test('resolveChatModel reads the chat model; syncChatModelFromPresets hands it back', () => {
     const t = build();
     try {
         assert.equal(t.api.resolveChatModel(), '');
-        t.settings.qualityModel = '  m-q  ';
-        assert.equal(t.api.resolveChatModel(), 'm-q');
-        t.settings.balancedModel = 'm-b';
-        assert.equal(t.api.resolveChatModel(), 'm-q', 'model outranks the slots');
-        t.settings.model = 'm-main';
+        t.settings.model = '  m-main  ';
         assert.equal(t.api.resolveChatModel(), 'm-main');
-        t.settings.model = '';
-        assert.equal(t.api.syncChatModelFromPresets(), 'm-q');
-        assert.equal(t.settings.model, 'm-q', 'the resolved model is written back');
+        assert.equal(t.api.syncChatModelFromPresets(), 'm-main');
     } finally { t.restore(); }
 });
 
-test('modelMode follows currentModelMode and its setter swaps the slot model', () => {
-    const t = build({ settingsOverrides: { qualityModel: 'm-q', balancedModel: 'm-b', fastModel: 'm-f' } });
-    try {
-        t.apiConfigState.currentModelMode.value = 'fast';
-        assert.equal(t.api.modelMode.value, 'fast');
-        t.uiState.showModelSelector.value = true;
-        t.uiState.showChatModelSelector.value = true;
-        t.api.modelMode.value = 'balanced';
-        assert.equal(t.settings.model, 'm-b', 'the setter syncs settings.model');
-        assert.equal(t.uiState.showModelSelector.value, false, 'both selectors close');
-        assert.equal(t.uiState.showChatModelSelector.value, false);
-        assert.equal(t.api.modelMode.value, 'balanced');
-    } finally { t.restore(); }
-});
-
-test('chatModelSlots render empty strings for unset slots', () => {
+test('the selector computeds list the pool, bucket it per provider and filter it', () => {
     const t = build();
     try {
-        delete t.settings.qualityModel; delete t.settings.balancedModel; delete t.settings.fastModel;
-        delete t.settings.qualityModelProvider; delete t.settings.balancedModelProvider; delete t.settings.fastModelProvider;
-        assert.deepEqual(t.api.chatModelSlots.value, [
-            { mode: 'quality', model: '', providerId: '', providerLabel: '' },
-            { mode: 'balanced', model: '', providerId: '', providerLabel: '' },
-            { mode: 'fast', model: '', providerId: '', providerLabel: '' }
-        ]);
-    } finally { t.restore(); }
-});
-
-test('chatModelSlots carry provider labels and selectChatModelSlot rebinds valid ids only', () => {
-    const t = build({
-        settingsOverrides: {
-            qualityModel: 'm-q', balancedModel: 'm-b', fastModel: 'm-f',
-            qualityModelProvider: 'deepseek', balancedModelProvider: 'ghost', fastModelProvider: ''
-        }
-    });
-    try {
-        const slots = t.api.chatModelSlots.value;
-        assert.deepEqual(slots.map(s => s.providerLabel), ['DeepSeek', 'ghost', '']);
-        t.api.selectChatModelSlot({ mode: 'fast', model: 'm-f', providerId: 'sta1n' });
-        assert.equal(t.api.modelMode.value, 'fast');
-        assert.equal(t.settings.model, 'm-f');
-        assert.equal(t.settings.chatProviderId, 'sta1n', 'a valid binding is applied');
-        t.settings.chatProviderId = '';
-        t.api.selectChatModelSlot({ mode: 'quality', model: 'm-q', providerId: 'ghost2' });
-        assert.equal(t.settings.chatProviderId, '', 'an invalid binding is ignored');
-        t.api.selectChatModelSlot({ mode: 'quality', model: '' });
-        assert.equal(t.api.modelMode.value, 'quality', 'an empty model still switches mode');
-        t.api.selectChatModelSlot(null);
-        assert.equal(t.api.modelMode.value, 'quality', 'a null slot is ignored without throwing');
-    } finally { t.restore(); }
-});
-
-test('the selector computeds bucket, tag and filter the fetched lists', () => {
-    const t = build();
-    try {
-        t.apiConfigState.providerModels.deepseek = [
-            { id: 'deepseek-chat' }, { id: 'claude-3' }, { id: 'weird-model' }
-        ];
-        t.apiConfigState.providerModels.sta1n = [{ id: 'deepseek-reasoner' }];
+        t.settings.modelPool = {
+            deepseek: [
+                { id: 'deepseek-chat', on: true, alias: '', vision: false },
+                { id: 'claude-3', on: true, alias: '小克', vision: true },
+                { id: 'weird-model', on: false, alias: '', vision: false }
+            ],
+            sta1n: [{ id: 'deepseek-reasoner', on: true, alias: '', vision: false }]
+        };
         const all = t.api.allProviderModels.value;
-        assert.equal(all.length, 4);
-        assert.ok(all.every(m => m._providerId));
-        const tags = t.api.modelTags.value;
-        assert.deepEqual(tags, [
-            { name: 'all', count: 4 },
-            { name: 'claude', count: 1 },
-            { name: 'deepseek', count: 2 },
-            { name: 'other', count: 1 }
-        ]);
-        const providerTags = t.api.providerTags.value;
-        assert.deepEqual(providerTags, [
-            { id: 'all', name: '全部', count: 4 },
-            { id: 'deepseek', name: 'DeepSeek', count: 3 },
+        assert.deepEqual(all.map(m => `${m._providerId}:${m.id}`), ['deepseek:deepseek-chat', 'deepseek:claude-3', 'sta1n:deepseek-reasoner'],
+            'disabled entries stay out and pool order is kept');
+        assert.deepEqual(t.api.providerTags.value, [
+            { id: 'all', name: '全部', count: 3 },
+            { id: 'deepseek', name: 'DeepSeek', count: 2 },
             { id: 'sta1n', name: 'STA1N API', count: 1 }
         ]);
-        assert.deepEqual(t.api.filteredModels.value.map(m => m.id),
-            ['claude-3', 'deepseek-chat', 'weird-model', 'deepseek-reasoner'],
-            'sorted by provider then id across the whole list');
-        // Filters: provider tag, model tag, search.
+        assert.deepEqual(t.api.filteredModels.value.map(m => m.id), ['deepseek-chat', 'claude-3', 'deepseek-reasoner']);
+        // Filters: provider tag, then search over id and alias.
         t.apiConfigState.activeProviderTag.value = 'sta1n';
         assert.deepEqual(t.api.filteredModels.value.map(m => m.id), ['deepseek-reasoner']);
         t.apiConfigState.activeProviderTag.value = 'all';
-        t.apiConfigState.activeModelTag.value = 'other';
-        assert.deepEqual(t.api.filteredModels.value.map(m => m.id), ['weird-model']);
-        t.apiConfigState.activeModelTag.value = 'all';
         t.apiConfigState.modelSearchQuery.value = 'REASONER';
         assert.deepEqual(t.api.filteredModels.value.map(m => m.id), ['deepseek-reasoner'], 'search is case-insensitive');
+        t.apiConfigState.modelSearchQuery.value = '小克';
+        assert.deepEqual(t.api.filteredModels.value.map(m => m.id), ['claude-3'], 'aliases are searchable');
         t.apiConfigState.modelSearchQuery.value = '';
     } finally { t.restore(); }
 });
 
-test('openModelSelector resets the provider tag and sweeps the lists', async () => {
+test('openModelSelector resets the filters and never fetches', async () => {
     const t = build({
         settingsOverrides: { apiProviderKeys: { deepseek: 'sk-1' } },
         fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ data: [{ id: 'fake-a' }] }) })
     });
     try {
         t.apiConfigState.activeProviderTag.value = 'sta1n';
-        t.api.openModelSelector('balancedModel');
-        assert.equal(t.uiState.modelSelectionTarget.value, 'balancedModel');
+        t.apiConfigState.modelSearchQuery.value = 'stale';
+        t.api.openModelSelector('visionModel');
+        assert.equal(t.uiState.modelSelectionTarget.value, 'visionModel');
         assert.equal(t.uiState.showModelSelector.value, true);
         assert.equal(t.apiConfigState.activeProviderTag.value, 'all', 'the tag resets');
+        assert.equal(t.apiConfigState.modelSearchQuery.value, '', 'the search resets');
         await new Promise((r) => setTimeout(r, 60));
-        assert.equal(t.fetchCalls.length, 1, 'the sweep is triggered');
+        assert.equal(t.fetchCalls.length, 0, 'the pickers read the pool: no request');
     } finally { t.restore(); }
 });
 
-test('selectModel writes slot targets with their providers and follows the active mode', () => {
-    const t = build({
-        settingsOverrides: { qualityModel: 'm-q', balancedModel: 'm-b', fastModel: 'm-f' }
-    });
+test('selectChatModel binds the chat model and its provider together', () => {
+    const t = build();
     try {
-        t.apiConfigState.currentModelMode.value = 'quality';
-        t.uiState.modelSelectionTarget.value = 'qualityModel';
-        t.api.selectModel('new-q', 'sta1n');
-        assert.equal(t.settings.qualityModel, 'new-q');
-        assert.equal(t.settings.qualityModelProvider, 'sta1n', 'the slot remembers its provider');
+        t.uiState.showChatModelSelector.value = true;
+        assert.equal(t.api.selectChatModel('sta1n', 'new-q'), true);
+        assert.equal(t.settings.model, 'new-q');
         assert.equal(t.settings.chatProviderId, 'sta1n');
-        assert.equal(t.settings.model, 'new-q', 'the active mode follows');
-        assert.equal(t.uiState.showModelSelector.value, false);
-        // A non-active slot does not touch settings.model.
-        t.settings.model = 'm-main';
-        t.uiState.modelSelectionTarget.value = 'fastModel';
-        t.api.selectModel('new-f', 'deepseek');
-        assert.equal(t.settings.model, 'm-main', 'an inactive slot leaves settings.model alone');
-        assert.equal(t.settings.fastModel, 'new-f');
+        assert.equal(t.uiState.showChatModelSelector.value, false, 'the composer picker closes');
+        assert.equal(t.api.selectChatModel('ghost', 'x'), false, 'an unknown provider is refused');
+        assert.equal(t.api.selectChatModel('sta1n', '  '), false, 'a blank model is refused');
+        assert.equal(t.settings.model, 'new-q');
     } finally { t.restore(); }
 });
 
-test('selectModel follows the active mode for all three slots', () => {
-    const t = build({ settingsOverrides: { qualityModel: 'm-q', balancedModel: 'm-b', fastModel: 'm-f' } });
+test('selectModel writes a plain target with its provider', () => {
+    const t = build();
     try {
-        t.apiConfigState.currentModelMode.value = 'balanced';
-        t.uiState.modelSelectionTarget.value = 'balancedModel';
-        t.api.selectModel('new-b', 'deepseek');
-        assert.equal(t.settings.model, 'new-b', 'the balanced slot is active');
-        assert.equal(t.settings.balancedModelProvider, 'deepseek', 'the balanced slot remembers its provider');
-        t.apiConfigState.currentModelMode.value = 'fast';
-        t.uiState.modelSelectionTarget.value = 'fastModel';
-        t.api.selectModel('new-f', 'deepseek');
-        assert.equal(t.settings.model, 'new-f', 'the fast slot is active');
-        assert.equal(t.settings.fastModelProvider, 'deepseek', 'the fast slot remembers its provider');
-        // A non-slot target writes no phantom provider fields.
-        t.apiConfigState.currentModelMode.value = 'quality';
         t.uiState.modelSelectionTarget.value = 'uiTemplateModel';
-        t.api.selectModel('m-ut', 'deepseek');
+        t.api.selectModel('m-ut', 'sta1n');
         assert.equal(t.settings.uiTemplateModel, 'm-ut');
-        assert.equal(t.settings['undefined'], undefined, 'no phantom settings key');
-        assert.equal(t.settings.qualityModelProvider, '', 'a non-slot target writes no provider');
-        // A slot target whose mode does not match must leave settings.model alone.
-        t.settings.model = 'm-main';
-        t.apiConfigState.currentModelMode.value = 'balanced';
-        t.uiState.modelSelectionTarget.value = 'fastModel';
-        t.api.selectModel('new-f2', 'deepseek');
-        assert.equal(t.settings.model, 'm-main', 'the fast slot is not active in balanced mode');
-        assert.equal(t.settings.fastModel, 'new-f2', 'the slot itself still updates');
+        assert.equal(t.settings.chatProviderId, 'sta1n');
+        assert.equal(t.settings.model, '', 'the chat model is untouched');
+        assert.equal(t.uiState.showModelSelector.value, false);
+        // No provider given: the chat provider fills in.
+        t.uiState.modelSelectionTarget.value = 'uiTemplateModel';
+        t.api.selectModel('m-ut2');
+        assert.equal(t.settings.chatProviderId, 'deepseek', 'the chat provider fills in');
     } finally { t.restore(); }
 });
 
-test('selectModel: memory and vision targets short-circuit', () => {
+test('selectModel: memory and vision targets bind their own provider', () => {
     const t = build();
     try {
         t.uiState.modelSelectionTarget.value = 'memoryClassicModel';
@@ -468,34 +372,28 @@ test('selectModel: memory and vision targets short-circuit', () => {
         t.uiState.showModelSelector.value = true;
         t.api.selectModel('vision-m', 'deepseek');
         assert.equal(t.settings.visionModel, 'vision-m');
+        assert.equal(t.settings.visionModelProvider, 'deepseek', 'vision remembers its provider');
         assert.equal(t.settings.chatProviderId, '', 'vision never rebinds the chat provider');
         assert.equal(t.uiState.showModelSelector.value, false);
+        // An unknown provider falls back to the legacy "rides the chat provider" binding.
+        t.uiState.modelSelectionTarget.value = 'visionModel';
+        t.api.selectModel('vision-x', 'ghost');
+        assert.equal(t.settings.visionModel, 'vision-x');
+        assert.equal(t.settings.visionModelProvider, '');
     } finally { t.restore(); }
 });
 
-test('selectModel falls back to the chat provider when none is given', () => {
-    const t = build();
+test('fetchAllConfiguredProviderModels leaves built-ins that were never added alone', async () => {
+    const t = build({
+        settingsOverrides: {
+            apiProviderKeys: { deepseek: 'sk-1', sta1n: 'sk-stale' },
+            addedApiProviders: ['deepseek']
+        },
+        fetchImpl: okModels
+    });
     try {
-        t.uiState.modelSelectionTarget.value = 'balancedModel';
-        t.api.selectModel('m-new');
-        assert.equal(t.settings.chatProviderId, 'deepseek', 'the chat provider fills in');
-    } finally { t.restore(); }
-});
-
-test('selectQuickModels commits three slots and follows the first non-empty one', () => {
-    const t = build({ settingsOverrides: { balancedModelProvider: 'old-b', fastModelProvider: 'old-f' } });
-    try {
-        t.api.selectQuickModels(['q1', 'b1', 'f1'], ['deepseek', '', 'ghost']);
-        assert.equal(t.settings.qualityModel, 'q1');
-        assert.equal(t.settings.balancedModel, 'b1');
-        assert.equal(t.settings.fastModel, 'f1');
-        assert.equal(t.settings.qualityModelProvider, 'deepseek');
-        assert.equal(t.settings.balancedModelProvider, 'old-b', 'an empty provider leaves the pre-set value');
-        assert.equal(t.settings.fastModelProvider, 'ghost', 'the pre-set field is overwritten');
-        assert.equal(t.api.modelMode.value, 'quality', 'the first non-empty slot wins');
-        assert.equal(t.settings.chatProviderId, 'deepseek', 'a valid binding rebinds the chat provider');
-        // All empty: settings.model clears.
-        t.api.selectQuickModels(['', '', '']);
-        assert.equal(t.settings.model, '');
+        t.api.fetchAllConfiguredProviderModels();
+        await new Promise((r) => setTimeout(r, 60));
+        assert.deepEqual(t.fetchCalls.map(c => c.auth), ['Bearer sk-1'], 'only the added provider is swept');
     } finally { t.restore(); }
 });

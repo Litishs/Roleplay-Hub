@@ -49,9 +49,11 @@ test('the outgoing-key sync refuses to write into deleted providers', () => {
     assert.match(fnBody, /!getApiProviderById\(providerId\) && !getCustomProviderById\(providerId\)/,
         'the sync must skip providers that no longer exist (removeProvider re-selection path)');
     const removeStart = providerConfig.indexOf('const removeProvider = (id) => {');
-    const removeBody = providerConfig.slice(removeStart, removeStart + 1600);
-    const reselectAt = removeBody.indexOf('selectApiProvider(getApiProviderById(DEFAULT_API_PROVIDER_ID))');
-    assert.ok(reselectAt > -1, 'removeProvider re-selects the default provider');
+    const removeBody = providerConfig.slice(removeStart, removeStart + 2400);
+    // 2026-12-26: the removed provider's slot on the list goes to the next
+    // entry (the default only when nothing is left).
+    const reselectAt = removeBody.indexOf('selectApiProvider(applyProviderNameOverride(next));');
+    assert.ok(reselectAt > -1, 'removeProvider re-selects the next provider on the list');
     const afterReselect = removeBody.slice(reselectAt);
     assert.match(afterReselect, /delete settings\.apiProviderKeys\[id\];/,
         'removeProvider must sweep the id again after the re-selection sync');

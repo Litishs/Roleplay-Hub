@@ -51,25 +51,21 @@ test('ModalDialog.vue supports the slot-batch mode next to single-model mode', (
         'both modes pass the model\'s source provider');
 });
 
-test('app.mjs exposes selectQuickModels and commits all three slots', () => {
-    assert.match(modelSelection, /const selectQuickModels = \(slotModels, slotProviders = \[\]\) => \{/);
-    assert.match(modelSelection, /settings\.qualityModel = slotModels\[0\] \|\| '';/);
-    assert.match(modelSelection, /settings\.balancedModel = slotModels\[1\] \|\| '';/);
-    assert.match(modelSelection, /settings\.fastModel = slotModels\[2\] \|\| '';/);
-    assert.match(modelSelection, /const slotProviderKeys = \['qualityModelProvider', 'balancedModelProvider', 'fastModelProvider'\];/,
-        'batch commits also persist each slot\'s provider binding');
-    assert.match(modelSelection, /modelMode\.value = modeMap\[nonEmptyIdx\];/,
-        'the active chat mode follows the first non-empty slot');
-    assert.match(modelSelection, /if \(isValidChatProviderId\(boundProviderId\)\) \{\s*settings\.chatProviderId = boundProviderId;/,
-        'auto-switching to the first non-empty slot rebinds the chat provider');
-    assert.match(app, /fetchModels, selectModel, selectQuickModels, sendMessage/,
-        'selectQuickModels is exposed through appContext for ModalDialog');
+// 2026-12-26: the three chat slots were retired into the model pool. The
+// composer picker binds the chat pair through selectChatModel; the slot
+// batch commit (selectQuickModels) and its provider fields are gone.
+test('app.mjs exposes selectChatModel; the slot batch commit is retired', () => {
+    assert.match(modelSelection, /const selectChatModel = \(providerId, modelId\) => \{/);
+    assert.doesNotMatch(modelSelection, /selectQuickModels|qualityModel|balancedModel|fastModel/);
+    assert.match(app, /fetchModels, selectModel, selectChatModel, sendMessage/,
+        'selectChatModel is exposed through appContext for the composer picker');
 });
 
-test('single-model picks record per-slot provider bindings', () => {
-    assert.match(modelSelection, /const slotProviderTargets = \{\s*qualityModel: 'qualityModelProvider',\s*balancedModel: 'balancedModelProvider',\s*fastModel: 'fastModelProvider'\s*\};/,
-        'selectModel maps slot targets to their provider fields');
-    assert.match(modelSelection, /settings\[slotProviderTargets\[modelSelectionTarget\.value\]\] = selectedProviderId;/);
+test('vision and memory picks record their own provider binding', () => {
+    assert.match(modelSelection, /settings\.visionModelProvider = isValidChatProviderId\(selectedProviderId\) \? selectedProviderId : '';/,
+        'a vision pick remembers its provider (an unknown one falls back to the chat provider)');
+    assert.match(modelSelection, /memorySettings\.memoryProviderId = selectedProviderId;/);
+    assert.doesNotMatch(modelSelection, /slotProviderTargets/);
 });
 
 // --- Task B: image-gen status + quota ---

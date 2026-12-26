@@ -82,16 +82,16 @@ test('the wizard keeps the three steps in provider → key → model order', () 
     assert.match(page, /v-if="hiddenProviderCount > 0/, 'hidden built-ins get a restore entry point');
     assert.match(page, /Array\.isArray\(ctx\?\.settings\?\.hiddenApiProviders\)/, 'the restore counter reads settings through ctx (setup closures have no settings binding)');
     assert.match(providerConfig, /const renameProvider = \(id, name\) => \{/, 'rename action exists (id-targeted)');
-    assert.match(providerConfig, /const removeProvider = \(id\) => \{/, 'remove action exists (dynamic delete / built-in hide)');
-    assert.match(providerConfig, /const restoreHiddenProviders = \(\) => \{/, 'restore action exists');
-    assert.match(app, /selectApiProvider, addCustomProvider, renameProvider, removeProvider, restoreHiddenProviders,/,
+    assert.match(providerConfig, /const removeProvider = \(id\) => \{/, 'remove action exists');
+    // 2026-12-26: 「添加供应商」 replaced hide / restore.
+    assert.match(providerConfig, /const addProvider = \(providerId\) => \{/, 'add action exists');
+    assert.match(app, /selectApiProvider, addCustomProvider, addProvider, renameProvider, removeProvider,/,
         'the actions are exposed through appContext');
     // The menu flows invoke the actions from setup closures, where the ctx
     // spread is NOT in lexical scope — they must hop through ctx (a free
     // identifier here is a runtime ReferenceError Vue swallows silently).
     assert.match(page, /ctx\?\.renameProvider\?\.\(/, 'rename hops through appContext');
     assert.match(page, /ctx\?\.removeProvider\?\.\(/, 'remove hops through appContext');
-    assert.match(page, /ctx\?\.restoreHiddenProviders\?\.\(/, 'restore hops through appContext');
     assert.match(page, /ctx\?\.selectApiProvider\?\.\(/, 'the tap handler hops through appContext too (no bare ctx identifiers in closures)');
     // The key step keeps the description line.
     assert.ok(page.includes('仅保存在本机，不随对话发送。提供商切换后 Key 分开记忆。'),

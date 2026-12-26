@@ -78,10 +78,7 @@ export function useSettingsState() {
     const DEFAULT_API_CONFIG = {
         apiUrl: 'https://cdn.sta1n.cn/v1',
         apiKey: '',
-        model: '', // Default selected
-        qualityModel: '',
-        balancedModel: '',
-        fastModel: ''
+        model: '' // Default selected
     };
 
     // --- Central settings ---
@@ -95,11 +92,13 @@ export function useSettingsState() {
         // legacy customApiUrl2 slot migrates into this list on first load.
         customApiProviders: [],
         // Long-press menu (2026-12-01): display-name overrides for built-in
-        // providers (id -> name) and built-in ids hidden from the chips row.
+        // providers (id -> name).
         apiProviderNameOverrides: {},
-        hiddenApiProviders: [],
+        // 2026-12-26: built-in ids the user added through 「添加供应商」;
+        // the provider list only shows these plus the custom ones.
+        addedApiProviders: [],
         customApiUrl2: '',
-        model: DEFAULT_API_CONFIG.qualityModel,
+        model: DEFAULT_API_CONFIG.model,
         contextSize: MAX_CONTEXT_SIZE,
         contextTokenBudget: CONTEXT_TOKEN_BUDGET_DEFAULT,
         // M5-D1: model-window auto budget. The manual flag flips on when the
@@ -118,7 +117,8 @@ export function useSettingsState() {
         // not dragged the slider.
         worldInfoTokenBudgetManual: false,
         chatProviderId: '',             // 聊天供应商，空=回退设置页当前浏览的供应商
-        visionModel: '',                // 识图模型：用户发送图片时用聊天供应商调用它生成图片描述
+        visionModel: '',                // 识图模型：用户发送图片时调用它生成图片描述
+        visionModelProvider: '',        // 识图模型绑定的供应商；'' = 旧数据，回退聊天供应商
         temperature: CHAT_PARAMS_CARD_DEFAULTS.temperature,
         reasoningEffort: '',            // inline panel: '', none, low, medium, high, max
         autoFetchModels: true,
@@ -189,13 +189,13 @@ export function useSettingsState() {
         ttsDialogueOnly: false,
         ttsSkipActions: false,
         ttsMaxChars: 2000,
-        qualityModel: DEFAULT_API_CONFIG.qualityModel,
-        balancedModel: DEFAULT_API_CONFIG.balancedModel,
-        fastModel: DEFAULT_API_CONFIG.fastModel,
-        qualityModelProvider: '',       // slot-bound chat provider; '' = model name only (legacy slots)
-        balancedModelProvider: '',
-        fastModelProvider: '',
-        slotProviderBindingVersion: 0   // one-time migration flag (see useDataLoader)
+        // Model pool (2026-12-26): providerId -> ordered entries
+        // ({ id, on, alias, vision }). It replaced the three fixed chat
+        // slots; chat / vision / memory each bind to one (provider, model)
+        // pair and the pickers list the enabled entries. Pure helpers live in
+        // modules/model-pool.mjs.
+        modelPool: {},
+        modelPoolVersion: 0            // one-time migration flag (see useDataLoader)
     });
 
     // --- Token budget getters (pure reads of settings) ---

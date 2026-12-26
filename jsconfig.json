@@ -52,6 +52,7 @@
         "src/modules/model-context-window.mjs",
         "src/modules/api-error.mjs",
         "src/modules/diagnostics-format.mjs",
-        "src/modules/token-usage-format.mjs"
+        "src/modules/token-usage-format.mjs",
+        "src/modules/model-pool.mjs"
     ]
 }

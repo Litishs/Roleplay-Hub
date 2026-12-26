@@ -181,6 +181,7 @@ import { useAppUpdate } from '../composables/useAppUpdate.mjs';
 import { useProviderBalance } from '../composables/useProviderBalance.mjs';
 import { useProviderConfig } from '../composables/useProviderConfig.mjs';
 import { useModelSelection } from '../composables/useModelSelection.mjs';
+import { useModelPool } from '../composables/useModelPool.mjs';
 import { useTokenUsage } from '../composables/useTokenUsage.mjs';
 import { useTts } from '../composables/useTts.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
@@ -430,7 +431,7 @@ const __app = createApp({
         } = chatState;
         let { activeToolQueueAbortController } = chatState;
         const {
-            modelSearchQuery, activeModelTag, activeProviderTag, modelsLoading
+            modelSearchQuery, activeProviderTag, modelsLoading
         } = apiConfigState;
         const { characterSearchQuery } = characterState;
         const { toasts } = uiState;
@@ -1150,7 +1151,7 @@ const __app = createApp({
 
         const {
             showApiProviderSelector, customApiProviderOptions, builtinProviderOptions,
-            isCustomApiProviderId, getApiProviderById, getApiProviderByUrl
+            isCustomApiProviderId, getApiProviderById, getApiProviderByUrl, unaddedBuiltinProviderOptions, addedProviderOptions
         } = apiConfigState;
         // Provider selection and key handling live in useProviderConfig (arch
         // slimming C5). Created here, where selectedApiProviderId used to be
@@ -1162,8 +1163,9 @@ const __app = createApp({
         const {
             syncApiKeyInput, pasteApiKeyFromClipboard, normalizeApiProviderSettings, getProviderDisplayName,
             getChatProvider, getChatProviderEndpoint, getMemoryProvider, getMemoryApiEndpoint,
+            getVisionProvider, getVisionApiEndpoint,
             memoryProviderLabel, memoryProviderSelectOptions, selectedApiProvider, isCustomApiProvider,
-            selectApiProvider, addCustomProvider, renameProvider, removeProvider, restoreHiddenProviders, checkApiStatus
+            selectApiProvider, addCustomProvider, addProvider, renameProvider, removeProvider, isValidChatProviderId, checkApiStatus
         } = providerConfig;
 
         const syncSettingsToGenerator = () => {
@@ -1230,31 +1232,14 @@ const __app = createApp({
         };
         window.addEventListener('message', handleNovelStorageRequest);
 
-        watch(() => [settings.apiUrl, settings.apiKey, settings.model], ([, , newModel]) => {
-            if (newModel !== settings.fastModel && newModel !== settings.balancedModel) {
-                settings.qualityModel = newModel; // 确保 qualityModel 也同步更新
-            }
-
-
-
-            // Update currentModelMode based on the actual selected model
-            if (newModel === settings.fastModel) {
-                currentModelMode.value = 'fast';
-            } else if (newModel === settings.balancedModel) {
-                currentModelMode.value = 'balanced';
-            } else {
-                currentModelMode.value = 'quality';
-            }
-
+        watch(() => [settings.apiUrl, settings.apiKey, settings.model], () => {
             syncSettingsToGenerator();
         }, { deep: true });
 
         // Watch image gen and model settings for sync
-        watch(() => [settings.imageGenKey, settings.imageStyle, settings.customImageArtists, settings.imageGenCount, settings.qualityModel, settings.balancedModel, settings.fastModel, settings.uiTemplateModel, settings.fontFamily, settings.fontFamilyVersion], () => {
+        watch(() => [settings.imageGenKey, settings.imageStyle, settings.customImageArtists, settings.imageGenCount, settings.uiTemplateModel, settings.fontFamily, settings.fontFamilyVersion], () => {
             syncSettingsToGenerator();
         });
-
-        const { currentModelMode } = apiConfigState;
 
         // Inline control panel: reasoning effort slider (upstream STA1N parity).
         // Empty value = provider default; request layer omits reasoning_effort.
@@ -3605,9 +3590,15 @@ const __app = createApp({
         // showToast, memorySettings and providerConfig (C5) are all in scope,
         // so every dependency is a direct reference.
         const {
-            fetchModels, fetchAllConfiguredProviderModels, syncChatModelFromPresets, modelMode, chatModelSlots, selectChatModelSlot,
-            modelTags, providerTags, filteredModels, openModelSelector, selectModel, selectQuickModels
+            fetchModels, fetchAllConfiguredProviderModels, fetchModelsForProvider, syncChatModelFromPresets,
+            providerTags, filteredModels, openModelSelector, selectModel, selectChatModel
         } = useModelSelection({ settings, DEFAULT_API_PROVIDER_ID, memorySettings, apiConfigState, uiState, showToast, providerConfig });
+        // Pool mutations and the service-binding labels (2026-12-26). Same
+        // dependency shape, created right after the selection composable.
+        const {
+            visionBindingLabel, memoryBindingLabel, poolEntryRows, poolUses, togglePoolEntry, addPoolModel, removePoolModel,
+            setPoolAlias, setPoolVision, catalogModels
+        } = useModelPool({ settings, memorySettings, apiConfigState, showToast, providerConfig });
 
 
         // 2026-09-06: chatBindingLabel / embeddingBindingLabel removed along
@@ -7240,6 +7231,8 @@ const __app = createApp({
             DEFAULT_API_PROVIDER_ID,
             MAX_CONTEXT_SIZE,
             getApiProviderByUrl,
+            apiProviderOptions,
+            isValidChatProviderId,
             normalizeApiProviderSettings,
             normalizeFontFamily,
             applyFontFamily,
@@ -8392,11 +8385,14 @@ const __app = createApp({
             filteredTokenUsageHistory, tokenUsageStats, displayedTokenUsageHistory,
             formatTokenCount, formatLatestTokenCount, formatTokenAggregate, formatTokenUsageTime, getTokenUsageTypeLabel, clearTokenUsageHistory,
             showCharacterExportModal, openCharacterExportModal, confirmCharacterExport, // Character Export Modal
-            showConfirmModal, confirmMessage, modelMode, chatModelSlots, selectChatModelSlot, reasoningEffortSlider, reasoningEffortLabel, latestMainTokenUsage, showNoMemoryNeededModal, // Export for template
+            showConfirmModal, confirmMessage, reasoningEffortSlider, reasoningEffortLabel, latestMainTokenUsage, showNoMemoryNeededModal, // Export for template
             showAuthorNoticeModal, closeAuthorNoticeModal, // Author Notice Modal
             modelsLoading,
-            isGenerating, isRemoteGenerating, remoteEstimatedTime, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
-            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, builtinProviderOptions, showApiProviderSelector, selectApiProvider, addCustomProvider, renameProvider, removeProvider, restoreHiddenProviders, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, chatHistory, sortedConversations, conversationSummaries, displayedChatMessages, chatTopSpacerHeight, chatBottomSpacerHeight, handleChatScroll, presets, presetRoleOptions, fontFamilyOptions, themeModeOptions, imageStyleOptions, imageModelOptions, availableImageStyleOptions, imageSizeOptions, imageGenCountOptions, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, regexScripts, worldInfo,
+            isGenerating, isRemoteGenerating, remoteEstimatedTime, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, modelSearchQuery, characterSearchQuery, filteredModels, filteredCharacters,
+            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, builtinProviderOptions, showApiProviderSelector, selectApiProvider, addCustomProvider, addProvider, renameProvider, removeProvider, unaddedBuiltinProviderOptions, addedProviderOptions,
+            getVisionProvider, getVisionApiEndpoint, fetchModelsForProvider,
+            visionBindingLabel, memoryBindingLabel, poolEntryRows, poolUses, togglePoolEntry, addPoolModel, removePoolModel, setPoolAlias, setPoolVision, catalogModels,
+            characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, chatHistory, sortedConversations, conversationSummaries, displayedChatMessages, chatTopSpacerHeight, chatBottomSpacerHeight, handleChatScroll, presets, presetRoleOptions, fontFamilyOptions, themeModeOptions, imageStyleOptions, imageModelOptions, availableImageStyleOptions, imageSizeOptions, imageGenCountOptions, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, regexScripts, worldInfo,
             materialEffectsTier,
             pageBackgroundUrl, pageBackgroundIsPreset, selectCustomPageBackground, clearPageBackground,
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,
@@ -8737,7 +8733,7 @@ const __app = createApp({
                 if (stats.facts > 0) parts.push(`${stats.facts} 条信息卡`);
                 showToast(hasLedger ? '记忆账本已导入' : `旧版记忆已过继到账本：${parts.join(' · ') || '空'}（手动记忆保留）`, 'success');
             }, error => showToast(`导入失败: ${error.message || 'JSON 格式错误'}`, 'error')),
-            fetchModels, selectModel, selectQuickModels, sendMessage, autoResizeInput, handleChatInput, handleChatCompositionStart, handleChatCompositionEnd, handleChatInputPaste, prepareChatInputSend, handleChatInputKeydown, handleChatInputFocus, handleChatInputBlur, stopGeneration, clearChat, toggleChatFullscreen,
+            fetchModels, selectModel, selectChatModel, sendMessage, autoResizeInput, handleChatInput, handleChatCompositionStart, handleChatCompositionEnd, handleChatInputPaste, prepareChatInputSend, handleChatInputKeydown, handleChatInputFocus, handleChatInputBlur, stopGeneration, clearChat, toggleChatFullscreen,
             pendingChatImages, pendingChatImageReadCount, isRecognizingImages, requestChatImageSelection, handleChatImageSelection, removePendingChatImage,
             handleConfirm, handleCancel, // Export handlers
             showChatImportDialog, chatImportDialog, confirmChatImportOverwrite, confirmChatImportAppend, cancelChatImport,

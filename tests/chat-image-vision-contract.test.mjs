@@ -38,9 +38,11 @@ test('ApiConfig.vue adds the vision model selector and renames the accordion to 
         'the 生图设置 section still collapses via the grid-rows accordion');
 });
 
-test('app.mjs vision target does not rebind the chat provider', () => {
-    assert.match(modelSelection, /if \(modelSelectionTarget\.value === 'visionModel'\) \{\s*\/\/ Vision model rides the chat request path \(upstream parity\):\s*\/\/ picking one must NOT rebind the chat provider or a slot\.\s*settings\.visionModel = modelId;/,
-        'selectModel assigns visionModel and returns before chatProviderId binding');
+test('app.mjs vision target records its own provider and never rebinds the chat provider', () => {
+    // 2026-12-26: vision binds to a (provider, model) pair; an unknown
+    // provider falls back to the legacy "rides the chat provider" binding.
+    assert.match(modelSelection, /if \(modelSelectionTarget\.value === 'visionModel'\) \{[\s\S]{0,420}?settings\.visionModel = modelId;\s*settings\.visionModelProvider = isValidChatProviderId\(selectedProviderId\) \? selectedProviderId : '';\s*showModelSelector\.value = false;\s*return;/,
+        'selectModel assigns visionModel + its provider and returns before any chatProviderId binding');
 });
 
 test('app.mjs owns the chat image attachment pipeline', () => {
