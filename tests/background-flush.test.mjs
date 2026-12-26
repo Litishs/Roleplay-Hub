@@ -72,7 +72,9 @@ test('classic memory mutations mark the scope dirty only after a completed load'
 
 test('classic memory saves clear the dirty flag up front and re-mark it on failure', () => {
     const classicFrom = app.indexOf('const saveClassicMemoriesNow = async () => {');
-    const classicTo = app.indexOf('const persistAvatarMedia', classicFrom);
+    // The slice ends at the next declaration: the avatar media persister
+    // (created from avatar-media.mjs since 2026-12-26).
+    const classicTo = app.indexOf('const { persistAvatarMedia, restorePersistedDefaultAvatars }', classicFrom);
     assert.ok(classicFrom >= 0 && classicTo > classicFrom);
     assert.match(app.slice(classicFrom, classicTo), /_classicMemoriesDirty = false;/);
     assert.match(app.slice(classicFrom, classicTo), /_classicMemoriesDirty = true;/);

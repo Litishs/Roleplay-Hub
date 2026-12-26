@@ -81,3 +81,35 @@ test('the management surfaces show the letter instead of the placeholder', async
     assert.match(editor, /isDefaultAvatar\(editingCharacter\?\.data\?\.avatar\)/, 'editor preview gates the placeholder');
     assert.match(editor, /return \{ \.\.\.\(ctx \|\| \{\}\), isDefaultAvatar,/, 'exposed to the template');
 });
+
+// 2026-12-26: on native builds the placeholder itself was persisted as a
+// media file, so a saved card held a file URL instead of the constant and
+// the gray circle came back. The rules live in avatar-media.mjs (behavior
+// tests in tests/avatar-media.test.mjs); this pins the wiring.
+test('the placeholder never reaches the media store, and a stored copy goes back to the constant', async () => {
+    const [app, persister] = await Promise.all([
+        read('src/modules/app.mjs'),
+        read('src/modules/avatar-media.mjs')
+    ]);
+    assert.match(app, /import \{ createAvatarMediaPersister \} from '\.\/avatar-media\.mjs';/, 'app.mjs imports the persister');
+    assert.match(
+        app,
+        /const \{ persistAvatarMedia, restorePersistedDefaultAvatars \} = createAvatarMediaPersister\(\{ storage: RPHStorage \}\);/,
+        'the creation call hands over the storage repository'
+    );
+    assert.ok(!app.includes('target[field] = await RPHStorage.writeMediaDataUrl(value, preferredName);'), 'the inline writer moved into the module');
+    const startHook = app.indexOf('if (await restorePersistedDefaultAvatars(');
+    assert.ok(app.indexOf('await loadData();') > 0 && app.indexOf('await loadData();') < startHook, 'the restore runs after the startup data load');
+    assert.match(
+        app.slice(startHook, startHook + 130),
+        /^if \(await restorePersistedDefaultAvatars\(\[characters\.value, user, userProfiles\.value\]\)\) saveData\(\);/,
+        'over characters, the user and the profiles, then a save'
+    );
+    assert.match(persister, /if \(isDefaultAvatar\(value\)\) return;/, 'rule 1: the placeholder is never written');
+    assert.match(
+        persister,
+        /if \(isLocalMediaAvatarUrl\(value\) && await isPersistedDefaultAvatar\(value\)\) target\[field\] = DEFAULT_AVATAR;/,
+        'rule 2: a stored placeholder copy goes back to the constant'
+    );
+    assert.match(persister, /import \{ DEFAULT_AVATAR, isDefaultAvatar \} from '\.\/utils\.mjs';/, 'one definition of the placeholder');
+});

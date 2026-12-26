@@ -187,6 +187,7 @@ import { useDataIO } from '../composables/useDataIO.mjs';
 import { useBackupRestore } from '../composables/useBackupRestore.mjs';
 import { EXECUTABLE_FRAME_CHANNEL, EXECUTABLE_FRAME_SANDBOX, EXECUTABLE_HOST_CHANNEL, buildExecutableHtmlDocument, buildKeywordToolSnippet, checkConnectionStatus, cleanActiveToolCallReason, collapseNativeReasoning, debounce, escapeRegexText, escapeXmlAttribute, escapeXmlText, estimateTokens, formatTokenAggregate, formatTokenCount, formatLatestTokenCount, formatTokenUsageTime, getConversationTurnAtIndexFromSnapshot, indentXmlText, isDesktopSidebarViewport, isEditableElement, isMobileViewport, normalizeApiUsage, normalizePresetRole, removeActiveToolCallRawsFromText, requestTavily, resizeChatInputElement, stringifyErrorDetail, stripUiTemplateContextInjection, throwApiError, yieldToUi } from './utils.mjs';
 import { createAvatarUrlResolver } from './avatar-url.mjs';
+import { createAvatarMediaPersister } from './avatar-media.mjs';
 import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, normalizeKeepFloors, normalizeMemoryFactPayload, parseMemoryToolTurnRange, trimMemoryText } from './memory-utils.mjs';
 import { normalizeWorldInfoEntry as normalizeWorldInfoEntryModule, parseWorldInfoKeysText } from './world-info-normalize.mjs';
 import { normalizeRegexScript, systemRegexNames } from './regex-normalize.mjs';
@@ -2330,11 +2331,7 @@ const __app = createApp({
             }
         };
 
-        const persistAvatarMedia = async (target, field, preferredName) => {
-            const value = target?.[field];
-            if (!RPHStorage?.isNative || typeof value !== 'string' || !value.startsWith('data:image/')) return;
-            target[field] = await RPHStorage.writeMediaDataUrl(value, preferredName);
-        };
+        const { persistAvatarMedia, restorePersistedDefaultAvatars } = createAvatarMediaPersister({ storage: RPHStorage });
 
         const persistNativeMediaAssets = async () => {
             if (!RPHStorage?.isNative) return;
@@ -7794,6 +7791,7 @@ const __app = createApp({
             if (!getImageGenProviderById(settings.imageGenProviderId)) {
                 settings.imageGenProviderId = imageGenProviderOptions[0]?.id || '';
             }
+            if (await restorePersistedDefaultAvatars([characters.value, user, userProfiles.value])) saveData();
 
             // --- 全局清理废弃正则 (思维隐藏及旧版画图迁移项已清理完毕，保留基础结构) ---
             const obsoleteRegexNames = ['隐藏正文的thinking', 'Nai画图正则-本子风', 'Nai画图正则-竖图'];
