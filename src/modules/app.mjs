@@ -3742,8 +3742,8 @@ const __app = createApp({
 
         // --- Chat image attachments (upstream STA1N parity) ---
         // User-attached images are described by the vision model (settings.visionModel,
-        // called through the chat provider request path); the description text rides
-        // with the message as <user_image_context> when the prompt is assembled.
+        // called through its bound provider, falling back to the chat provider); the text
+        // rides with the message as <user_image_context> when the prompt is assembled.
         const MAX_CHAT_IMAGES = 3;
         const CHAT_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
         const CHAT_IMAGE_VISION_TIMEOUT_MS = 120000;
@@ -3788,9 +3788,9 @@ const __app = createApp({
         });
         const recognizeChatImage = async (image) => {
             try {
-                const provider = getChatProvider();
-                // Vision calls bill the chat provider; a vision request can cost
-                // more than a chat turn, so it deserves the same pre-send check.
+                const provider = getVisionProvider();
+                // Vision bills its bound provider (chat provider as the fallback) and
+                // can cost more than a chat turn, so it gets the same pre-send check.
                 if (!(await confirmBalanceAllowsRequest(provider.providerId, '识图供应商'))) {
                     const target = pendingChatImages.value.find(item => item.id === image.id);
                     if (target) {
@@ -3799,7 +3799,7 @@ const __app = createApp({
                     }
                     return false;
                 }
-                const response = await fetch(getChatProviderEndpoint('chat/completions'), {
+                const response = await fetch(getVisionApiEndpoint('chat/completions'), {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',

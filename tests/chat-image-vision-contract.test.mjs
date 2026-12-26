@@ -50,7 +50,12 @@ test('app.mjs owns the chat image attachment pipeline', () => {
     assert.match(app, /const CHAT_IMAGE_MAX_BYTES = 20 \* 1024 \* 1024;/, 'per-image 20 MB cap');
     assert.match(app, /const pendingChatImages = ref\(\[\]\);/);
     assert.match(app, /const isRecognizingImages = computed\(/, 'recognition busy flag is derived');
-    // Recognition calls the vision model through the chat provider endpoint
+    // Recognition calls the vision model through the provider it is bound to
+    // (2026-12-26 model pool: vision stopped riding the chat provider)
+    assert.match(app, /const provider = getVisionProvider\(\);\s*\/\/ Vision bills its bound provider/,
+        'recognition resolves the bound vision provider, with the chat provider as fallback');
+    assert.match(app, /fetch\(getVisionApiEndpoint\('chat\/completions'\), \{[\s\S]{0,200}?Authorization: `Bearer \$\{provider\.apiKey\}`/,
+        'the request goes to the vision provider endpoint with its key');
     assert.match(app, /model: settings\.visionModel,/, 'recognition requests the configured vision model');
     assert.match(app, /type: 'image_url',\s*image_url: \{ url: image\.dataUrl, detail: 'high' \}/,
         'images are sent as high-detail image_url content parts');
