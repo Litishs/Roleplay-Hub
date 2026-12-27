@@ -285,6 +285,15 @@ export function useDataLoader(deps) {
                 if (Number(settings.modelPoolVersion || 0) < MODEL_POOL_VERSION) {
                     const legacy = { ...settings, ...(savedSettings || {}) };
                     migrateToModelPool(legacy, savedMemorySettings, isValidChatProviderId);
+                    // The added-providers list did not exist before the pool.
+                    // What the reactive holds at this point is the default
+                    // list plus the browsed provider normalizeApiProviderSettings()
+                    // pushed a moment ago — never a migrated list — so the
+                    // migration only starts from a list the saved blob itself
+                    // carries. (2026-12-27: handing it the live list made the
+                    // migration skip, and an upgrade kept no provider but the
+                    // browsed one.)
+                    if (!savedSettings || !Array.isArray(savedSettings.addedApiProviders)) legacy.addedApiProviders = undefined;
                     migrateAddedProviders(legacy, savedMemorySettings, apiProviderOptions.map(provider => provider.id));
                     settings.modelPool = legacy.modelPool;
                     settings.visionModelProvider = legacy.visionModelProvider;
