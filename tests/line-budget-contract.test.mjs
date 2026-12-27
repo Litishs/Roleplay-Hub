@@ -493,12 +493,16 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // got its dedicated thick-pill look (.mp-effort-range, ~36 lines incl. the
 // dark override) and the tier-2 chevron rule renamed mp-chev--down →
 // mp-chev--right. styles.css 7656 → 7696 (+40).
+// 2026-12-27 second pass (panel look + toolbar swap): the pill slider became
+// the shared .range-pill (accent-fill var + dark popover accent, +4) and
+// .mp-pop-body appeared for the tier crossfade (+9). styles.css 7696 → 7709
+// (+13).
 const APP_MJS_LOW_WATER_MARK = 9045;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
     ['src/modules/app.mjs', 9045],
-    ['assets/css/styles.css', 7696],
+    ['assets/css/styles.css', 7709],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
@@ -533,7 +537,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 9045],
-        ['assets/css/styles.css', 7696],
+        ['assets/css/styles.css', 7709],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],

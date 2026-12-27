@@ -137,7 +137,7 @@ test("chat header and composer controls carry hit expansion", async () => {
   assert.ok(expanded.length >= 8, `composer icon row must carry hit expansion (found ${expanded.length})`);
   // QQ-style dock (2026-11-24): input row on top (textarea + wide 发送/停止),
   // flat action strip below — no chips, hits spread by justify-between.
-  assert.match(composer, /relative w-full flex items-center justify-between px-0\.5 mt-1">\s*<!-- Composer actions: SendImage \/ AutoImage \/ Instruction \/ Context \/ Branch \/ ModelPicker -->/,
+  assert.match(composer, /relative w-full flex items-center justify-between px-0\.5 mt-1">\s*<!-- Composer actions: SendImage \/ Instruction \/ Context \/ Branch \/ ModelPicker \/ ChatParams -->/,
     "composer actions must be the flat evenly-spread strip");
   assert.doesNotMatch(composer, /w-\[44px\] h-\[44px\]/, "old circular send key is gone");
   assert.match(composer, /w-20 md:w-24 h-\[44px\] md:h-\[46px\] rounded-2xl bg-primary-600 text-white text-\[15px\] font-bold/,
@@ -154,11 +154,11 @@ test("all range sliders use the touch-range class with track styling in styles.c
   const expected = [
     // 2026-12-26: the composer's two sliders moved with the model pool —
     // 思考强度 into ModelPickerPopover.vue, 温度 into ChatParamsButton.vue.
-    // 2026-12-27: 思考强度 left touch-range for the dedicated .mp-effort-range
-    // (maintainer ask: thick pill track, white knob, blue fill). It keeps the
-    // same 44px hit area — asserted against styles.css right below.
+    // 2026-12-27: both left touch-range for the shared .range-pill
+    // (maintainer ask: thick pill track, white knob, accent fill). They keep
+    // the same 44px hit area — asserted against styles.css right below.
     ["src/components/chat/ModelPickerPopover.vue", 0],
-    ["src/components/chat/ChatParamsButton.vue", 1],
+    ["src/components/chat/ChatParamsButton.vue", 0],
     ["src/components/settings/AdvancedSettings.vue", 1],
     ["src/components/views/ApiConfigPage.vue", 3],
     ["src/components/settings/TtsSettings.vue", 3],
@@ -176,13 +176,19 @@ test("all range sliders use the touch-range class with track styling in styles.c
   }
   // M5-C1: MemoryPanel dropped the keepFloors / summaryBatchSize sliders
   // (the detail-tier selector writes through now), 22 → 20; 2026-12-27 the
-  // picker's 思考强度 slider moved to .mp-effort-range, 20 → 19.
-  assert.strictEqual(total, 19, "all 19 touch-range sliders must be touch-friendly");
-  // The dedicated 思考强度 slider keeps the touch-range guarantees: the 44px
-  // hit area, a pseudo-element track and a dark-theme track override.
-  assert.match(css, /\.mp-effort-range \{[^}]*height:\s*2\.75rem/, "mp-effort-range must keep the 44px hit area");
-  assert.match(css, /mp-effort-range::-webkit-slider-runnable-track/, "its track must move into a pseudo-element");
-  assert.match(css, /\[data-theme='dark'\] \.mp-effort-range/, "dark theme must override its track color");
+  // picker's 思考强度 and the params panel's 温度 moved to .range-pill, 20 → 18.
+  assert.strictEqual(total, 18, "all 18 touch-range sliders must be touch-friendly");
+  // The shared pill slider keeps the touch-range guarantees: the 44px hit
+  // area, a pseudo-element track and a dark-theme track override. Both
+  // composer popovers bind it with a live --fill.
+  assert.match(css, /\.range-pill \{[^}]*height:\s*2\.75rem/, "range-pill must keep the 44px hit area");
+  assert.match(css, /range-pill::-webkit-slider-runnable-track/, "its track must move into a pseudo-element");
+  assert.match(css, /\[data-theme='dark'\] \.range-pill/, "dark theme must override its track color");
+  for (const file of ["src/components/chat/ModelPickerPopover.vue", "src/components/chat/ChatParamsButton.vue"]) {
+    const source = await read(file);
+    assert.strictEqual((source.match(/class="range-pill"/g) || []).length, 1, `${file} wires exactly one pill slider`);
+    assert.match(source, /'--fill':/, "the filled portion is bound to the value");
+  }
 
   const stale = await Promise.all(expected.map(([file]) => read(file)));
   for (const source of stale) {

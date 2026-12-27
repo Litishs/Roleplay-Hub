@@ -1,5 +1,5 @@
-// Behavior + wiring tests for the composer's 「选择模型」 menu and the chat
-// top bar's 「对话设置」 panel (2026-12-26 model pool).
+// Behavior + wiring tests for the composer's 「选择模型」 menu and the tool
+// strip's 「对话设置」 panel (2026-12-26 model pool).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -145,53 +145,117 @@ test('MessageInput and the popover wire the menu without the whole appContext', 
     // list), not down (2026-12-27 maintainer feedback).
     assert.match(picker, /mp-chev--right/);
     assert.doesNotMatch(picker, /mp-chev--down/);
+    // The tier swap slides instead of snapping: one keyed wrapper per level,
+    // out-in so the lists never overlap (2026-12-27).
+    assert.match(picker, /<transition mode="out-in"/);
+    assert.match(picker, /v-if="picker\.level === 'providers'" key="providers" class="mp-pop-body"/);
+    assert.match(picker, /v-else key="models" class="mp-pop-body"/);
     // The 思考强度 slider: the thick pill look lives in styles.css, the filled
     // portion rides the --fill binding on the current value.
-    assert.match(picker, /class="mp-effort-range" :style="\{ '--fill': \(picker\.effort \/ 5 \* 100\) \+ '%' \}"/);
+    assert.match(picker, /class="range-pill" :style="\{ '--fill': \(picker\.effort \/ 5 \* 100\) \+ '%' \}"/);
 });
 
-test('the 思考强度 slider styles live in styles.css: thick pill, white knob, blue fill', async () => {
+test('the pill slider styles live in styles.css: thick track, white knob, accent fill', async () => {
     const css = await read('../assets/css/styles.css');
-    assert.match(css, /\.mp-effort-range \{/, 'the dedicated range style exists');
-    assert.match(css, /--effort-fill: #2563eb;/, 'the filled portion is primary blue');
-    assert.match(css, /height: 0\.75rem;\s*\n\s*border-radius: 999px;\s*\n\s*background: linear-gradient\(to right, var\(--effort-fill\) var\(--fill, 50%\), var\(--effort-track\) var\(--fill, 50%\)\);/,
+    assert.match(css, /\.range-pill \{/, 'the shared range style exists');
+    assert.match(css, /--pill-fill: var\(--mp-accent, #2563eb\);/, 'the fill reads the accent (brightened on dark surfaces)');
+    assert.match(css, /height: 0\.75rem;\s*\n\s*border-radius: 999px;\s*\n\s*background: linear-gradient\(to right, var\(--pill-fill\) var\(--fill, 50%\), var\(--pill-track\) var\(--fill, 50%\)\);/,
         'the track is a thick pill split at --fill');
-    assert.match(css, /\.mp-effort-range::-webkit-slider-thumb \{[\s\S]*?background: #ffffff;/, 'the knob is white');
-    assert.match(css, /\[data-theme='dark'\] \.mp-effort-range \{\s*\n\s*--effort-track: var\(--d-border\);/, 'the dark theme swaps the unfilled track');
-    assert.doesNotMatch(css, /mp-chev--down/, 'the down chevron style is gone with the glyph');
+    assert.match(css, /\.range-pill::-webkit-slider-thumb \{[\s\S]*?background: #ffffff;/, 'the knob is white');
+    assert.match(css, /\[data-theme='dark'\] \.range-pill \{\s*\n\s*--pill-track: var\(--d-border\);/, 'the dark theme swaps the unfilled track');
+    assert.match(css, /\[data-theme='dark'\] \.quick-popover-surface \{[\s\S]*?--mp-accent: #3b82f6;/, 'dark popover surfaces brighten the accent');
+    assert.match(css, /\.mp-pop-body \{/, 'the tier-swap wrapper keeps the column layout');
+    assert.doesNotMatch(css, /mp-effort-range|mp-chev--down/, 'the old class names are gone');
 });
 
-test('the chat top bar hosts 对话设置 with the former quick-settings controls', async () => {
-    const [indexHtml, params, app] = await Promise.all([
-        read('../index.html'),
+test('the composer popovers are mutually exclusive', async () => {
+    const { notifyComposerPopoverOpen, onComposerPopoverOpen } = await import('../src/modules/composer-popovers.mjs');
+    const seen = [];
+    const off = onComposerPopoverOpen((source) => seen.push(source));
+    notifyComposerPopoverOpen('model-picker');
+    off();
+    notifyComposerPopoverOpen('chat-params');
+    assert.deepEqual(seen, ['model-picker'], 'unsubscribed listeners stop receiving');
+    // Both components subscribe and announce through the module.
+    const [params, picker] = await Promise.all([
+        read('../src/components/chat/ChatParamsButton.vue'),
+        read('../src/components/chat/ModelPickerPopover.vue')
+    ]);
+    for (const [source, mine] of [
+        ['chat-params', params],
+        ['model-picker', picker]
+    ]) {
+        assert.match(mine, new RegExp(String.raw`notifyComposerPopoverOpen\('${source}'\)`), `${source} announces itself`);
+        assert.match(mine, new RegExp(String.raw`source !== '${source}'`), `${source} closes for the other's announcement`);
+    }
+    assert.match(params, /import \{ notifyComposerPopoverOpen, onComposerPopoverOpen \} from "\.\.\/\.\.\/modules\/composer-popovers\.mjs";/);
+    assert.match(picker, /import \{ notifyComposerPopoverOpen, onComposerPopoverOpen \} from "\.\.\/\.\.\/modules\/composer-popovers\.mjs";/);
+    assert.match(params, /unsubscribePopovers\(\);/, 'the listener goes with the component');
+    assert.match(picker, /onBeforeUnmount\(\(\) => unsubscribePopovers\(\)\);/, 'the listener goes with the component');
+});
+
+test('the composer tool strip hosts the fixed button order, the top bar hosts 自动生图', async () => {
+    const [composer, indexHtml] = await Promise.all([
+        read('../src/components/chat/MessageInput.vue'),
+        read('../index.html')
+    ]);
+    // The maintainer's fixed order (2026-12-27): 发送图片 单次指令 上下文 分支
+    // 选择模型 对话设置 — the status dock entry trails it when it appears.
+    const at = (needle) => composer.indexOf(needle);
+    const sendImage = at('发送图片（');
+    const instruction = at('title="单次系统指令"');
+    const context = at('title="查看真实上下文请求"');
+    const branch = at('剧情分支：');
+    const modelPicker = at('title="选择模型"');
+    const chatParams = at('<chat-params-button></chat-params-button>');
+    assert.ok(sendImage > -1 && instruction > sendImage && context > instruction && branch > context
+        && modelPicker > branch && chatParams > modelPicker, 'the tool strip keeps the fixed order');
+    assert.ok(at('aria-label="状态栏坞"') > chatParams, 'the dock entry trails the fixed order');
+    // 自动生图 left the strip for the chat top bar (its comment mentions the
+    // move; the button itself must be gone).
+    assert.doesNotMatch(composer, /toggleAutoImageGen/, 'the strip no longer hosts 自动生图');
+    const headerAt = indexHtml.indexOf('class="relative h-12 flex items-center justify-between px-4 pointer-events-auto"');
+    const autoImageGen = indexHtml.indexOf('aria-label="自动生图开关"');
+    const worldInfoAt = indexHtml.indexOf('@click="currentView = \'worldinfo\'"');
+    assert.ok(headerAt > -1 && autoImageGen > headerAt && worldInfoAt > autoImageGen,
+        '自动生图 sits in the chat header, ahead of 世界书');
+    assert.ok(!indexHtml.includes('<chat-params-button>'), '对话设置 no longer mounts from the header');
+    assert.match(indexHtml, /@click="toggleAutoImageGen" :disabled="imageGenUnavailable"/, 'the header toggle binds the root setup');
+});
+
+test('the composer tool strip hosts 对话设置 with the former quick-settings controls', async () => {
+    const [params, app] = await Promise.all([
         read('../src/components/chat/ChatParamsButton.vue'),
         read('../src/modules/app.mjs')
     ]);
-    // Mounted in the chat header, ahead of 世界书 / 清空聊天.
-    const headerAt = indexHtml.indexOf('class="relative h-12 flex items-center justify-between px-4 pointer-events-auto"');
-    const buttonAt = indexHtml.indexOf('<chat-params-button></chat-params-button>');
-    const worldInfoAt = indexHtml.indexOf('@click="currentView = \'worldinfo\'"');
-    assert.ok(headerAt > -1 && buttonAt > headerAt && worldInfoAt > buttonAt, 'the entry sits in the chat header');
     // The panel: temperature slider, four toggles and the per-card dock switch.
     assert.match(params, /const params = inject\("chatParams"\);/);
     assert.doesNotMatch(params, /inject\("appContext"/, 'the panel never injects the whole appContext');
     assert.match(params, /v-model\.number="params\.settings\.temperature" type="range" min="0"\s*\n\s*max="1" step="0\.01"/);
+    assert.match(params, /class="range-pill" :style="\{ '--fill': \(Number\(params\.settings\.temperature \|\| 0\) \* 100\) \+ '%' \}"/,
+        'temperature rides the same pill slider as 思考强度');
     for (const [model, label] of [['stream', '流式输出'], ['immersiveMode', '沉浸模式'], ['showLatestUsageBar', '最新用量'], ['styleFilterEnabled', '文风过滤']]) {
         assert.match(params, new RegExp(`v-model="params\\.settings\\.${model}"[\\s\\S]*?aria-label="${label}"`), `${label} binds settings.${model}`);
     }
-    assert.match(params, /class="absolute top-full right-0 mt-2 z-50 w-\[min\(17\.5rem,calc\(100vw_-_1\.5rem\)\)\] pointer-events-auto transform-gpu origin-top-right"/,
-        'the panel is a narrow popover under the button, capped by the viewport');
+    // No inner cards: spacing separates the sections on the panel surface.
+    assert.match(params, /class="absolute bottom-full right-0 mb-14 z-50 w-\[min\(17\.5rem,calc\(100vw_-_1\.5rem\)\)\] pointer-events-auto transform-gpu origin-bottom-right"/,
+        'the panel raises upwards from the tool strip, capped by the viewport');
+    assert.doesNotMatch(params, /rounded-xl border border-gray-200 bg-white/, 'no bordered cards inside the panel');
     assert.match(params, /class="quick-popover-surface border border-gray-200/, 'it uses the opaque popover surface');
     assert.match(params, /title="对话设置" aria-label="对话设置"/);
+    assert.match(params, /'text-primary-600' : 'text-gray-500 hover:text-gray-700'/, 'the opener reads as a tool-strip button');
     // No close button in the corner: a press outside or the back key closes it.
     assert.doesNotMatch(params, /关闭对话设置/);
     // A press anywhere else closes it; the back key closes it before leaving.
     assert.match(params, /document\.addEventListener\('pointerdown', onPointerDown, true\);/);
     assert.match(params, /if \(root\.value\.contains\(event\.target\)\) return;\s*open\.value = false;/);
     assert.match(params, /registerPageOverlay\(\[\(\) => open\.value, \(\) => \{ open\.value = false; \}\]\)/);
-    // app.mjs registers the component in both casings and provides the narrowed context.
-    assert.match(app, /import ChatParamsButton from '\.\.\/components\/chat\/ChatParamsButton\.vue';/);
-    assert.match(app, /StatusDockSheet, ChatParamsButton,/);
-    assert.match(app, /'chat-params-button': ChatParamsButton,/);
+    // app.mjs provides the narrowed context; the component itself is registered
+    // where it now mounts — MessageInput's SFC template (the root component's
+    // map never reached SFC templates, 2026-12-27).
     assert.match(app, /provide\("chatParams", Vue\.reactive\(\{ settings, dockSettingVisible: statusDock\.statusDockSettingVisible, dockEnabled: statusDock\.statusDockEnabled, toggleDock: statusDock\.toggleStatusDock \}\)\);/);
+    assert.doesNotMatch(app, /ChatParamsButton/, 'app.mjs no longer registers it for the root template');
+    const composerDecl = await read('../src/components/chat/MessageInput.vue');
+    assert.match(composerDecl, /import ChatParamsButton from "\.\/ChatParamsButton\.vue";/);
+    assert.match(composerDecl, /components: \{ ModelPickerPopover, ChatParamsButton \}/);
 });

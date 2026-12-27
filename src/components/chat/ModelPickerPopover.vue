@@ -20,8 +20,18 @@
             <div @click.stop class="mp-pop quick-popover-surface border border-gray-200 shadow-xl ring-1 ring-black/5"
                 role="dialog" aria-label="选择模型">
 
+                <!-- The tier swap slides instead of snapping (2026-12-27): one
+                     keyed wrapper per level, out-in so the lists never overlap. -->
+                <transition mode="out-in"
+                    enter-active-class="transition-all duration-150 ease-out"
+                    enter-from-class="opacity-0 translate-x-3"
+                    enter-to-class="opacity-100 translate-x-0"
+                    leave-active-class="transition-all duration-100 ease-in"
+                    leave-from-class="opacity-100 translate-x-0"
+                    leave-to-class="opacity-0 -translate-x-3">
+
                 <!-- Level: choose a provider -->
-                <template v-if="picker.level === 'providers'">
+                <div v-if="picker.level === 'providers'" key="providers" class="mp-pop-body">
                     <div class="mp-pop-tier1">
                         <button type="button" class="mp-pop-back" aria-label="返回模型列表" @click="picker.showModels(picker.providerId)">
                             <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -78,10 +88,10 @@
                             管理模型
                         </button>
                     </div>
-                </template>
+                </div>
 
                 <!-- Level: the model list -->
-                <template v-else>
+                <div v-else key="models" class="mp-pop-body">
                     <div class="mp-pop-tier1">
                         <button type="button" class="mp-pop-prov" aria-label="切换供应商" @click="picker.showProviders()">
                             <span class="mp-ava mp-ava--sm" aria-hidden="true">
@@ -137,22 +147,33 @@
                                 <b>{{ picker.effortLabel }}</b>
                             </div>
                             <input v-model.number="picker.effort" type="range" min="0" max="5" step="1" aria-label="思考强度"
-                                class="mp-effort-range" :style="{ '--fill': (picker.effort / 5 * 100) + '%' }">
+                                class="range-pill" :style="{ '--fill': (picker.effort / 5 * 100) + '%' }">
                         </div>
                     </div>
-                </template>
+                </div>
+                </transition>
             </div>
         </div>
     </transition>
 </template>
 
 <script>
-import { inject } from "vue";
+import { inject, onBeforeUnmount, watch } from "vue";
+import { notifyComposerPopoverOpen, onComposerPopoverOpen } from "../../modules/composer-popovers.mjs";
 
 export default {
   setup() {
     // The reactive useModelPicker instance, provided by MessageInput.vue.
     const picker = inject("modelPicker");
+    // 「对话设置」 opening closes this menu and vice versa — the two popovers
+    // are exclusive (modules/composer-popovers.mjs, 2026-12-27).
+    const unsubscribePopovers = onComposerPopoverOpen((source) => {
+        if (source !== 'model-picker') picker.open = false;
+    });
+    watch(() => picker.open, (value) => {
+        if (value) notifyComposerPopoverOpen('model-picker');
+    });
+    onBeforeUnmount(() => unsubscribePopovers());
     return { picker };
   }
 };

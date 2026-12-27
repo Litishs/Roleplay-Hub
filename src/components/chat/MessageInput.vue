@@ -86,9 +86,12 @@
                                 class="flex-shrink-0 w-20 md:w-24 h-[44px] md:h-[46px] rounded-2xl bg-red-500 text-white text-[15px] font-bold shadow-md transition-all md:hover:bg-red-600 active:scale-[0.97]"
                                 title="中止生成">停止</button>
                         </div>
-                        <!-- 扁平操作条：无底色描边，均匀分布；开关类用主色点亮 -->
+                        <!-- 扁平操作条：无底色描边，均匀分布；开关类用主色点亮。
+                             2026-12-27 排序（维护者定）：发送图片 / 单次指令 / 上下文 /
+                             分支 / 选择模型 / 对话设置（状态栏坞入口仅脚本卡出现，殿后）；
+                             自动生图开关挪到聊天顶栏。 -->
                         <div class="relative w-full flex items-center justify-between px-0.5 mt-1">
-                            <!-- Composer actions: SendImage / AutoImage / Instruction / Context / Branch / ModelPicker -->
+                            <!-- Composer actions: SendImage / Instruction / Context / Branch / ModelPicker / ChatParams -->
                             <button type="button" @click="requestChatImageSelection($refs.chatImageInput)" :disabled="isConversationBusy"
                                 class="relative w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-primary-600 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed hit-expand [--hit-out:-2px]"
                                 :title="`发送图片（${pendingChatImages.length + pendingChatImageReadCount}/3）`">
@@ -98,14 +101,6 @@
                             </button>
                             <input ref="chatImageInput" type="file" accept="image/*" multiple class="hidden"
                                 @change="handleChatImageSelection">
-                            <button @click="toggleAutoImageGen" :disabled="imageGenUnavailable"
-                                :class="[isAutoImageGenEnabled ? 'text-primary-600' : 'text-gray-500 hover:text-gray-700']"
-                                class="w-10 h-10 flex items-center justify-center rounded-xl transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 hit-expand [--hit-out:-2px]"
-                                :title="imageGenUnavailable ? '生图服务暂不可用' : '自动生图开关'">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-                                </svg>
-                            </button>
                             <div class="relative instruction-panel-container">
                                 <button @click="showInstructionPanel = !showInstructionPanel"
                                     :class="[sysInstruction.trim() ? 'text-primary-600' : 'text-gray-500 hover:text-primary-600']"
@@ -166,6 +161,26 @@
                                     <use href="#icon-story-branch"></use>
                                 </svg>
                             </button>
+                            <div class="relative flex items-center">
+                                <!-- 「选择模型」(2026-12-26): the single entry to the pool-backed
+                                     three-tier menu (ModelPickerPopover). The model name is
+                                     deliberately not shown next to it — the strip has no room
+                                     for a chip (maintainer's call); the former quick settings
+                                     live behind 对话设置 right next to it in the strip. -->
+                                <button @click.stop="showChatModelSelector = !showChatModelSelector"
+                                    :class="[showChatModelSelector ? 'text-primary-600' : 'text-gray-500 hover:text-gray-700']"
+                                    class="w-10 h-10 flex items-center justify-center rounded-xl transition-all active:scale-95 hit-expand [--hit-out:-2px]"
+                                    title="选择模型" aria-label="选择模型" :aria-expanded="showChatModelSelector ? 'true' : 'false'">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
+                                    </svg>
+                                </button>
+                                <model-picker-popover></model-picker-popover>
+                            </div>
+                            <!-- 对话设置（2026-12-27 从聊天顶栏挪入工具条，排序在「选择模型」后）：
+                                 温度 / 流式 / 沉浸 / 最新用量 / 文风过滤 / 状态栏坞。 -->
+                            <chat-params-button></chat-params-button>
                             <!-- Status dock entry, resident in the tool strip once this card has
                                  cards to tuck away (or the dock on): the first tap turns the dock on
                                  for the card and raises its bar, after that it opens and collapses
@@ -174,7 +189,8 @@
                                  slip cancels it) turns the dock off for the card — the tap never
                                  disables it, so without the hold enabling the dock left no way
                                  back out on the chat surface. The switch behind 对话设置 stays as
-                                 the second off path. -->
+                                 the second off path. It trails the strip so the maintainer's
+                                 fixed button order stays intact when it appears (2026-12-27). -->
                             <button v-if="statusDockSettingVisible" type="button"
                                 @click="onStatusDockEntryClick"
                                 @pointerdown="onStatusDockEntryPointerDown"
@@ -192,23 +208,6 @@
                                 </svg>
                                 <span v-if="statusDockEntryDot" class="status-dock-entry-dot" aria-hidden="true"></span>
                             </button>
-                            <div class="relative flex items-center">
-                                <!-- 「选择模型」(2026-12-26): the single entry to the pool-backed
-                                     three-tier menu (ModelPickerPopover). The model name is
-                                     deliberately not shown next to it — the strip has no room
-                                     for a chip (maintainer's call); the other former quick
-                                     settings live behind 对话设置 in the chat top bar. -->
-                                <button @click.stop="showChatModelSelector = !showChatModelSelector"
-                                    :class="[showChatModelSelector ? 'text-primary-600' : 'text-gray-500 hover:text-gray-700']"
-                                    class="w-10 h-10 flex items-center justify-center rounded-xl transition-all active:scale-95 hit-expand [--hit-out:-2px]"
-                                    title="选择模型" aria-label="选择模型" :aria-expanded="showChatModelSelector ? 'true' : 'false'">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
-                                    </svg>
-                                </button>
-                                <model-picker-popover></model-picker-popover>
-                            </div>
                         </div>
 
                     </div>
@@ -219,8 +218,11 @@
 import { inject, provide, reactive, ref } from "vue";
 import { useModelPicker } from "../../composables/useModelPicker.mjs";
 import ModelPickerPopover from "./ModelPickerPopover.vue";
+import ChatParamsButton from "./ChatParamsButton.vue";
 export default {
-  components: { ModelPickerPopover },
+  // ChatParamsButton needs the local registration here: the map in app.mjs
+  // only serves the root's in-DOM template, not SFC templates (2026-12-27).
+  components: { ModelPickerPopover, ChatParamsButton },
   setup() {
     const ctx = inject("appContext");
 

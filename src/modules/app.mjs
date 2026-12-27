@@ -126,7 +126,6 @@ import MessageList from '../components/chat/MessageList.vue';
 import MessageInput from '../components/chat/MessageInput.vue';
 import ConversationList from '../components/chat/ConversationList.vue';
 import StatusDockSheet from '../components/chat/StatusDockSheet.vue';
-import ChatParamsButton from '../components/chat/ChatParamsButton.vue';
 
 // Phase 4.2 build optimization: view panels only render behind
 // `v-if="currentView === ..."` (index.html), so they are async components and
@@ -242,7 +241,7 @@ const __app = createApp({
         CharacterPanel: AsyncCharacterPanel, GeneratorPanel: AsyncGeneratorPanel, SquarePanel: AsyncSquarePanel, NovelPanel: AsyncNovelPanel, SettingsPanel: AsyncSettingsPanel, PluginsPanel: AsyncPluginsPanel, PresetsPanel: AsyncPresetsPanel, UiTemplatePanel: AsyncUiTemplatePanel, RegexPanel: AsyncRegexPanel, ToolsPanel: AsyncToolsPanel, UsageStatsPanel: AsyncUsageStatsPanel, ApiConfigPage: AsyncApiConfigPage, MemoryPanel: AsyncMemoryPanel, AboutPanel: AsyncAboutPanel, WorldInfoPanel,
         UiTemplatePending, EmbeddedViewContent, GenerationTimer, SettingsPageHeader,
         SideNav, BottomTabBar, WorkshopHubPanel, ExtensionsHubPanel, ToastNotification, ConfirmDialog, ModalDialog,
-        CharacterInfo, MessageList, MessageInput, ConversationList, StatusDockSheet, ChatParamsButton,
+        CharacterInfo, MessageList, MessageInput, ConversationList, StatusDockSheet,
         CustomSelect: RPHubCustomSelect,
         UiTemplateFrame: UiTemplateFrame,
         'settings-page-header': SettingsPageHeader,
@@ -252,7 +251,6 @@ const __app = createApp({
         'custom-select': RPHubCustomSelect,
         'api-config-page': AsyncApiConfigPage,
         'about-panel': AsyncAboutPanel,
-        'chat-params-button': ChatParamsButton,
         'ui-template-frame': UiTemplateFrame,
         'character-info': CharacterInfo,
         'message-list': MessageList,

@@ -3346,6 +3346,10 @@
 
         [data-theme='dark'] .quick-popover-surface {
             background-color: var(--d-surface);
+            /* The pill sliders (思考强度 / 温度) read their fill from the
+               picker's accent var; brighten it on dark surfaces like the
+               picker itself does. */
+            --mp-accent: #3b82f6;
         }
 
         /* ---- 桌面端专属亚克力（.rph-acrylic-wide）----
@@ -6868,6 +6872,15 @@ opacity: 0;
     border-radius: 1rem;
 }
 
+/* The tier-swap wrapper (2026-12-27): the out-in crossfade needs one keyed
+   element per level, and each keeps mp-pop's column layout inside it. */
+.mp-pop-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+
 .mp-pop-tier1 {
     flex: none;
     padding: 0.375rem 0.5rem 0.125rem;
@@ -7060,12 +7073,12 @@ opacity: 0;
     font-weight: 600;
 }
 
-/* The 思考强度 slider in the picker footer (2026-12-27 maintainer feedback):
-   a thick pill track whose filled portion is primary blue behind a white
-   knob — the shared touch-range look stayed thin and its blue thumb read as
-   "nothing selected". The filled width rides the --fill custom property the
-   template binds to the current value. */
-.mp-effort-range {
+/* The shared pill slider (2026-12-27): the picker's 思考强度 and 对话设置's
+   温度 both use it — a thick pill track whose filled portion runs from
+   --mp-accent (primary blue) behind a white knob. The shared touch-range look
+   stayed thin and its blue thumb read as "nothing selected". The filled width
+   rides the --fill custom property the template binds to the current value. */
+.range-pill {
     -webkit-appearance: none;
     appearance: none;
     display: block;
@@ -7074,17 +7087,17 @@ opacity: 0;
     margin: 0;
     background: transparent;
     cursor: pointer;
-    --effort-fill: #2563eb;
-    --effort-track: #e5e7eb;
+    --pill-fill: var(--mp-accent, #2563eb);
+    --pill-track: #e5e7eb;
 }
 
-.mp-effort-range::-webkit-slider-runnable-track {
+.range-pill::-webkit-slider-runnable-track {
     height: 0.75rem;
     border-radius: 999px;
-    background: linear-gradient(to right, var(--effort-fill) var(--fill, 50%), var(--effort-track) var(--fill, 50%));
+    background: linear-gradient(to right, var(--pill-fill) var(--fill, 50%), var(--pill-track) var(--fill, 50%));
 }
 
-.mp-effort-range::-webkit-slider-thumb {
+.range-pill::-webkit-slider-thumb {
     -webkit-appearance: none;
     width: 1.5rem;
     height: 1.5rem;
@@ -7096,8 +7109,8 @@ opacity: 0;
     box-shadow: 0 1px 4px rgba(15, 23, 42, 0.35);
 }
 
-[data-theme='dark'] .mp-effort-range {
-    --effort-track: var(--d-border);
+[data-theme='dark'] .range-pill {
+    --pill-track: var(--d-border);
 }
 
 /* —— 长按/右键 供应商行菜单（重命名 / 移除） —— */
