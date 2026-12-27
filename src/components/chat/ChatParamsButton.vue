@@ -20,22 +20,16 @@
             leave-active-class="transition-all duration-100 ease-in"
             leave-from-class="opacity-100 translate-y-0 scale-100"
             leave-to-class="opacity-0 -translate-y-2 scale-95">
-            <div v-if="open" class="absolute top-full right-0 mt-2 z-50 w-[17.5rem] pointer-events-auto transform-gpu origin-top-right">
+            <div v-if="open" class="absolute top-full right-0 mt-2 z-50 w-[min(17.5rem,calc(100vw_-_1.5rem))] pointer-events-auto transform-gpu origin-top-right">
                 <div @click.stop
-                    class="quick-popover-surface border border-gray-200 shadow-xl rounded-2xl p-3 flex flex-col gap-2 ring-1 ring-black/5"
+                    class="quick-popover-surface border border-gray-200 shadow-xl rounded-2xl p-2.5 flex flex-col gap-1.5 ring-1 ring-black/5"
                     role="dialog" aria-label="对话设置">
-                    <div class="flex justify-between items-center mb-1 px-1">
+                    <div class="flex justify-between items-center px-1">
                         <span class="text-xs font-bold text-gray-600">对话设置</span>
-                        <button type="button" @click="open = false" title="关闭" aria-label="关闭对话设置"
-                            class="text-gray-400 hover:text-red-500 transition-colors bg-gray-100 hover:bg-red-50 p-1 rounded-full hit-expand [--hit-out:-11px]">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-                            </svg>
-                        </button>
                     </div>
                     <!-- Temperature -->
-                    <div class="rounded-xl border border-gray-200 bg-white px-3 py-2.5">
-                        <div class="mb-2 flex items-center justify-between">
+                    <div class="rounded-xl border border-gray-200 bg-white px-3 py-2">
+                        <div class="mb-1.5 flex items-center justify-between">
                             <span class="text-xs font-bold text-gray-500">温度</span>
                             <span class="text-xs font-mono font-semibold text-gray-500 tabular-nums">
                                 {{ Number(params.settings.temperature).toFixed(2) }}</span>
@@ -44,10 +38,10 @@
                             max="1" step="0.01" aria-label="温度"
                             class="w-full touch-range cursor-pointer">
                     </div>
-                    <!-- Toggles -->
-                    <div class="flex flex-col gap-2">
+                    <!-- Toggles: one card, divided rows -->
+                    <div class="rounded-xl border border-gray-200 bg-white py-0.5">
                         <label
-                            class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50">
+                            class="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50">
                             <span>流式输出</span>
                             <span class="relative inline-flex flex-none items-center">
                                 <input type="checkbox" v-model="params.settings.stream"
@@ -56,7 +50,7 @@
                             </span>
                         </label>
                         <label
-                            class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50">
+                            class="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50">
                             <span>沉浸模式</span>
                             <span class="relative inline-flex flex-none items-center">
                                 <input type="checkbox" v-model="params.settings.immersiveMode"
@@ -65,7 +59,7 @@
                             </span>
                         </label>
                         <label
-                            class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50">
+                            class="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50">
                             <span>最新用量</span>
                             <span class="relative inline-flex flex-none items-center">
                                 <input type="checkbox" v-model="params.settings.showLatestUsageBar"
@@ -74,7 +68,7 @@
                             </span>
                         </label>
                         <label
-                            class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50">
+                            class="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50">
                             <span>文风过滤</span>
                             <span class="relative inline-flex flex-none items-center">
                                 <input type="checkbox" v-model="params.settings.styleFilterEnabled"
@@ -86,7 +80,7 @@
                              cards (or has the dock on), see useStatusDock. The composer's
                              long-press on the dock entry is the other off path. -->
                         <label v-if="params.dockSettingVisible"
-                            class="flex cursor-pointer items-start justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 transition-colors hover:bg-gray-50">
+                            class="flex cursor-pointer items-start justify-between gap-2 px-3 py-2 transition-colors hover:bg-gray-50">
                             <span class="flex min-w-0 flex-col gap-0.5 text-xs font-semibold text-gray-600">
                                 <span class="flex items-center gap-1.5"><span
                                     class="status-dock-badge">实验性</span>状态栏坞</span>

@@ -93,8 +93,8 @@
                             </span>
                             <span class="mp-pop-prov-name">{{ picker.activeProvider.name }}</span>
                             <small v-if="picker.activeProvider.id !== 'all'" class="mp-badge">{{ picker.activeProvider.builtin ? '内置' : '自定义' }}</small>
-                            <svg class="mp-chev mp-chev--down" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                            <svg class="mp-chev mp-chev--right" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                             </svg>
                         </button>
                     </div>
@@ -137,7 +137,7 @@
                                 <b>{{ picker.effortLabel }}</b>
                             </div>
                             <input v-model.number="picker.effort" type="range" min="0" max="5" step="1" aria-label="思考强度"
-                                class="w-full touch-range cursor-pointer">
+                                class="mp-effort-range" :style="{ '--fill': (picker.effort / 5 * 100) + '%' }">
                         </div>
                     </div>
                 </template>

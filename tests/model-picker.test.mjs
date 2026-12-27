@@ -141,6 +141,24 @@ test('MessageInput and the popover wire the menu without the whole appContext', 
     assert.match(picker, /:class="\{ 'is-cur': picker\.providerId === provider\.id \}"/);
     assert.match(picker, /:class="\{ 'is-cur': picker\.isCurrent\(group\.providerId, model\.id\) \}"/);
     assert.match(picker, /v-if="picker\.groupCount === 0"/, 'the list has an empty state');
+    // The tier-2 header chevron points right (tapping it swaps in the provider
+    // list), not down (2026-12-27 maintainer feedback).
+    assert.match(picker, /mp-chev--right/);
+    assert.doesNotMatch(picker, /mp-chev--down/);
+    // The 思考强度 slider: the thick pill look lives in styles.css, the filled
+    // portion rides the --fill binding on the current value.
+    assert.match(picker, /class="mp-effort-range" :style="\{ '--fill': \(picker\.effort \/ 5 \* 100\) \+ '%' \}"/);
+});
+
+test('the 思考强度 slider styles live in styles.css: thick pill, white knob, blue fill', async () => {
+    const css = await read('../assets/css/styles.css');
+    assert.match(css, /\.mp-effort-range \{/, 'the dedicated range style exists');
+    assert.match(css, /--effort-fill: #2563eb;/, 'the filled portion is primary blue');
+    assert.match(css, /height: 0\.75rem;\s*\n\s*border-radius: 999px;\s*\n\s*background: linear-gradient\(to right, var\(--effort-fill\) var\(--fill, 50%\), var\(--effort-track\) var\(--fill, 50%\)\);/,
+        'the track is a thick pill split at --fill');
+    assert.match(css, /\.mp-effort-range::-webkit-slider-thumb \{[\s\S]*?background: #ffffff;/, 'the knob is white');
+    assert.match(css, /\[data-theme='dark'\] \.mp-effort-range \{\s*\n\s*--effort-track: var\(--d-border\);/, 'the dark theme swaps the unfilled track');
+    assert.doesNotMatch(css, /mp-chev--down/, 'the down chevron style is gone with the glyph');
 });
 
 test('the chat top bar hosts 对话设置 with the former quick-settings controls', async () => {
@@ -161,10 +179,12 @@ test('the chat top bar hosts 对话设置 with the former quick-settings control
     for (const [model, label] of [['stream', '流式输出'], ['immersiveMode', '沉浸模式'], ['showLatestUsageBar', '最新用量'], ['styleFilterEnabled', '文风过滤']]) {
         assert.match(params, new RegExp(`v-model="params\\.settings\\.${model}"[\\s\\S]*?aria-label="${label}"`), `${label} binds settings.${model}`);
     }
-    assert.match(params, /class="absolute top-full right-0 mt-2 z-50 w-\[17\.5rem\] pointer-events-auto transform-gpu origin-top-right"/,
-        'the panel is a narrow popover under the button');
+    assert.match(params, /class="absolute top-full right-0 mt-2 z-50 w-\[min\(17\.5rem,calc\(100vw_-_1\.5rem\)\)\] pointer-events-auto transform-gpu origin-top-right"/,
+        'the panel is a narrow popover under the button, capped by the viewport');
     assert.match(params, /class="quick-popover-surface border border-gray-200/, 'it uses the opaque popover surface');
     assert.match(params, /title="对话设置" aria-label="对话设置"/);
+    // No close button in the corner: a press outside or the back key closes it.
+    assert.doesNotMatch(params, /关闭对话设置/);
     // A press anywhere else closes it; the back key closes it before leaving.
     assert.match(params, /document\.addEventListener\('pointerdown', onPointerDown, true\);/);
     assert.match(params, /if \(root\.value\.contains\(event\.target\)\) return;\s*open\.value = false;/);

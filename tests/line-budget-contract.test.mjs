@@ -489,12 +489,16 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // ChatParamsButton import, its kebab alias and the narrowed "chatParams"
 // provide) — still under the water mark, so the cap and the ratchet stay
 // where they are.
+// 2026-12-27 (maintainer feedback on the merged pool): the 思考强度 slider
+// got its dedicated thick-pill look (.mp-effort-range, ~36 lines incl. the
+// dark override) and the tier-2 chevron rule renamed mp-chev--down →
+// mp-chev--right. styles.css 7656 → 7696 (+40).
 const APP_MJS_LOW_WATER_MARK = 9045;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
     ['src/modules/app.mjs', 9045],
-    ['assets/css/styles.css', 7656],
+    ['assets/css/styles.css', 7696],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
@@ -529,7 +533,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 9045],
-        ['assets/css/styles.css', 7656],
+        ['assets/css/styles.css', 7696],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],

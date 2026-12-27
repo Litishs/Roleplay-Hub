@@ -154,7 +154,10 @@ test("all range sliders use the touch-range class with track styling in styles.c
   const expected = [
     // 2026-12-26: the composer's two sliders moved with the model pool —
     // 思考强度 into ModelPickerPopover.vue, 温度 into ChatParamsButton.vue.
-    ["src/components/chat/ModelPickerPopover.vue", 1],
+    // 2026-12-27: 思考强度 left touch-range for the dedicated .mp-effort-range
+    // (maintainer ask: thick pill track, white knob, blue fill). It keeps the
+    // same 44px hit area — asserted against styles.css right below.
+    ["src/components/chat/ModelPickerPopover.vue", 0],
     ["src/components/chat/ChatParamsButton.vue", 1],
     ["src/components/settings/AdvancedSettings.vue", 1],
     ["src/components/views/ApiConfigPage.vue", 3],
@@ -172,8 +175,14 @@ test("all range sliders use the touch-range class with track styling in styles.c
     assert.strictEqual(found, count, `${file} must wire ${count} range inputs to touch-range`);
   }
   // M5-C1: MemoryPanel dropped the keepFloors / summaryBatchSize sliders
-  // (the detail-tier selector writes through now), 22 → 20.
-  assert.strictEqual(total, 20, "all 20 range sliders must be touch-friendly");
+  // (the detail-tier selector writes through now), 22 → 20; 2026-12-27 the
+  // picker's 思考强度 slider moved to .mp-effort-range, 20 → 19.
+  assert.strictEqual(total, 19, "all 19 touch-range sliders must be touch-friendly");
+  // The dedicated 思考强度 slider keeps the touch-range guarantees: the 44px
+  // hit area, a pseudo-element track and a dark-theme track override.
+  assert.match(css, /\.mp-effort-range \{[^}]*height:\s*2\.75rem/, "mp-effort-range must keep the 44px hit area");
+  assert.match(css, /mp-effort-range::-webkit-slider-runnable-track/, "its track must move into a pseudo-element");
+  assert.match(css, /\[data-theme='dark'\] \.mp-effort-range/, "dark theme must override its track color");
 
   const stale = await Promise.all(expected.map(([file]) => read(file)));
   for (const source of stale) {
