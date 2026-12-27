@@ -115,6 +115,46 @@ test('B3: the page restore paths go through the app state owners', async () => {
     assert.ok(manager.includes('logStorageEvent'), 'bin activity is journaled');
     assert.ok(!manager.includes('JSON.parse(await bridge.recycleList'), 'sanity: list parses its json wrapper');
     assert.ok(manager.includes("spec.container === 'worldInfo'"), 'the world info restore mirrors the delete-side sync-back');
+    assert.ok(manager.includes("spec.container === 'characterUiTemplates'"), 'character-scope templates restore through a card patch');
+});
+
+test('B4: every delete site snapshots before it mutates', async () => {
+    const app = await read('src/modules/app.mjs');
+    // The three content flows are factory calls now (keys unchanged).
+    assert.ok(app.includes('const deletePreset = createPresetDeleter({'), 'deletePreset comes from the module');
+    assert.ok(app.includes('deleteRegex: createRegexDeleter({'), 'deleteRegex comes from the module');
+    assert.ok(app.includes('deleteWorldInfo: createWorldInfoDeleter({'), 'deleteWorldInfo comes from the module');
+
+    const deletes = await read('src/modules/content-deletes.mjs');
+    assert.ok(!deletes.includes('此操作无法撤销'), 'the moved flows use the bin confirm copy');
+    assert.ok(deletes.includes('const RECYCLE_COPY_SUFFIX'), 'the bin copy is a shared constant');
+    assert.equal((deletes.match(/\$\{RECYCLE_COPY_SUFFIX\}/g) || []).length, 3, 'each moved flow carries the bin copy');
+    for (const marker of ['snapshotForRecycle', "if (!capture.ok)", 'confirmSnapshot(capture.id)']) {
+        assert.ok(deletes.includes(marker), `the snapshot contract is woven in: ${marker}`);
+    }
+
+    const operations = await read('src/composables/useCardOperations.mjs');
+    assert.ok(operations.includes('const snapshotCardForRecycle = '), 'the card snapshot helper exists');
+    assert.ok(operations.includes('将移入回收站'), 'the card deletes carry the bin copy');
+    const single = operations.slice(operations.indexOf('const deleteCharacter = (index)'), operations.indexOf('const toggleCharacterFavorite'));
+    const captureAt = single.indexOf('await snapshotCardForRecycle(char)');
+    const wipeAt = single.indexOf('await deleteCharacterData(');
+    assert.ok(captureAt >= 0 && wipeAt > captureAt, 'the single delete snapshots BEFORE the scoped wipe');
+    const batch = operations.slice(operations.indexOf('const batchDeleteCharacters = () =>'), operations.indexOf('const deleteCharactersByUuids'));
+    const batchCapture = batch.indexOf('const captures = []');
+    const batchWipe = batch.indexOf('await deleteCharacterData(');
+    assert.ok(batchCapture >= 0 && batchWipe > batchCapture, 'the batch snapshots everything before any mutation');
+
+    const templates = await read('src/composables/useUiTemplateState.mjs');
+    assert.ok(templates.includes('将移入回收站'), 'the UI template delete carries the bin copy');
+    assert.ok(templates.includes("container: template.scope === 'global' ? 'globalUiTemplates' : 'characterUiTemplates'"), 'the template snapshot records its container');
+
+    // The unrecoverable flows stay unrecoverable (plan §3.5): neither the
+    // clear-chat nor the branch-delete copy mentions the bin.
+    assert.ok(app.includes('确定要清空聊天记录吗？记忆也将一并清空，此操作无法撤销。'), 'clear-chat keeps its copy');
+    assert.ok(app.includes('相关聊天、记忆和 UI 状态也会删除，此操作无法撤销。'), 'branch delete keeps its copy');
+    const binMentions = app.match(/将移入回收站/g) || [];
+    assert.equal(binMentions.length, 0, 'no unrecoverable flow leaks the bin copy into app.mjs');
 });
 
 test('the storage-stats module sits in the type island (both lists agree)', async () => {

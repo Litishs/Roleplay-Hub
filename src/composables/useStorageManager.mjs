@@ -252,6 +252,16 @@ export function useStorageManager(context) {
         return Array.isArray(list) ? list : null;
     };
     const restoreConfigEntry = (spec) => {
+        if (spec.container === 'characterUiTemplates') {
+            // A character-scope UI template lives in the card; patch the
+            // roster card and let the deep watcher persist it.
+            const card = characters.value.find((char) => char && String(char.uuid) === String(spec.uuid));
+            if (!card) throw new Error('container missing');
+            if (!Array.isArray(card.uiTemplates)) card.uiTemplates = [];
+            const at = Math.max(0, Math.min(Number.isFinite(spec.index) ? spec.index : card.uiTemplates.length, card.uiTemplates.length));
+            card.uiTemplates.splice(at, 0, spec.item);
+            return;
+        }
         const list = containerList(spec.container);
         if (!list) throw new Error('container missing');
         const at = Math.max(0, Math.min(Number.isFinite(spec.index) ? spec.index : list.length, list.length));

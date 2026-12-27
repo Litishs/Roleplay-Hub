@@ -317,14 +317,14 @@ test('saveUiTemplate without a character refuses a character-scope save', () => 
     assert.equal(calls.toasts.length, 0);
 });
 
-test('deleteUiTemplate asks and removes through the confirm flow', () => {
+test('deleteUiTemplate asks and removes through the confirm flow', async () => {
     const character = { uuid: 'char-10', uiTemplates: [{ id: 'cd', name: '待删', scope: 'character' }, { id: 'keep', name: '留下的', scope: 'character' }] };
     const { deps, calls } = makeDeps({ character });
     const ui = useUiTemplateState(deps);
     ui.deleteUiTemplate(0);
-    assert.equal(calls.confirm.message, '确定要删除这个UI模板吗？此操作无法撤销。');
+    assert.equal(calls.confirm.message, '确定要删除这个UI模板吗？将移入回收站，30 天内可恢复。');
     assert.equal(character.uiTemplates.length, 2, 'nothing happens before the confirm');
-    calls.confirm.callback();
+    await calls.confirm.callback();
     assert.equal(character.uiTemplates.length, 1, 'exactly the targeted template is removed');
     assert.equal(character.uiTemplates[0].name, '留下的');
     assert.equal(calls.saveData, 1);
@@ -347,7 +347,7 @@ test('saveUiTemplate with a stale editing id only appends (no blind removal)', (
     assert.equal(deps.showUiTemplateEditor.value, false);
 });
 
-test('deleteUiTemplate tolerates an out-of-range index at confirm time', () => {
+test('deleteUiTemplate tolerates an out-of-range index at confirm time', async () => {
     const character = { uuid: 'char-12', uiTemplates: [{ id: 'a', name: '甲', scope: 'character' }, { id: 'b', name: '乙', scope: 'character' }] };
     const { deps, calls } = makeDeps({ character });
     const ui = useUiTemplateState(deps);
@@ -355,7 +355,7 @@ test('deleteUiTemplate tolerates an out-of-range index at confirm time', () => {
     // no longer resolves, so nothing may be removed
     deps.currentCharacter.value.uiTemplates.pop();
     ui.deleteUiTemplate(1);
-    calls.confirm.callback();
+    await calls.confirm.callback();
     const list = deps.currentCharacter.value.uiTemplates;
     assert.equal(list.length, 1, 'the remaining template survives an out-of-range delete');
     assert.equal(list[0].name, '甲');

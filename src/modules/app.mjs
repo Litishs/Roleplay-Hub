@@ -40,6 +40,7 @@ const IMAGE_GEN_BASE_URL = 'https://nai.sta1n.cn';
 import { RPHChatPersistence } from './chat-persistence.mjs';
 import { captureActiveCandidate, normalizeSwipes, swipeMaxCandidates } from './swipe-candidates.mjs';
 import { DEFAULT_PRESET_DEFINITIONS, DEFAULT_PRESET_DEFINITIONS_VERSION } from './default-presets.mjs';
+import { createPresetDeleter, createRegexDeleter, createWorldInfoDeleter } from './content-deletes.mjs';
 import {
     DEFAULT_PRESET_V2_DEFINITIONS,
     DEFAULT_PRESET_V2_DEFINITIONS_VERSION,
@@ -7450,25 +7451,11 @@ const __app = createApp({
             showPresetEditor.value = false;
         };
 
-        const deletePreset = (index) => {
-            confirmAction('确定要删除这个预设吗？此操作无法撤销。', () => {
-                const preset = presets.value[index];
-                if (preset) {
-                    // Built-in presets are tombstoned per group so startup seeding does
-                    // not resurrect them; 第二/第三人称 are functional presets and are
-                    // always rebuilt (never tombstoned).
-                    const isV2 = preset.group === 'default2';
-                    const defs = isV2 ? DEFAULT_PRESET_V2_DEFINITIONS : DEFAULT_PRESET_DEFINITIONS;
-                    const tombstones = isV2 ? deletedDefaultV2PresetNames.value : deletedDefaultPresetNames.value;
-                    const def = Array.isArray(defs) ? defs.find(d => d.name === preset.name) : null;
-                    if (def && !def.systemManaged && Array.isArray(tombstones) && !tombstones.includes(preset.name)) {
-                        tombstones.push(preset.name);
-                    }
-                }
-                presets.value.splice(index, 1);
-                showToast('预设已删除', 'success');
-            });
-        };
+        // B4: the three content delete flows moved to content-deletes.mjs —
+        // same bodies, plus the recycle snapshot and the bin confirm copy.
+        const deletePreset = createPresetDeleter({
+            confirmAction, presets, deletedDefaultPresetNames, deletedDefaultV2PresetNames, showToast
+        });
 
         // --- Preset Group Management (D5/D5.4) ---
         // 全局互斥：只启用一个分组；启用某分组时自动关闭其他分组。
@@ -8796,12 +8783,7 @@ const __app = createApp({
                 }
                 showRegexEditor.value = false;
             },
-            deleteRegex: (index) => {
-                confirmAction('确定要删除这个正则脚本吗？此操作无法撤销。', () => {
-                    regexScripts.value.splice(index, 1);
-                    showToast('正则脚本已删除', 'success');
-                });
-            },
+            deleteRegex: createRegexDeleter({ confirmAction, regexScripts, showToast }),
 
             editActiveTool: (index) => {
                 const tool = activeTools.value[index];
@@ -8901,15 +8883,7 @@ const __app = createApp({
                 showWorldInfoEditor.value = false;
 
             },
-            deleteWorldInfo: (index) => {
-                confirmAction('确定要删除这个世界书条目吗？此操作无法撤销。', () => {
-                    worldInfo.value.splice(index, 1);
-                    if (currentCharacterIndex.value !== -1) {
-                        characters.value[currentCharacterIndex.value].worldInfo = JSON.parse(JSON.stringify(worldInfo.value));
-                    }
-                    showToast('世界书条目已删除', 'success');
-                });
-            },
+            deleteWorldInfo: createWorldInfoDeleter({ confirmAction, worldInfo, currentCharacterIndex, characters, showToast }),
 
             showRegexEditor, showWorldInfoEditor, editingRegex, editingWorldInfo, worldInfoKeysText, updateEditingWorldInfoKeys,
             worldInfoSettings, showWorldInfoSettings, showMemorySettings, settingsHelpTopic, showActiveToolSettings, showUiTemplateSettings, estimatedGenerationTime, currentWaitTime, waitHint,
