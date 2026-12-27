@@ -17,7 +17,10 @@ const VIEW_TAB = Object.freeze({
     workshop: 'workshop', generator: 'workshop', square: 'workshop', novel: 'workshop',
     ext: 'ext', memory: 'ext', presets: 'ext', worldinfo: 'ext',
     regex: 'ext', uitemplates: 'ext', tools: 'ext', plugins: 'ext',
-    settings: 'settings', usage: 'settings', apiconfig: 'settings', about: 'settings'
+    settings: 'settings', usage: 'settings', apiconfig: 'settings', about: 'settings',
+    // Storage page (storage-management line): a settings detail view, so Back
+    // pops to the settings tab root.
+    storage: 'settings'
 });
 
 // Only a safety net: real flows are two or three levels deep. On wide screens

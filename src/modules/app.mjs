@@ -151,6 +151,7 @@ const AsyncUsageStatsPanel = defineAsyncComponent(() => import('../components/vi
 const AsyncApiConfigPage = defineAsyncComponent(() => import('../components/views/ApiConfigPage.vue'));
 const AsyncMemoryPanel = defineAsyncComponent(() => import('../components/views/MemoryPanel.vue'));
 const AsyncAboutPanel = defineAsyncComponent(() => import('../components/views/AboutPanel.vue'));
+const AsyncStoragePanel = defineAsyncComponent(() => import('../components/views/StoragePanel.vue'));
 import { generateUUID, parseCot, DEFAULT_AVATAR, isDefaultAvatar, readFileAsDataUrl } from './utils.mjs';
 import { buildConversationEntry, markConversationRead, mergeConversationEntry, sortConversations } from './conversation-summary.mjs';
 import { isTabRoot, pageTransitionFor, recordViewChange, tabOfView, tabSlideDirection } from './tab-navigation.mjs';
@@ -251,6 +252,7 @@ const __app = createApp({
         'custom-select': RPHubCustomSelect,
         'api-config-page': AsyncApiConfigPage,
         'about-panel': AsyncAboutPanel,
+        'storage-panel': AsyncStoragePanel,
         'ui-template-frame': UiTemplateFrame,
         'character-info': CharacterInfo,
         'message-list': MessageList,
@@ -8997,6 +8999,7 @@ const __app = createApp({
                 saveData();
             }
         };
+        provide("storageContext", { goBack, showToast, characters, deleteCharacter, batchDeleteCharacters, flushPendingChatHistorySave }); // narrow context for the storage page — see useStorageManager.mjs
         provide("appContext", __ctx);
         if (typeof window !== "undefined") {
             // RPHStorage 必须留在 window 上：角色卡工坊（character/index.html，第一方同源

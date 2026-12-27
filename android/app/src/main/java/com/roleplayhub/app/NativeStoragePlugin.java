@@ -66,6 +66,11 @@ public class NativeStoragePlugin extends Plugin {
     private static final String KEY_ALIAS = "roleplay_hub_secure_config";
     private static final String SECRET_PREFERENCES = "roleplay_hub_secrets";
     private static final String MEDIA_DIRECTORY = "media";
+    // Storage-management line (B3): deleted-content snapshots live here, one
+    // payload file per entry plus an index.json. Sits beside media/ on
+    // purpose — the backup zip packs only the database and media/, so the
+    // bin is never carried into backups, and restoreBackup clears it.
+    static final String RECYCLE_BIN_DIRECTORY = "recycle_bin";
     // Data-safety P2-D: files younger than this are never swept. The media row
     // lands before the containing save embeds the reference into the JSON
     // text, so a sweep racing a save must give that window time to close.
@@ -553,6 +558,108 @@ public class NativeStoragePlugin extends Plugin {
             Exception exception = error instanceof Exception ? (Exception) error : new Exception(error);
             call.reject("Unable to sweep media", exception);
         }
+    }
+
+    /**
+     * Storage-management ledger (B1): one read-only aggregate for the storage
+     * page — chat scope sizes, kv entry sizes, media / database / cache /
+     * recycle-bin footprints. Numbers and ids only, zero payload text crosses
+     * the bridge (the same zero-plaintext rule as mediaSweep). The heavy SQL
+     * lives in RoleplayDatabase under the CursorWindow red line (aggregate
+     * columns only, LENGTH(CAST(... AS BLOB)) for byte sizes).
+     */
+    @PluginMethod
+    public void storageStats(PluginCall call) {
+        // Throwable, not Exception — an escaping Error must reject the
+        // promise, never reach the uncaught handler (mediaSweep's lesson).
+        try {
+            org.json.JSONObject result = new org.json.JSONObject();
+            result.put("chatScopes", database.chatScopeStats());
+            result.put("kvEntries", database.kvEntrySizes());
+
+            org.json.JSONObject totals = database.mediaTotals();
+            org.json.JSONObject media = new org.json.JSONObject();
+            media.put("registeredCount", totals.getLong("count"));
+            media.put("registeredBytes", totals.getLong("bytes"));
+            media.put("fileBytes", directoryBytes(getMediaDirectory()));
+            result.put("media", media);
+
+            File databaseFile = getContext().getDatabasePath(RoleplayDatabase.DATABASE_NAME);
+            org.json.JSONObject databaseInfo = new org.json.JSONObject();
+            databaseInfo.put("dbBytes", databaseFile.isFile() ? databaseFile.length() : 0L);
+            databaseInfo.put("walBytes", fileBytes(new File(databaseFile.getPath() + "-wal")));
+            databaseInfo.put("freelistBytes", database.freelistBytes());
+            result.put("database", databaseInfo);
+
+            result.put("cache", directoryFootprint(getContext().getCacheDir()));
+            result.put("recycle", recycleFootprint());
+
+            JSObject jsResult = new JSObject();
+            jsResult.put("json", result.toString());
+            call.resolve(jsResult);
+        } catch (Throwable error) {
+            Exception exception = error instanceof Exception ? (Exception) error : new Exception(error);
+            call.reject("Unable to compute storage stats", exception);
+        }
+    }
+
+    /**
+     * Storage-management ledger (B1): free and total bytes of the volume
+     * holding the app's private storage, for the page's device bar.
+     */
+    @PluginMethod
+    public void deviceStorage(PluginCall call) {
+        try {
+            android.os.StatFs stat = new android.os.StatFs(getContext().getFilesDir().getPath());
+            JSObject result = new JSObject();
+            result.put("availableBytes", stat.getAvailableBytes());
+            result.put("totalBytes", stat.getTotalBytes());
+            call.resolve(result);
+        } catch (Throwable error) {
+            Exception exception = error instanceof Exception ? (Exception) error : new Exception(error);
+            call.reject("Unable to read device storage", exception);
+        }
+    }
+
+    /**
+     * Recycle-bin footprint for the ledger. B1 reports the directory walk
+     * (payload files + their bytes); B3's index adds per-entry metadata and
+     * the held-media byte figure (media that belongs to bin entries and is
+     * therefore counted in the bin category, not the media category).
+     */
+    private org.json.JSONObject recycleFootprint() throws org.json.JSONException {
+        File directory = new File(getContext().getFilesDir(), RECYCLE_BIN_DIRECTORY);
+        org.json.JSONObject recycle = new org.json.JSONObject();
+        recycle.put("entries", fileCount(directory));
+        recycle.put("bytes", directoryBytes(directory));
+        recycle.put("heldBytes", 0L);
+        return recycle;
+    }
+
+    /** { bytes, files } for a directory tree; missing directory = zeros. */
+    private org.json.JSONObject directoryFootprint(File directory) throws org.json.JSONException {
+        org.json.JSONObject footprint = new org.json.JSONObject();
+        footprint.put("bytes", directoryBytes(directory));
+        footprint.put("files", fileCount(directory));
+        return footprint;
+    }
+
+    private static long directoryBytes(File directory) {
+        List<File> files = new ArrayList<>();
+        collectMediaFiles(directory, files);
+        long total = 0;
+        for (File file : files) total += file.length();
+        return total;
+    }
+
+    private static int fileCount(File directory) {
+        List<File> files = new ArrayList<>();
+        collectMediaFiles(directory, files);
+        return files.size();
+    }
+
+    private static long fileBytes(File file) {
+        return file.isFile() ? file.length() : 0L;
     }
 
     private static String mediaBaseName(String relativePath) {

@@ -268,6 +268,85 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
         return result;
     }
 
+    /**
+     * Storage-management ledger (B1): one aggregate row per chat scope —
+     * message count, payload bytes and last-write time. Bytes use
+     * LENGTH(CAST(message_json AS BLOB)) because LENGTH on TEXT counts
+     * characters, not bytes. Small columns only: this Cursor never carries a
+     * payload column, so it cannot hit the CursorWindow limit (the red line
+     * shared with chatAudit and forEachStoredValue).
+     */
+    JSONArray chatScopeStats() throws JSONException {
+        JSONArray result = new JSONArray();
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT character_id, COUNT(*) AS messages, SUM(LENGTH(CAST(message_json AS BLOB))) AS bytes, MAX(updated_at) AS latest_saved FROM chat_messages GROUP BY character_id", null)) {
+            while (cursor.moveToNext()) {
+                JSONObject row = new JSONObject();
+                row.put("scopeId", cursor.getString(0));
+                row.put("messages", cursor.getInt(1));
+                row.put("bytes", cursor.getLong(2));
+                row.put("latestSaved", cursor.getLong(3));
+                result.put(row);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Storage-management ledger (B1): one row per kv_store entry with its
+     * payload byte size — the key and a length, never the json column itself,
+     * so the Cursor carries no payload (CursorWindow red line).
+     */
+    JSONArray kvEntrySizes() throws JSONException {
+        JSONArray result = new JSONArray();
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT key, LENGTH(CAST(json AS BLOB)) AS bytes FROM kv_store ORDER BY key", null)) {
+            while (cursor.moveToNext()) {
+                JSONObject row = new JSONObject();
+                row.put("key", cursor.getString(0));
+                row.put("bytes", cursor.getLong(1));
+                result.put(row);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Storage-management ledger (B1): registered media totals as one
+     * aggregate row (count + byte sum). Aggregate columns only.
+     */
+    JSONObject mediaTotals() throws JSONException {
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT COUNT(*) AS media_count, COALESCE(SUM(byte_size), 0) AS media_bytes FROM media", null)) {
+            JSONObject row = new JSONObject();
+            if (cursor.moveToFirst()) {
+                row.put("count", cursor.getLong(0));
+                row.put("bytes", cursor.getLong(1));
+            } else {
+                row.put("count", 0L);
+                row.put("bytes", 0L);
+            }
+            return row;
+        }
+    }
+
+    /**
+     * Storage-management ledger (B1): bytes currently sitting on the SQLite
+     * freelist (deleted pages waiting for reuse) — the database
+     * fragmentation figure the cleanup card shows. PRAGMA reads only.
+     */
+    long freelistBytes() {
+        long pageSize = pragmaLong("PRAGMA page_size");
+        long freelistPages = pragmaLong("PRAGMA freelist_count");
+        return pageSize * freelistPages;
+    }
+
+    private long pragmaLong(String pragma) {
+        try (Cursor cursor = getReadableDatabase().rawQuery(pragma, null)) {
+            return cursor.moveToFirst() ? cursor.getLong(0) : 0L;
+        }
+    }
+
     JSONArray getMemoryFragments(String characterId) throws JSONException {
         JSONArray result = new JSONArray();
         try (Cursor cursor = getReadableDatabase().query(

@@ -55,6 +55,7 @@
         "src/modules/token-usage-format.mjs",
         "src/modules/model-pool.mjs",
         "src/modules/page-overlay.mjs",
-        "src/modules/composer-popovers.mjs"
+        "src/modules/composer-popovers.mjs",
+        "src/modules/storage-stats.mjs"
     ]
 }

@@ -92,7 +92,10 @@ test('mediaSweep exists on both sides of the bridge and returns counters only', 
     // counter keys — no relative path, no file name.
     const resultKeys = pluginSource.match(/result\.put\("(\w+)"/g) || [];
     const sweepFrom = pluginSource.indexOf('public void mediaSweep');
-    const sweepTo = pluginSource.indexOf('private static String mediaBaseName', sweepFrom);
+    // The storage-management line (B1) inserted storageStats after mediaSweep,
+    // so the sweep body now ends at that method boundary.
+    const sweepEnd = pluginSource.indexOf('public void storageStats', sweepFrom);
+    const sweepTo = sweepEnd >= 0 ? sweepEnd : pluginSource.indexOf('private static String mediaBaseName', sweepFrom);
     const sweepBody = pluginSource.slice(sweepFrom, sweepTo);
     const sweepKeys = (sweepBody.match(/result\.put\("(\w+)"/g) || []).map(entry => entry.match(/"(\w+)"/)[1]);
     assert.deepEqual(sweepKeys, ['scanned', 'orphanCount', 'freedBytes', 'dryRun'],
