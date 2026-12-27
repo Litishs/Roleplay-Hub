@@ -305,6 +305,22 @@ export function useCardOperations(deps) {
             return true;
         };
 
+        // Storage-page entry (storage-management B3): a recycled card goes
+        // back into the roster through the same single-writer path as every
+        // other roster change — the native restore has already put the chat
+        // rows and kv family keys back, so pushing the head record and
+        // persisting rebuilds the index. Returns false when a card with the
+        // same uuid is already live (the page keeps the bin entry in that
+        // case).
+        const restoreCharacterCard = async (plainCard) => {
+            if (!plainCard || !plainCard.uuid) return false;
+            const uuid = String(plainCard.uuid);
+            if (characters.value.some((char) => char && String(char.uuid) === uuid)) return false;
+            characters.value.push(plainCard);
+            await persistCharactersNow();
+            return true;
+        };
+
         // 角色卡按压动画（同步上游 main 热修）：pointerdown 缩小、松开回弹
         const characterCardPressStates = new WeakMap();
         const beginCharacterCardPress = (event) => {
@@ -484,7 +500,7 @@ export function useCardOperations(deps) {
         createNewCharacter, editCharacter, saveCharacter,
         deleteCharacter, toggleCharacterFavorite, toggleBatchDeleteMode,
         toggleCharacterSelection, batchDeleteCharacters,
-        deleteCharactersByUuids,
+        deleteCharactersByUuids, restoreCharacterCard,
         duplicateCharacter,
         beginCharacterCardPress, endCharacterCardPress, selectCharacter
     };

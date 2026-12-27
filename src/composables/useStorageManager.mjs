@@ -18,6 +18,7 @@ import {
 } from '../modules/storage-stats.mjs';
 import { SCOPED_KEY_FAMILIES, scopedStorageKey } from '../modules/scoped-keys.mjs';
 import { formatSweepPreview, formatSweepResult, normalizeSweepResult } from '../modules/media-sweep.mjs';
+import { shapeBinEntries } from '../modules/recycle-bin-model.mjs';
 
 const formatMb = (bytes) => (bytes / 1024 / 1024).toFixed(1) + ' MB';
 
@@ -211,6 +212,115 @@ export function useStorageManager(context) {
         }
     };
 
+    // ---- recycle bin (storage-management B3) ----
+    // The page never writes bin payloads itself: list / restore / purge /
+    // expire are native calls; a restored card head goes back through the
+    // roster's single writer (restoreCharacterCard), a restored config item
+    // splices the SAME container ref the delete flow spliced (the app's deep
+    // watcher persists it), mirroring the sync-back the deletes do.
+    const bin = reactive({ entries: [], loading: false, busy: false });
+    const binOpen = ref(false);
+    const loadBin = async () => {
+        const bridge = plugin();
+        if (!bridge || typeof bridge.recycleList !== 'function') return;
+        bin.loading = true;
+        try {
+            // Expiry runs on every open (and at boot via the app side): the
+            // page never shows a stale expired entry.
+            if (typeof bridge.recycleExpire === 'function') await bridge.recycleExpire();
+            const raw = await bridge.recycleList();
+            const items = typeof raw?.json === 'string' ? JSON.parse(raw.json) : (raw?.items || []);
+            bin.entries = shapeBinEntries(items);
+        } catch (error) {
+            bin.entries = [];
+        } finally {
+            bin.loading = false;
+        }
+    };
+    const openBin = async () => {
+        binOpen.value = true;
+        await loadBin();
+    };
+    const closeBin = () => { binOpen.value = false; };
+
+    // Config containers the page can splice back into, keyed by the locator
+    // name the delete flows record. Every entry is the app's own ref — the
+    // deep watcher persists the change, exactly like the deletes do.
+    const containerList = (name) => {
+        const source = ctx[name];
+        const list = source && typeof source === 'object' && 'value' in source ? source.value : source;
+        return Array.isArray(list) ? list : null;
+    };
+    const restoreConfigEntry = (spec) => {
+        const list = containerList(spec.container);
+        if (!list) throw new Error('container missing');
+        const at = Math.max(0, Math.min(Number.isFinite(spec.index) ? spec.index : list.length, list.length));
+        list.splice(at, 0, spec.item);
+        if (spec.container === 'worldInfo') {
+            // Mirror deleteWorldInfo's sync-back into the live character.
+            const currentIndex = ctx.currentCharacterIndex;
+            const index = currentIndex && typeof currentIndex === 'object' && 'value' in currentIndex ? currentIndex.value : currentIndex;
+            const roster = characters.value;
+            if (typeof index === 'number' && index >= 0 && roster[index]) {
+                roster[index].worldInfo = JSON.parse(JSON.stringify(list));
+            }
+        }
+    };
+
+    const restoreBinEntry = async (entry) => {
+        const bridge = plugin();
+        if (!bridge || typeof bridge.recycleRestore !== 'function' || bin.busy) return;
+        bin.busy = true;
+        try {
+            const result = await bridge.recycleRestore({ id: entry.id });
+            const head = result && result.head ? JSON.parse(result.head) : null;
+            if (entry.kind === 'card') {
+                if (!head) {
+                    ctx.showToast?.('快照缺少角色数据，无法恢复', 'error');
+                    return;
+                }
+                const restored = typeof ctx.restoreCharacterCard === 'function' ? await ctx.restoreCharacterCard(head) : false;
+                if (!restored) {
+                    ctx.showToast?.('同名角色已存在，条目保留在回收站', 'warning');
+                    return;
+                }
+            } else if (head) {
+                restoreConfigEntry(head);
+            } else {
+                ctx.showToast?.('快照缺少数据，无法恢复', 'error');
+                return;
+            }
+            globalThis.RPHRequestDiagnostics?.logStorageEvent?.('recycle_restore', { kind: entry.kind });
+            ctx.showToast?.('已恢复「' + (entry.title || entry.kindLabel || '条目') + '」', 'success');
+            await loadBin();
+            await refreshStorageStats();
+        } catch (error) {
+            ctx.showToast?.('恢复失败，请稍后重试', 'error');
+        } finally {
+            bin.busy = false;
+        }
+    };
+
+    const purgeBinEntries = async (ids) => {
+        const bridge = plugin();
+        if (!bridge || typeof bridge.recyclePurge !== 'function' || bin.busy) return;
+        bin.busy = true;
+        try {
+            const result = await bridge.recyclePurge({ ids: ids || [], all: !ids });
+            globalThis.RPHRequestDiagnostics?.logStorageEvent?.('recycle_purge', { count: result.count || 0 });
+            ctx.showToast?.(ids && ids.length ? '已彻底删除' : '回收站已清空', 'success');
+            // The purged entries' held media just lost its protector —
+            // converge now that every reference is really gone.
+            if (typeof bridge.mediaSweep === 'function') {
+                try { await bridge.mediaSweep({ dryRun: false }); } catch { /* the next sweep converges */ }
+            }
+            await loadBin();
+            await refreshStorageStats();
+        } finally {
+            bin.busy = false;
+        }
+    };
+
     return {
         storageAvailable,
         storageStatsRaw,
@@ -238,6 +348,13 @@ export function useStorageManager(context) {
         deleting,
         deleteCharactersByUuids,
         deleteOrphanScope,
+        bin,
+        binOpen,
+        openBin,
+        closeBin,
+        loadBin,
+        restoreBinEntry,
+        purgeBinEntries,
         goBack: () => (typeof ctx.goBack === 'function' ? ctx.goBack() : undefined),
         showToast: (message, type, duration) => (typeof ctx.showToast === 'function' ? ctx.showToast(message, type, duration) : undefined)
     };

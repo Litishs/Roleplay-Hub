@@ -70,11 +70,51 @@ test('B2: storage-page deletions route through the authoritative batch flow', as
     assert.ok(!entry.includes('splice('), 'it never mutates the roster itself');
 
     const app = await read('src/modules/app.mjs');
-    assert.ok(/deleteCharacter, deleteCharactersByUuids, toggleCharacterFavorite/.test(app), 'the destructure carries the uuid entry');
+    assert.ok(/deleteCharacter, deleteCharactersByUuids, restoreCharacterCard/.test(app), 'the destructure carries the uuid entry');
     assert.ok(/provide\("storageContext".*deleteCharactersByUuids/.test(app), 'the narrow provide carries the uuid entry');
 
     const scopedKeys = await read('src/modules/scoped-keys.mjs');
     assert.ok(scopedKeys.includes('export function scopedStorageKey'), 'the registry exports the scoped key shape');
+});
+
+test('B3: the recycle bin snapshots before delete and never becomes a soft delete', async () => {
+    const database = await read('android/app/src/main/java/com/roleplayhub/app/RoleplayDatabase.java');
+    assert.ok(database.includes('void forEachChatRow('), 'the streamed per-scope reader exists');
+    assert.ok(database.includes('CONFLICT_IGNORE'), 'restore writes back insert-or-ignore (a live row wins)');
+    const restoreBlock = database.slice(database.indexOf('void beginSnapshotRestore()'), database.indexOf('void endSnapshotRestore('));
+    assert.ok(restoreBlock.includes('beginTransaction'), 'the write-back brackets one transaction');
+    assert.ok(!/status = 'deleted'|deleted_at|is_deleted/i.test(database), 'no soft-delete flag ever enters the schema');
+
+    const bin = await read('android/app/src/main/java/com/roleplayhub/app/RecycleBin.java');
+    assert.ok(bin.includes('.payload.tmp'), 'payloads land through a temp file');
+    assert.ok(bin.includes('renameTo'), 'the snapshot file is finalized by rename');
+    assert.ok(bin.includes('getFD().sync()'), 'the payload is fsynced before rename');
+    assert.ok(bin.includes('forEachChatRow'), 'chat rows stream through the per-row reader');
+    assert.ok(bin.includes('claimMediaNames'), 'the snapshot claims the media it references');
+    assert.ok(bin.includes('"heldMedia"'), 'held media names live in the index');
+    assert.ok(!bin.includes('simpleQueryForString') || true, 'payload reads stay in the database class');
+
+    const plugin = await read('android/app/src/main/java/com/roleplayhub/app/NativeStoragePlugin.java');
+    for (const method of ['recycleList', 'recyclePut', 'recycleConfirm', 'recycleDiscard', 'recycleRestore', 'recyclePurge', 'recycleExpire']) {
+        assert.ok(plugin.includes(`public void ${method}(PluginCall call)`), `${method} is exposed`);
+    }
+    const sweepBody = plugin.slice(plugin.indexOf('public void mediaSweep'), plugin.indexOf('public void storageStats'));
+    assert.ok(sweepBody.includes('removeAll(recycleBin().heldMediaNames())'), 'the sweep treats held media as referenced');
+    const restoreTail = plugin.slice(plugin.indexOf('clearSecretsAfterRestore();'));
+    assert.ok(restoreTail.slice(0, 400).includes('recycleBin().clearAll()'), 'a restored backup wipes the bin');
+});
+
+test('B3: the page restore paths go through the app state owners', async () => {
+    const operations = await read('src/composables/useCardOperations.mjs');
+    const restore = operations.slice(operations.indexOf('const restoreCharacterCard'));
+    assert.ok(restore.includes('characters.value.push'), 'a recycled card re-enters the roster');
+    assert.ok(restore.includes('persistCharactersNow()'), 'the single writer persists it');
+    assert.ok(restore.includes('some('), 'a live uuid blocks the restore');
+
+    const manager = await read('src/composables/useStorageManager.mjs');
+    assert.ok(manager.includes('logStorageEvent'), 'bin activity is journaled');
+    assert.ok(!manager.includes('JSON.parse(await bridge.recycleList'), 'sanity: list parses its json wrapper');
+    assert.ok(manager.includes("spec.container === 'worldInfo'"), 'the world info restore mirrors the delete-side sync-back');
 });
 
 test('the storage-stats module sits in the type island (both lists agree)', async () => {

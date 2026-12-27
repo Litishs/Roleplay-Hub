@@ -245,6 +245,86 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
         getWritableDatabase().delete("chat_messages", "character_id = ?", new String[]{characterId});
     }
 
+    /** Streamed reader for one scope's stored rows (recycle-bin snapshots). */
+    interface RawRowConsumer {
+        void accept(String raw);
+    }
+
+    /**
+     * Storage-management B3: stream one chat scope's message_json payloads to
+     * the consumer one row at a time. Same CursorWindow discipline as
+     * getChatRowByRow — the cursor carries only ids, payloads travel through
+     * simpleQueryForString, nothing concatenates.
+     */
+    void forEachChatRow(String characterId, RawRowConsumer consumer) {
+        List<String[]> rowIds = new ArrayList<>();
+        try (Cursor cursor = getReadableDatabase().query(
+                "chat_messages", new String[]{"message_id"}, "character_id = ?",
+                new String[]{characterId}, null, null, "position ASC, message_id ASC")) {
+            while (cursor.moveToNext()) {
+                rowIds.add(new String[]{cursor.getString(0)});
+            }
+        }
+        SQLiteStatement statement = getReadableDatabase().compileStatement(
+                "SELECT message_json FROM chat_messages WHERE character_id = ? AND message_id = ?");
+        try {
+            for (int index = 0; index < rowIds.size(); index++) {
+                String json;
+                try {
+                    statement.bindString(1, characterId);
+                    statement.bindString(2, rowIds.get(index)[0]);
+                    json = statement.simpleQueryForString();
+                } catch (SQLiteDoneException deletedMidScan) {
+                    continue;
+                }
+                if (json != null) consumer.accept(json);
+            }
+        } finally {
+            statement.close();
+        }
+    }
+
+    /**
+     * Storage-management B3: snapshot write-back. The three calls bracket one
+     * explicit transaction (begin → row-by-row inserts → end) so a whole
+     * entry lands or nothing does; rows stream in from the payload file, so
+     * peak memory stays at one row. Rows insert with CONFLICT_IGNORE — a
+     * live row that already owns the primary key wins, and the caller learns
+     * about the skip through the false return.
+     */
+    void beginSnapshotRestore() {
+        getWritableDatabase().beginTransaction();
+    }
+
+    boolean restoreChatRow(String characterId, String messageJson, int position) throws JSONException {
+        JSONObject message = new JSONObject(messageJson);
+        String messageId = message.optString("id", "");
+        if (messageId.isEmpty()) return false;
+        ContentValues values = new ContentValues();
+        values.put("character_id", characterId);
+        values.put("message_id", messageId);
+        values.put("position", position);
+        values.put("status", message.optString("storageStatus", "final"));
+        values.put("message_json", message.toString());
+        values.put("updated_at", System.currentTimeMillis());
+        return getWritableDatabase().insertWithOnConflict("chat_messages", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1;
+    }
+
+    boolean restoreKvRaw(String key, String json) {
+        if (key == null || key.isEmpty() || json == null) return false;
+        ContentValues values = new ContentValues();
+        values.put("key", key);
+        values.put("json", json);
+        values.put("updated_at", System.currentTimeMillis());
+        return getWritableDatabase().insertWithOnConflict("kv_store", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1;
+    }
+
+    void endSnapshotRestore(boolean success) {
+        SQLiteDatabase database = getWritableDatabase();
+        if (success) database.setTransactionSuccessful();
+        database.endTransaction();
+    }
+
     /**
      * Data-safety P1 (plan §5.4): read-only integrity audit for the
      * diagnostics export. One aggregate row per chat scope — total rows vs

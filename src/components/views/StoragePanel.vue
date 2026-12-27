@@ -21,7 +21,7 @@
 
             <template v-else>
                 <!-- Overview (drills into the detail list; B2). -->
-                <template v-if="!detail">
+                <template v-if="!detail && !binOpen">
                 <!-- Hero: logical total + device bar. -->
                 <section class="settings-group-card p-4 storage-hero" aria-label="应用占用">
                     <div class="flex items-center justify-between">
@@ -64,10 +64,10 @@
                     <div class="mt-1 flex flex-col">
                         <component
                             v-for="cat in storageOverview.categories" :key="cat.id"
-                            :is="cat.id === 'chat' || cat.id === 'cards' ? 'button' : 'div'"
+                            :is="cat.id === 'chat' || cat.id === 'cards' || cat.id === 'bin' ? 'button' : 'div'"
                             type="button"
                             class="flex items-center gap-3 min-h-[52px] py-1.5 border-b border-gray-100 last:border-b-0 w-full text-left"
-                            @click="cat.id === 'chat' ? openDetail({ kind: 'chats', filter: 'all' }) : (cat.id === 'cards' ? openDetail({ kind: 'cards', filter: 'all' }) : undefined)">
+                            @click="cat.id === 'chat' ? openDetail({ kind: 'chats', filter: 'all' }) : (cat.id === 'cards' ? openDetail({ kind: 'cards', filter: 'all' }) : (cat.id === 'bin' ? openBin() : undefined))">
                             <span class="w-2.5 h-2.5 rounded-full flex-none" :class="categoryDotClass(cat.id)"></span>
                             <span class="flex-1 min-w-0">
                                 <span class="block text-sm font-bold" :class="cat.muted ? 'text-gray-400' : 'text-gray-700'">{{ cat.name }}</span>
@@ -172,6 +172,15 @@
                 <p class="mt-1 text-center text-[11px] text-gray-400">统计只计算数据大小，不读取聊天内容。</p>
                 </template>
 
+                <!-- Recycle bin sub-view (B3). -->
+                <storage-bin-list v-else-if="binOpen"
+                    :entries="bin.entries" :loading="bin.loading" :busy="bin.busy"
+                    @close="closeBin"
+                    @restore="restoreBinEntry"
+                    @purge="askPurge"
+                    @empty="askEmpty">
+                </storage-bin-list>
+
                 <!-- Detail sub-view (per-category list with selection). -->
                 <storage-detail-list v-else
                     :kind="detail.kind"
@@ -193,12 +202,13 @@ import { computed, inject, onMounted } from "vue";
 // async view chunks (same as AboutPanel).
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 import StorageDetailList from "./StorageDetailList.vue";
+import StorageBinList from "./StorageBinList.vue";
 import { useStorageManager } from "../../composables/useStorageManager.mjs";
 import { formatBytes } from "../../modules/storage-stats.mjs";
 
 export default {
     name: "StoragePanel",
-    components: { SettingsPageHeader, StorageDetailList },
+    components: { SettingsPageHeader, StorageDetailList, StorageBinList },
     setup() {
         // Narrow context (AGENTS §2.3): not the whole appContext — the freeze
         // rule keeps new panels on scoped provides.
@@ -210,7 +220,8 @@ export default {
             detail, openDetail, closeDetail, refreshStorageStats,
             sweep, checkUnreferencedMedia, cleanUnreferencedMedia,
             compacting, compactDatabase, clearingCache, clearWebCache,
-            deleting, deleteCharactersByUuids, deleteOrphanScope, goBack
+            deleting, deleteCharactersByUuids, deleteOrphanScope,
+            bin, binOpen, openBin, closeBin, restoreBinEntry, purgeBinEntries, goBack
         } = manager;
 
         onMounted(() => { refreshStorageStats(); });
@@ -218,6 +229,12 @@ export default {
         const runSuggestion = (suggestion) => {
             if (suggestion.open) openDetail(suggestion.open);
             else if (suggestion.cache) checkUnreferencedMedia();
+        };
+        const askPurge = (entry) => {
+            ctx.confirmAction?.(`彻底删除「${entry.title || '条目'}」？将永久删除并释放空间，之后无法恢复。`, () => purgeBinEntries([entry.id]));
+        };
+        const askEmpty = () => {
+            ctx.confirmAction?.(`清空回收站？将永久删除 ${manager.bin.entries.length} 项，之后无法恢复。`, () => purgeBinEntries(null));
         };
 
         const deviceFreeLabel = computed(() => {
@@ -270,6 +287,7 @@ export default {
             sweep, checkUnreferencedMedia, cleanUnreferencedMedia,
             compacting, compactDatabase, clearingCache, clearWebCache,
             deleting, deleteCharactersByUuids, deleteOrphanScope,
+            bin, binOpen, openBin, closeBin, restoreBinEntry, askPurge, askEmpty,
             runSuggestion,
             goBack: manager.goBack,
             deviceFreeLabel, deviceTotalLabel, minePercent, restPercent,

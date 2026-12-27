@@ -43,7 +43,8 @@ const PINNED_ISLAND = [
     'src/modules/model-pool.mjs',
     'src/modules/page-overlay.mjs',
     'src/modules/composer-popovers.mjs',
-    'src/modules/storage-stats.mjs'
+    'src/modules/storage-stats.mjs',
+    'src/modules/recycle-bin-model.mjs'
 ];
 const PINNED_DECLARATIONS = ['src/types/globals.d.ts', 'src/types/sortablejs.d.ts'];
 
