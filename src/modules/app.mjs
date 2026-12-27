@@ -126,6 +126,7 @@ import MessageList from '../components/chat/MessageList.vue';
 import MessageInput from '../components/chat/MessageInput.vue';
 import ConversationList from '../components/chat/ConversationList.vue';
 import StatusDockSheet from '../components/chat/StatusDockSheet.vue';
+import ChatParamsButton from '../components/chat/ChatParamsButton.vue';
 
 // Phase 4.2 build optimization: view panels only render behind
 // `v-if="currentView === ..."` (index.html), so they are async components and
@@ -241,7 +242,7 @@ const __app = createApp({
         CharacterPanel: AsyncCharacterPanel, GeneratorPanel: AsyncGeneratorPanel, SquarePanel: AsyncSquarePanel, NovelPanel: AsyncNovelPanel, SettingsPanel: AsyncSettingsPanel, PluginsPanel: AsyncPluginsPanel, PresetsPanel: AsyncPresetsPanel, UiTemplatePanel: AsyncUiTemplatePanel, RegexPanel: AsyncRegexPanel, ToolsPanel: AsyncToolsPanel, UsageStatsPanel: AsyncUsageStatsPanel, ApiConfigPage: AsyncApiConfigPage, MemoryPanel: AsyncMemoryPanel, AboutPanel: AsyncAboutPanel, WorldInfoPanel,
         UiTemplatePending, EmbeddedViewContent, GenerationTimer, SettingsPageHeader,
         SideNav, BottomTabBar, WorkshopHubPanel, ExtensionsHubPanel, ToastNotification, ConfirmDialog, ModalDialog,
-        CharacterInfo, MessageList, MessageInput, ConversationList, StatusDockSheet,
+        CharacterInfo, MessageList, MessageInput, ConversationList, StatusDockSheet, ChatParamsButton,
         CustomSelect: RPHubCustomSelect,
         UiTemplateFrame: UiTemplateFrame,
         'settings-page-header': SettingsPageHeader,
@@ -251,6 +252,7 @@ const __app = createApp({
         'custom-select': RPHubCustomSelect,
         'api-config-page': AsyncApiConfigPage,
         'about-panel': AsyncAboutPanel,
+        'chat-params-button': ChatParamsButton,
         'ui-template-frame': UiTemplateFrame,
         'character-info': CharacterInfo,
         'message-list': MessageList,
@@ -6275,7 +6277,8 @@ const __app = createApp({
             loadLaterChatMessages,
             getMainText: (msg) => processMainContent(parseMessageCot(msg).main, false).text
         });
-
+        // 「对话设置」 (chat top bar) reads this narrowed context, never appContext.
+        provide("chatParams", Vue.reactive({ settings, dockSettingVisible: statusDock.statusDockSettingVisible, dockEnabled: statusDock.statusDockEnabled, toggleDock: statusDock.toggleStatusDock }));
         const isThinkingSummaryOpen = (message) => {
             if (message?.isSummaryOpen !== undefined) return message.isSummaryOpen !== false;
             return isMessageThinkingOrRunning(message);
@@ -8389,7 +8392,7 @@ const __app = createApp({
             showAuthorNoticeModal, closeAuthorNoticeModal, // Author Notice Modal
             modelsLoading,
             isGenerating, isRemoteGenerating, remoteEstimatedTime, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, modelSearchQuery, characterSearchQuery, filteredModels, filteredCharacters,
-            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, builtinProviderOptions, showApiProviderSelector, selectApiProvider, addCustomProvider, addProvider, renameProvider, removeProvider, unaddedBuiltinProviderOptions, addedProviderOptions,
+            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, isCustomApiProviderId, customApiProviderOptions, builtinProviderOptions, showApiProviderSelector, selectApiProvider, addCustomProvider, addProvider, renameProvider, removeProvider, unaddedBuiltinProviderOptions, addedProviderOptions,
             getVisionProvider, getVisionApiEndpoint, fetchModelsForProvider,
             visionBindingLabel, memoryBindingLabel, poolEntryRows, poolUses, togglePoolEntry, addPoolModel, removePoolModel, setPoolAlias, setPoolVision, catalogModels, providerPane,
             characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, chatHistory, sortedConversations, conversationSummaries, displayedChatMessages, chatTopSpacerHeight, chatBottomSpacerHeight, handleChatScroll, presets, presetRoleOptions, fontFamilyOptions, themeModeOptions, imageStyleOptions, imageModelOptions, availableImageStyleOptions, imageSizeOptions, imageGenCountOptions, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, regexScripts, worldInfo,

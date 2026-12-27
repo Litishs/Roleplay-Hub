@@ -88,7 +88,7 @@
                         </div>
                         <!-- 扁平操作条：无底色描边，均匀分布；开关类用主色点亮 -->
                         <div class="relative w-full flex items-center justify-between px-0.5 mt-1">
-                            <!-- Composer actions: SendImage / AutoImage / Instruction / Context / Branch / QuickSettings -->
+                            <!-- Composer actions: SendImage / AutoImage / Instruction / Context / Branch / ModelPicker -->
                             <button type="button" @click="requestChatImageSelection($refs.chatImageInput)" :disabled="isConversationBusy"
                                 class="relative w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-primary-600 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed hit-expand [--hit-out:-2px]"
                                 :title="`发送图片（${pendingChatImages.length + pendingChatImageReadCount}/3）`">
@@ -173,7 +173,7 @@
                                  card is waiting. Holding the button down (half a second, any
                                  slip cancels it) turns the dock off for the card — the tap never
                                  disables it, so without the hold enabling the dock left no way
-                                 back out on the chat surface. The quick-settings switch stays as
+                                 back out on the chat surface. The switch behind 对话设置 stays as
                                  the second off path. -->
                             <button v-if="statusDockSettingVisible" type="button"
                                 @click="onStatusDockEntryClick"
@@ -193,133 +193,21 @@
                                 <span v-if="statusDockEntryDot" class="status-dock-entry-dot" aria-hidden="true"></span>
                             </button>
                             <div class="relative flex items-center">
+                                <!-- 「选择模型」(2026-12-26): the single entry to the pool-backed
+                                     three-tier menu (ModelPickerPopover). The model name is
+                                     deliberately not shown next to it — the strip has no room
+                                     for a chip (maintainer's call); the other former quick
+                                     settings live behind 对话设置 in the chat top bar. -->
                                 <button @click.stop="showChatModelSelector = !showChatModelSelector"
                                     :class="[showChatModelSelector ? 'text-primary-600' : 'text-gray-500 hover:text-gray-700']"
                                     class="w-10 h-10 flex items-center justify-center rounded-xl transition-all active:scale-95 hit-expand [--hit-out:-2px]"
-                                    title="快速设置" aria-label="快速设置">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h5m4 0h7M9 4v4M4 12h10m4 0h2m-6-2v4M4 18h3m4 0h9m-13-2v4"></path>
+                                    title="选择模型" aria-label="选择模型" :aria-expanded="showChatModelSelector ? 'true' : 'false'">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
                                     </svg>
                                 </button>
-                                <transition enter-active-class="transition-all duration-150 ease-out"
-                                    enter-from-class="opacity-0 translate-y-2 scale-95"
-                                    enter-to-class="opacity-100 translate-y-0 scale-100"
-                                    leave-active-class="transition-all duration-100 ease-in"
-                                    leave-from-class="opacity-100 translate-y-0 scale-100"
-                                    leave-to-class="opacity-0 translate-y-2 scale-95">
-                                    <div v-if="showChatModelSelector"
-                                        class="absolute bottom-full right-0 mb-14 z-50 pointer-events-auto quick-settings-panel transform-gpu origin-bottom-right">
-                                        <div @click.stop
-                                            class="quick-popover-surface border border-gray-200 shadow-xl rounded-2xl p-3 flex flex-col gap-3 ring-1 ring-black/5">
-                                            <!-- Model slots -->
-                                            <div class="flex flex-col gap-1.5">
-                                                <button v-for="(slot, slotIndex) in chatModelSlots" :key="slot.mode"
-                                                    type="button" @click="selectChatModelSlot(slot)"
-                                                    :disabled="!slot.model"
-                                                    :class="['flex min-w-0 items-center gap-3 rounded-xl border px-3 py-3 text-left transition-all',
-                                                        modelMode === slot.mode && slot.model
-                                                            ? 'border-primary-300/50 bg-white text-primary-600 shadow-sm'
-                                                            : 'border-gray-200 bg-white text-gray-500 hover:bg-gray-50',
-                                                        !slot.model ? 'cursor-not-allowed opacity-45' : 'active:scale-[0.98]']">
-                                                    <span class="flex-none text-xs font-bold">槽位 {{ slotIndex + 1 }}</span>
-                                                    <span class="min-w-0 flex-1 truncate text-right text-xs font-mono"
-                                                        :title="slot.providerLabel ? `${slot.providerLabel} · ${slot.model}` : slot.model"><template
-                                                            v-if="slot.providerLabel"><span
-                                                                class="font-sans text-[10px] text-gray-400">{{ slot.providerLabel }}
-                                                            </span>· </template>{{ slot.model || '未配置' }}</span>
-                                                    <svg v-if="modelMode === slot.mode && slot.model"
-                                                        class="w-4 h-4 flex-none text-primary-600" fill="none"
-                                                        stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path stroke-linecap="round" stroke-linejoin="round"
-                                                            stroke-width="2" d="M5 13l4 4L19 7"></path>
-                                                    </svg>
-                                                </button>
-                                            </div>
-                                            <!-- Reasoning effort -->
-                                            <div class="rounded-xl border border-gray-200 bg-white px-3 py-2.5">
-                                                <div class="mb-2 flex items-center justify-between">
-                                                    <span class="text-xs font-bold text-gray-500">推理强度</span>
-                                                    <span class="text-xs font-semibold text-gray-500">{{ reasoningEffortLabel }}</span>
-                                                </div>
-                                                <input v-model.number="reasoningEffortSlider" type="range" min="0"
-                                                    max="5" step="1" aria-label="推理强度"
-                                                    class="w-full touch-range cursor-pointer">
-                                            </div>
-                                            <!-- Temperature -->
-                                            <div class="border-t border-gray-100 pt-3">
-                                                <div class="mb-2 flex items-center justify-between">
-                                                    <span class="text-xs font-bold text-gray-500">温度</span>
-                                                    <span
-                                                        class="text-xs font-mono font-semibold text-gray-500 tabular-nums">
-                                                        {{ Number(settings.temperature).toFixed(2) }}</span>
-                                                </div>
-                                                <input v-model.number="settings.temperature" type="range" min="0"
-                                                    max="1" step="0.01" aria-label="温度"
-                                                    class="w-full touch-range cursor-pointer">
-                                            </div>
-                                            <!-- Toggles -->
-                                            <div class="flex flex-col gap-2 border-t border-gray-100 pt-3">
-                                                <label
-                                                    class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50">
-                                                    <span>流式输出</span>
-                                                    <span class="relative inline-flex flex-none items-center">
-                                                        <input type="checkbox" v-model="settings.stream"
-                                                            class="settings-toggle-input sr-only" aria-label="流式输出">
-                                                        <span
-                                                            class="settings-toggle settings-toggle--compact settings-toggle--solid"></span>
-                                                    </span>
-                                                </label>
-                                                <label
-                                                    class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50">
-                                                    <span>沉浸模式</span>
-                                                    <span class="relative inline-flex flex-none items-center">
-                                                        <input type="checkbox" v-model="settings.immersiveMode"
-                                                            class="settings-toggle-input sr-only" aria-label="沉浸模式">
-                                                        <span
-                                                            class="settings-toggle settings-toggle--compact settings-toggle--solid"></span>
-                                                    </span>
-                                                </label>
-                                                <label
-                                                    class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50">
-                                                    <span>最新用量</span>
-                                                    <span class="relative inline-flex flex-none items-center">
-                                                        <input type="checkbox" v-model="settings.showLatestUsageBar"
-                                                            class="settings-toggle-input sr-only" aria-label="最新用量">
-                                                        <span
-                                                            class="settings-toggle settings-toggle--compact settings-toggle--solid"></span>
-                                                    </span>
-                                                </label>
-                                                <label
-                                                    class="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-600 transition-colors hover:bg-gray-50">
-                                                    <span>文风过滤</span>
-                                                    <span class="relative inline-flex flex-none items-center">
-                                                        <input type="checkbox" v-model="settings.styleFilterEnabled"
-                                                            class="settings-toggle-input sr-only" aria-label="文风过滤">
-                                                        <span
-                                                            class="settings-toggle settings-toggle--compact settings-toggle--solid"></span>
-                                                    </span>
-                                                </label>
-                                                <!-- Experimental, per card. Offered only while this card produces
-                                                     cards (or has the dock on), see useStatusDock. -->
-                                                <label v-if="statusDockSettingVisible"
-                                                    class="flex cursor-pointer items-start justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2.5 transition-colors hover:bg-gray-50">
-                                                    <span class="flex min-w-0 flex-col gap-0.5 text-xs font-semibold text-gray-600">
-                                                        <span class="flex items-center gap-1.5"><span
-                                                            class="status-dock-badge">实验性</span>状态栏坞</span>
-                                                        <span class="text-xs font-normal leading-relaxed text-gray-500">把本卡回复里的状态栏收进底部坞条，正文不再被挤走。只对这张卡生效。</span>
-                                                    </span>
-                                                    <span class="relative mt-1 inline-flex flex-none items-center">
-                                                        <input type="checkbox" :checked="statusDockEnabled"
-                                                            @change="toggleStatusDock()"
-                                                            class="settings-toggle-input sr-only" aria-label="状态栏坞">
-                                                        <span
-                                                            class="settings-toggle settings-toggle--compact settings-toggle--solid"></span>
-                                                    </span>
-                                                </label>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </transition>
+                                <model-picker-popover></model-picker-popover>
                             </div>
                         </div>
 
@@ -328,14 +216,31 @@
 </template>
 
 <script>
-import { inject, ref } from "vue";
+import { inject, provide, reactive, ref } from "vue";
+import { useModelPicker } from "../../composables/useModelPicker.mjs";
+import ModelPickerPopover from "./ModelPickerPopover.vue";
 export default {
+  components: { ModelPickerPopover },
   setup() {
     const ctx = inject("appContext");
 
+    // 2026-12-26: the composer's 「选择模型」 menu reads a narrowed provided
+    // context, assembled from members this component already receives; the
+    // popover never injects appContext (appContext consumer cap).
+    provide("modelPicker", reactive(useModelPicker({
+        settings: ctx?.settings,
+        open: ctx?.showChatModelSelector,
+        addedProviderOptions: ctx?.addedProviderOptions,
+        isCustomProvider: ctx?.isCustomApiProviderId,
+        selectChatModel: ctx?.selectChatModel,
+        reasoningEffortSlider: ctx?.reasoningEffortSlider,
+        reasoningEffortLabel: ctx?.reasoningEffortLabel,
+        manage: () => { if (ctx) ctx.currentView.value = 'apiconfig'; }
+    })));
+
     // Long-press on the status dock entry turns the dock off for this card.
     // The entry's tap only opens/collapses the sheet once the dock is on, and
-    // the quick-settings switch is the only other off path — without this
+    // the 对话设置 switch is the only other off path — without this
     // hold, enabling the dock left no obvious way back out of the state.
     // Half a second to fire; a slip past the slop cancels it, and the flag
     // swallows the click that follows a completed hold so the sheet does not
@@ -383,7 +288,7 @@ export default {
       else {
         ctx.toggleStatusDock();
         // Teach the way back out at the moment of need: the tap never
-        // disables the dock, only this hold (or quick settings) does.
+        // disables the dock, only this hold (or 对话设置) does.
         ctx.showToast?.('状态栏坞已开启，长按按钮可关闭', 'info');
       }
     };

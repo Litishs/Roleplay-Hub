@@ -4693,24 +4693,6 @@ opacity: 0;
             overscroll-behavior: contain;
         }
 
-        /* Quick-settings card (2026-11-24). Tailwind did not emit the old
-           w-[min(22rem,calc(100vw_-_3rem))] arbitrary class, so the panel fell
-           back to its content width (112px) and overflowed the viewport top.
-           A real class also lets us cap the height on short screens. */
-        .quick-settings-panel {
-            width: min(22rem, calc(100vw - 3rem));
-            max-height: calc(100vh - 6rem);
-            max-height: calc(100dvh - 6rem);
-            overflow-y: auto;
-            overscroll-behavior: contain;
-            /* The popover is absolutely placed above the dock, but the dock's
-               icon strip is `position: relative` and comes later in DOM order,
-               so it painted on top and its icons showed through the panel as
-               smudges. Raising the popover's own stacking level fixes the order
-               without touching the strip (2026-11-26). */
-            z-index: 60;
-        }
-
         /* ============================================================
          * 深色模式覆盖规则
          * 由 documentElement.dataset.theme === 'dark' 驱动
@@ -6037,7 +6019,8 @@ opacity: 0;
    - hover 规则全部包在 hover-capable 媒体查询里（触面治理 T1）。
    ========================================================================== */
 .mp-pane,
-.mp-sheet {
+.mp-sheet,
+.mp-pop {
     --mp-accent: #2563eb;          /* primary-600：开关、选中态 */
     --mp-accent-deep: rgb(var(--text-primary-700)); /* 强调文字，深浅自动翻转 */
     --mp-accent-soft: rgb(var(--bg-primary-50)); /* primary-50 选中底色 */
@@ -6045,7 +6028,8 @@ opacity: 0;
 }
 
 [data-theme='dark'] .mp-pane,
-[data-theme='dark'] .mp-sheet {
+[data-theme='dark'] .mp-sheet,
+[data-theme='dark'] .mp-pop {
     --mp-accent: #3b82f6;          /* primary-500：深色下填充，保住白勾对比度 */
 }
 
@@ -6863,6 +6847,217 @@ opacity: 0;
 
 [data-theme='dark'] .apiw-menu-note {
     color: var(--d-text-4);
+}
+
+/* —— 「选择模型」三级菜单（ModelPickerPopover.vue，挂在输入坞里） ——
+   宽度沿用原快速设置面板的口径；面板本体不滚动，只有模型列表那一层滚。
+   与 .mp-pane / .mp-sheet 共用 --mp-* 变量，所以变量声明把它一并列上。 */
+/* The popover is absolutely placed inside the strip's last item; its own
+   stacking level keeps it above the strip's buttons (positioned hit-expansion
+   bases that come later in paint order), as the old quick-settings card did. */
+.mp-pop-anchor {
+    z-index: 60;
+}
+
+.mp-pop {
+    display: flex;
+    flex-direction: column;
+    width: min(22rem, calc(100vw - 3rem));
+    max-height: min(26rem, calc(100dvh - 9rem));
+    overflow: hidden;
+    border-radius: 1rem;
+}
+
+.mp-pop-tier1 {
+    flex: none;
+    padding: 0.375rem 0.5rem 0.125rem;
+}
+
+.mp-pop-prov,
+.mp-pop-back {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.375rem 0.625rem;
+    border: 0;
+    border-radius: 0.75rem;
+    background: transparent;
+    font-size: 0.875rem;
+    font-weight: 800;
+    color: rgb(var(--text-gray-800));
+    text-align: left;
+    cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .mp-pop-prov:hover,
+    .mp-pop-back:hover,
+    .mp-pop-manage:hover {
+        background: rgb(var(--bg-gray-50));
+    }
+}
+
+.mp-pop-prov-name {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mp-pop-back svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    color: rgb(var(--text-gray-500));
+}
+
+.mp-pop-back span {
+    flex: 1;
+}
+
+.mp-chev--down {
+    color: rgb(var(--text-gray-400));
+}
+
+.mp-pop-find {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: none;
+    margin: 0.25rem 0.75rem 0.375rem;
+}
+
+.mp-pop-find-label {
+    flex: none;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    color: rgb(var(--text-gray-400));
+}
+
+.mp-srch--inline {
+    height: 2.25rem;
+    margin: 0;
+    border-radius: 0.625rem;
+}
+
+.mp-pop-main {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.125rem 0.5rem 0.5rem;
+}
+
+.mp-pick {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.375rem 0.625rem;
+    border: 0;
+    border-radius: 0.625rem;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+
+.mp-pick.is-cur {
+    background: var(--mp-accent-soft);
+}
+
+.mp-pick.is-cur .mp-name {
+    color: var(--mp-accent-deep);
+}
+
+.mp-pick:active {
+    background: rgb(var(--bg-gray-100));
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .mp-pick:hover {
+        background: rgb(var(--bg-gray-50));
+    }
+
+    .mp-pick.is-cur:hover {
+        background: var(--mp-accent-soft);
+    }
+}
+
+.mp-ava--sm {
+    width: 1.75rem;
+    height: 1.75rem;
+    font-size: 0.75rem;
+}
+
+.mp-ava--sm svg {
+    width: 0.875rem;
+    height: 0.875rem;
+}
+
+.mp-check {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    color: var(--mp-accent);
+}
+
+.mp-name.is-mono {
+    font-family: var(--mp-mono);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.mp-sub.is-mono {
+    font-family: var(--mp-mono);
+}
+
+.mp-pop-foot {
+    flex: none;
+    padding: 0.5rem 0.75rem 0.625rem;
+    border-top: 1px solid rgb(var(--border-gray-100));
+}
+
+.mp-pop-manage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    width: 100%;
+    min-height: 2.75rem;
+    border: 0;
+    border-radius: 0.625rem;
+    background: transparent;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--mp-accent-deep);
+    cursor: pointer;
+}
+
+.mp-pop-manage svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.mp-rg-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.375rem;
+    font-size: 0.75rem;
+    color: rgb(var(--text-gray-500));
+}
+
+.mp-rg-top span {
+    font-weight: 700;
+}
+
+.mp-rg-top b {
+    font-weight: 600;
 }
 
 /* —— 长按/右键 供应商行菜单（重命名 / 移除） —— */

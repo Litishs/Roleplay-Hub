@@ -480,12 +480,21 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // rename / stagger script moved into components/api/ApiProviderPane.vue (408),
 // ApiProviderDetail.vue (172) and composables/useProviderPane.mjs (351); the
 // cap follows the measured size.
+// 2026-12-26 (composer 「选择模型」 + top-bar 「对话设置」, commit 4): the
+// quick-settings card left styles.css (−18) and the three-tier popover took
+// its place (+213: the popover frame and its stacking level, provider rows,
+// the model list, the search row, the footer with 管理模型 and the 思考强度
+// slider). styles.css 7461 → 7656 (+195). The 对话设置 panel reuses the
+// composer's Tailwind classes and adds no CSS. app.mjs 9041 → 9044 (+3: the
+// ChatParamsButton import, its kebab alias and the narrowed "chatParams"
+// provide) — still under the water mark, so the cap and the ratchet stay
+// where they are.
 const APP_MJS_LOW_WATER_MARK = 9045;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
     ['src/modules/app.mjs', 9045],
-    ['assets/css/styles.css', 7461],
+    ['assets/css/styles.css', 7656],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
@@ -520,7 +529,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 9045],
-        ['assets/css/styles.css', 7461],
+        ['assets/css/styles.css', 7656],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],
