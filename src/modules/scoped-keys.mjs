@@ -52,6 +52,14 @@ export function deleteScopeData(storage, scopeId) {
     ));
 }
 
+// The storage key of one family inside one scope (`rp_hub_<family>_<id>` —
+// the same shape app.mjs's local closure builds). Exported so the storage
+// page's orphan-scope cleanup can name the keys for the native channel
+// without re-deriving the shape (storage-management B2).
+export function scopedStorageKey(name, id) {
+    return `rp_hub_${name}_${id}`;
+}
+
 // Delete everything owned by a character: every chat scope of the character
 // (mainline + branch subtrees, as computed by collectCharacterScopeIds) plus
 // the character-level keys (story branch state). P2-B note: the per-card key

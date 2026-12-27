@@ -212,3 +212,191 @@ export function formatBytes(bytes) {
     if (size < 1024 * 1024 * 1024) return (size / (1024 * 1024)).toFixed(1) + ' MB';
     return (size / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
 }
+
+// ---- B2: per-role rows, ranking and tidy-up suggestions ----
+
+/** Idle threshold (days since the scope's last write) for the tidy-up hint. */
+export const IDLE_CHAT_DAYS = 90;
+/** A card whose kv payload exceeds this is flagged as oversized. */
+export const BIG_CARD_BYTES = 1.5 * 1024 * 1024;
+const DAY_MS = 86400000;
+
+/**
+ * @typedef {Object} CharacterRef
+ * @property {string} [uuid]
+ * @property {string} [name]
+ */
+/**
+ * @typedef {Object} ChatRow
+ * @property {string} uuid Owning character uuid (orphan scopes keep their id).
+ * @property {string} name Roster name, '' when orphaned.
+ * @property {number} bytes All scopes of the role (mainline + branches).
+ * @property {number} messages
+ * @property {number} scopes Branch scopes included.
+ * @property {boolean} orphan True when no roster character owns the scope.
+ * @property {number} idleDays Days since the newest write.
+ * @property {number} latestSaved
+ */
+/**
+ * @typedef {Object} CardRow
+ * @property {string} uuid
+ * @property {string} name
+ * @property {number} bytes kv payload bytes (0 when the card key is missing).
+ * @property {boolean} big Over BIG_CARD_BYTES.
+ */
+
+/**
+ * The character uuid a chat scope belongs to: mainline scope === uuid,
+ * branch scopes are `<uuid>__branch__<id>` (the collector in app.mjs builds
+ * scope ids this way).
+ * @param {string} scopeId
+ * @returns {string}
+ */
+export function scopeOwnerUuid(scopeId) {
+    const id = String(scopeId);
+    const cut = id.indexOf('__branch__');
+    return cut >= 0 ? id.slice(0, cut) : id;
+}
+
+/**
+ * One row per owning uuid: every scope of the role aggregated (mainline and
+ * branch scopes share a row). Orphan scopes — no roster character with that
+ * uuid — aggregate under their own id with orphan = true.
+ * @param {NativeStorageStats} stats
+ * @param {CharacterRef[]} characters
+ * @param {number} [now] Clock for the idle figure; injectable for tests.
+ * @returns {ChatRow[]}
+ */
+export function buildChatRows(stats, characters, now = Date.now()) {
+    const roster = new Map();
+    for (const character of (characters || [])) {
+        if (character && character.uuid) roster.set(String(character.uuid), String(character.name || ''));
+    }
+    /** @type {Map<string, ChatRow>} */
+    const rows = new Map();
+    for (const scope of ((stats && stats.chatScopes) || [])) {
+        const owner = scopeOwnerUuid(scope.scopeId);
+        const existing = rows.get(owner);
+        if (existing) {
+            existing.bytes += scope.bytes;
+            existing.messages += scope.messages;
+            existing.scopes += 1;
+            existing.latestSaved = Math.max(existing.latestSaved, scope.latestSaved);
+        } else {
+            rows.set(owner, {
+                uuid: owner,
+                name: roster.get(owner) || '',
+                bytes: scope.bytes,
+                messages: scope.messages,
+                scopes: 1,
+                orphan: !roster.has(owner),
+                idleDays: scope.latestSaved ? Math.max(0, Math.floor((now - scope.latestSaved) / DAY_MS)) : 0,
+                latestSaved: scope.latestSaved || 0
+            });
+        }
+    }
+    for (const row of rows.values()) {
+        row.idleDays = row.latestSaved ? Math.max(0, Math.floor((now - row.latestSaved) / DAY_MS)) : 0;
+    }
+    return [...rows.values()];
+}
+
+/**
+ * One row per roster character with its kv payload size.
+ * @param {NativeStorageStats} stats
+ * @param {CharacterRef[]} characters
+ * @returns {CardRow[]}
+ */
+export function buildCardRows(stats, characters) {
+    const sizes = new Map();
+    for (const entry of ((stats && stats.kvEntries) || [])) {
+        if (String(entry.key).startsWith(CHARACTER_CARD_KEY_PREFIX)) {
+            sizes.set(String(entry.key).slice(CHARACTER_CARD_KEY_PREFIX.length), entry.bytes);
+        }
+    }
+    return (characters || [])
+        .filter((character) => character && character.uuid)
+        .map((character) => {
+            const bytes = sizes.get(String(character.uuid)) || 0;
+            return {
+                uuid: String(character.uuid),
+                name: String(character.name || ''),
+                bytes,
+                big: bytes > BIG_CARD_BYTES
+            };
+        });
+}
+
+/**
+ * The largest chats first.
+ * @param {ChatRow[]} rows
+ * @param {number} [limit]
+ * @returns {ChatRow[]}
+ */
+export function buildChatRanking(rows, limit = 3) {
+    return [...(rows || [])].sort((a, b) => b.bytes - a.bytes).slice(0, limit || 3);
+}
+
+/**
+ * @typedef {Object} StorageSuggestion
+ * @property {string} id
+ * @property {string} title
+ * @property {string} sub
+ * @property {string} action Button label.
+ * @property {{kind: 'chats'|'cards', filter: 'orphan'|'idle'|'big'}} [open] Detail list to open.
+ * @property {'cache'} [cache] Marks the cache hint (the cleanable card handles it).
+ */
+/**
+ * The four tidy-up hints (plan §3.3): orphaned chats, idle chats, oversized
+ * cards, cleanable cache. Only entries with something to act on are returned.
+ * @param {ChatRow[]} chatRows
+ * @param {CardRow[]} cardRows
+ * @param {StorageOverview} overview
+ * @returns {StorageSuggestion[]}
+ */
+export function buildSuggestions(chatRows, cardRows, overview) {
+    /** @type {StorageSuggestion[]} */
+    const out = [];
+    const orphans = (chatRows || []).filter((row) => row.orphan);
+    if (orphans.length) {
+        const bytes = orphans.reduce((sum, row) => sum + row.bytes, 0);
+        out.push({
+            id: 'orphan',
+            title: orphans.length + ' 个会话的角色已删除',
+            sub: '聊天记录已无法再打开，占用 ' + formatBytes(bytes),
+            action: '查看',
+            open: { kind: 'chats', filter: 'orphan' }
+        });
+    }
+    const idle = (chatRows || []).filter((row) => !row.orphan && row.idleDays >= IDLE_CHAT_DAYS);
+    if (idle.length) {
+        const bytes = idle.reduce((sum, row) => sum + row.bytes, 0);
+        out.push({
+            id: 'idle',
+            title: idle.length + ' 个会话超过 ' + IDLE_CHAT_DAYS + ' 天未活跃',
+            sub: '共占用 ' + formatBytes(bytes),
+            action: '查看',
+            open: { kind: 'chats', filter: 'idle' }
+        });
+    }
+    const big = (cardRows || []).filter((row) => row.big);
+    if (big.length) {
+        out.push({
+            id: 'bigcard',
+            title: big.length + ' 张角色卡体积偏大',
+            sub: '内嵌设定过长，会拖慢角色列表加载',
+            action: '查看',
+            open: { kind: 'cards', filter: 'big' }
+        });
+    }
+    if (overview && overview.cacheBytes > 0) {
+        out.push({
+            id: 'cache',
+            title: '缓存占用 ' + formatBytes(overview.cacheBytes),
+            sub: '网页缓存与数据库碎片，可安全清理',
+            action: '清理',
+            cache: 'cache'
+        });
+    }
+    return out;
+}

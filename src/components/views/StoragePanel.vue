@@ -20,6 +20,8 @@
             </div>
 
             <template v-else>
+                <!-- Overview (drills into the detail list; B2). -->
+                <template v-if="!detail">
                 <!-- Hero: logical total + device bar. -->
                 <section class="settings-group-card p-4 storage-hero" aria-label="应用占用">
                     <div class="flex items-center justify-between">
@@ -60,8 +62,12 @@
                             :class="categoryBarClass(cat.id)" :style="{ width: categoryPercent(cat) + '%' }"></i>
                     </div>
                     <div class="mt-1 flex flex-col">
-                        <div v-for="cat in storageOverview.categories" :key="cat.id"
-                            class="flex items-center gap-3 min-h-[52px] py-1.5 border-b border-gray-100 last:border-b-0">
+                        <component
+                            v-for="cat in storageOverview.categories" :key="cat.id"
+                            :is="cat.id === 'chat' || cat.id === 'cards' ? 'button' : 'div'"
+                            type="button"
+                            class="flex items-center gap-3 min-h-[52px] py-1.5 border-b border-gray-100 last:border-b-0 w-full text-left"
+                            @click="cat.id === 'chat' ? openDetail({ kind: 'chats', filter: 'all' }) : (cat.id === 'cards' ? openDetail({ kind: 'cards', filter: 'all' }) : undefined)">
                             <span class="w-2.5 h-2.5 rounded-full flex-none" :class="categoryDotClass(cat.id)"></span>
                             <span class="flex-1 min-w-0">
                                 <span class="block text-sm font-bold" :class="cat.muted ? 'text-gray-400' : 'text-gray-700'">{{ cat.name }}</span>
@@ -71,7 +77,7 @@
                                 :class="cat.id === 'cache' || cat.id === 'bin' ? 'text-primary-600' : (cat.muted ? 'text-gray-400' : 'text-gray-700')">
                                 {{ formatBytes(cat.bytes) }}
                             </span>
-                        </div>
+                        </component>
                     </div>
                 </section>
 
@@ -86,27 +92,96 @@
                             <span class="flex-1 min-w-0">
                                 <span class="block text-sm font-bold text-gray-700">未引用媒体</span>
                                 <small class="block text-[11px] text-gray-400">已不被任何角色或页面使用的图片文件</small>
+                                <small v-if="sweep.preview" class="block text-[11px] text-primary-600 font-bold">
+                                    {{ formatBytes(sweep.preview.freedBytes) }} · {{ sweep.preview.orphanCount }} 个文件
+                                </small>
                             </span>
-                            <span class="flex-none text-xs text-gray-400">未检查</span>
+                            <button v-if="sweep.preview" type="button" :disabled="sweep.running"
+                                class="flex-none min-h-[36px] px-3 rounded-lg bg-primary-600 text-white text-xs font-bold disabled:opacity-40"
+                                @click="cleanUnreferencedMedia">清理</button>
+                            <button v-else type="button" :disabled="sweep.running"
+                                class="flex-none min-h-[36px] px-3 rounded-lg bg-gray-50 border border-gray-200 text-gray-600 text-xs font-bold disabled:opacity-40"
+                                @click="checkUnreferencedMedia">{{ sweep.running ? '检查中…' : '检查' }}</button>
                         </div>
                         <div class="flex items-center gap-3 min-h-[48px] py-1.5 border-b border-gray-100">
                             <span class="flex-1 min-w-0">
                                 <span class="block text-sm font-bold text-gray-700">网页缓存</span>
                                 <small class="block text-[11px] text-gray-400">卡片远程图片与页面缓存，需要时会重新加载</small>
                             </span>
-                            <span class="flex-none text-sm font-extrabold text-gray-700 tabular-nums">{{ formatBytes(storageOverview.webCacheBytes) }}</span>
+                            <button type="button" :disabled="clearingCache || !storageOverview.webCacheBytes"
+                                class="flex-none min-h-[36px] px-3 rounded-lg bg-primary-600 text-white text-xs font-bold disabled:opacity-40"
+                                @click="clearWebCache">{{ clearingCache ? '清理中…' : '清理' }}</button>
                         </div>
                         <div class="flex items-center gap-3 min-h-[48px] py-1.5">
                             <span class="flex-1 min-w-0">
                                 <span class="block text-sm font-bold text-gray-700">数据库碎片</span>
                                 <small class="block text-[11px] text-gray-400">删除数据留下的空隙，压缩不改动任何内容</small>
                             </span>
-                            <span class="flex-none text-sm font-extrabold text-gray-700 tabular-nums">{{ formatBytes(storageOverview.freelistBytes) }}</span>
+                            <button type="button" :disabled="compacting || !storageOverview.freelistBytes"
+                                class="flex-none min-h-[36px] px-3 rounded-lg bg-primary-600 text-white text-xs font-bold disabled:opacity-40"
+                                @click="compactDatabase">{{ compacting ? '压缩中…' : '压缩' }}</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Tidy-up suggestions (plan §3.3, the four aggregates). -->
+                <section v-if="suggestions.length" class="settings-group-card p-4" aria-label="整理建议">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-sm font-extrabold text-gray-700">整理建议</span>
+                        <span class="text-[10px] font-extrabold text-primary-600 bg-blue-50 rounded-full px-2 py-0.5">{{ suggestions.length }}</span>
+                    </div>
+                    <div class="flex flex-col">
+                        <div v-for="suggestion in suggestions" :key="suggestion.id"
+                            class="flex items-center gap-3 min-h-[52px] py-1.5 border-b border-gray-100 last:border-b-0">
+                            <span class="flex-1 min-w-0">
+                                <span class="block text-sm font-bold text-gray-700">{{ suggestion.title }}</span>
+                                <small class="block text-[11px] text-gray-400">{{ suggestion.sub }}</small>
+                            </span>
+                            <button type="button"
+                                class="flex-none min-h-[36px] px-3 rounded-full bg-blue-50 text-primary-600 text-xs font-bold"
+                                @click="runSuggestion(suggestion)">{{ suggestion.action }}</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Top-3 chat ranking. -->
+                <section v-if="ranking.length" class="settings-group-card p-4" aria-label="会话占用排行">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-sm font-extrabold text-gray-700">会话占用排行</span>
+                        <button type="button" class="min-h-[36px] text-xs font-bold text-primary-600 inline-flex items-center"
+                            @click="openDetail({ kind: 'chats', filter: 'all' })">
+                            查看全部
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 18l6-6-6-6"></path>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="flex flex-col">
+                        <div v-for="(row, index) in ranking" :key="row.uuid"
+                            class="flex items-center gap-3 min-h-[52px] py-1.5 border-b border-gray-100 last:border-b-0">
+                            <span class="w-4 flex-none text-center text-xs font-extrabold text-gray-400">{{ index + 1 }}</span>
+                            <span class="flex-1 min-w-0">
+                                <span class="block text-sm font-bold text-gray-700 truncate">{{ row.orphan ? '残留会话 ' + row.uuid.slice(0, 8) : row.name }}</span>
+                                <small class="block text-[11px] text-gray-400">{{ row.messages }} 条消息<template v-if="row.scopes > 1"> · {{ row.scopes }} 个分支</template></small>
+                            </span>
+                            <span class="flex-none text-sm font-extrabold text-gray-700 tabular-nums">{{ formatBytes(row.bytes) }}</span>
                         </div>
                     </div>
                 </section>
 
                 <p class="mt-1 text-center text-[11px] text-gray-400">统计只计算数据大小，不读取聊天内容。</p>
+                </template>
+
+                <!-- Detail sub-view (per-category list with selection). -->
+                <storage-detail-list v-else
+                    :kind="detail.kind"
+                    :rows="detail.kind === 'cards' ? cardRows : chatRows"
+                    :initial-filter="detail.filter"
+                    :deleting="deleting"
+                    @close="closeDetail"
+                    @delete-uuids="deleteCharactersByUuids"
+                    @delete-scope="deleteOrphanScope">
+                </storage-detail-list>
             </template>
         </div>
     </div>
@@ -117,20 +192,33 @@ import { computed, inject, onMounted } from "vue";
 // Local registration: app-level global components do not resolve inside
 // async view chunks (same as AboutPanel).
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
+import StorageDetailList from "./StorageDetailList.vue";
 import { useStorageManager } from "../../composables/useStorageManager.mjs";
 import { formatBytes } from "../../modules/storage-stats.mjs";
 
 export default {
     name: "StoragePanel",
-    components: { SettingsPageHeader },
+    components: { SettingsPageHeader, StorageDetailList },
     setup() {
         // Narrow context (AGENTS §2.3): not the whole appContext — the freeze
         // rule keeps new panels on scoped provides.
         const ctx = inject("storageContext") || {};
         const manager = useStorageManager(ctx);
-        const { storageAvailable, storageStatsRaw, deviceBytes, storageLoading, storageStampText, storageError, storageOverview, refreshStorageStats } = manager;
+        const {
+            storageAvailable, storageStatsRaw, deviceBytes, storageLoading, storageStampText, storageError,
+            storageOverview, chatRows, cardRows, ranking, suggestions,
+            detail, openDetail, closeDetail, refreshStorageStats,
+            sweep, checkUnreferencedMedia, cleanUnreferencedMedia,
+            compacting, compactDatabase, clearingCache, clearWebCache,
+            deleting, deleteCharactersByUuids, deleteOrphanScope, goBack
+        } = manager;
 
         onMounted(() => { refreshStorageStats(); });
+
+        const runSuggestion = (suggestion) => {
+            if (suggestion.open) openDetail(suggestion.open);
+            else if (suggestion.cache) checkUnreferencedMedia();
+        };
 
         const deviceFreeLabel = computed(() => {
             if (!deviceBytes.value || !deviceBytes.value.totalBytes) return '';
@@ -177,7 +265,12 @@ export default {
 
         return {
             storageAvailable, storageStatsRaw, deviceBytes, storageLoading, storageStampText, storageError,
-            storageOverview, refreshStorageStats, formatBytes,
+            storageOverview, chatRows, cardRows, ranking, suggestions,
+            detail, openDetail, closeDetail, refreshStorageStats, formatBytes,
+            sweep, checkUnreferencedMedia, cleanUnreferencedMedia,
+            compacting, compactDatabase, clearingCache, clearWebCache,
+            deleting, deleteCharactersByUuids, deleteOrphanScope,
+            runSuggestion,
             goBack: manager.goBack,
             deviceFreeLabel, deviceTotalLabel, minePercent, restPercent,
             visibleCategories, categoryPercent, categoryBarClass, categoryDotClass

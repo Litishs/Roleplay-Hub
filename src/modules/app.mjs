@@ -7270,7 +7270,7 @@ const __app = createApp({
         // after its last dep (getCombinedWorldInfo, above) is defined.
         const {
             createNewCharacter, editCharacter, saveCharacter,
-            deleteCharacter, toggleCharacterFavorite, toggleBatchDeleteMode,
+            deleteCharacter, deleteCharactersByUuids, toggleCharacterFavorite, toggleBatchDeleteMode,
             toggleCharacterSelection, batchDeleteCharacters,
             duplicateCharacter,
             beginCharacterCardPress, endCharacterCardPress, selectCharacter
@@ -8999,7 +8999,7 @@ const __app = createApp({
                 saveData();
             }
         };
-        provide("storageContext", { goBack, showToast, characters, deleteCharacter, batchDeleteCharacters, flushPendingChatHistorySave }); // narrow context for the storage page — see useStorageManager.mjs
+        provide("storageContext", { goBack, showToast, characters, deleteCharacter, deleteCharactersByUuids, batchDeleteCharacters, flushPendingChatHistorySave }); // narrow context for the storage page — see useStorageManager.mjs
         provide("appContext", __ctx);
         if (typeof window !== "undefined") {
             // RPHStorage 必须留在 window 上：角色卡工坊（character/index.html，第一方同源

@@ -289,6 +289,22 @@ export function useCardOperations(deps) {
             });
         };
 
+        // Storage-page entry (storage-management B2): uuid-addressed batch
+        // delete that routes through the SAME authoritative body as the
+        // roster's own batch flow — the storage page never splices or wipes
+        // scopes itself. Selecting by uuid replaces the selection set, the
+        // confirm + deletion + reap + sweep are batchDeleteCharacters's.
+        const deleteCharactersByUuids = (uuids) => {
+            const wanted = new Set((uuids || []).map((id) => String(id)));
+            const indices = characters.value
+                .map((char, index) => (char && char.uuid && wanted.has(String(char.uuid)) ? index : -1))
+                .filter((index) => index >= 0);
+            if (!indices.length) return false;
+            selectedCharacterIndices.value = new Set(indices);
+            batchDeleteCharacters();
+            return true;
+        };
+
         // 角色卡按压动画（同步上游 main 热修）：pointerdown 缩小、松开回弹
         const characterCardPressStates = new WeakMap();
         const beginCharacterCardPress = (event) => {
@@ -468,6 +484,7 @@ export function useCardOperations(deps) {
         createNewCharacter, editCharacter, saveCharacter,
         deleteCharacter, toggleCharacterFavorite, toggleBatchDeleteMode,
         toggleCharacterSelection, batchDeleteCharacters,
+        deleteCharactersByUuids,
         duplicateCharacter,
         beginCharacterCardPress, endCharacterCardPress, selectCharacter
     };

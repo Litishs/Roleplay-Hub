@@ -59,6 +59,24 @@ test('the storage page is wired: tab mapping, async panel, mount point, entry ro
     assert.ok(dataManager.includes("currentView = 'storage'"), 'the 本机数据 group carries the entry row');
 });
 
+test('B2: storage-page deletions route through the authoritative batch flow', async () => {
+    const operations = await read('src/composables/useCardOperations.mjs');
+    assert.ok(operations.includes('const deleteCharactersByUuids = '), 'the uuid-addressed entry exists');
+    // The uuid entry must reuse batchDeleteCharacters, not splice on its own.
+    const entryStart = operations.indexOf('const deleteCharactersByUuids');
+    const entryEnd = operations.indexOf('const duplicateCharacter', entryStart);
+    const entry = operations.slice(entryStart, entryEnd);
+    assert.ok(entry.includes('batchDeleteCharacters()'), 'it delegates to the authoritative batch body');
+    assert.ok(!entry.includes('splice('), 'it never mutates the roster itself');
+
+    const app = await read('src/modules/app.mjs');
+    assert.ok(/deleteCharacter, deleteCharactersByUuids, toggleCharacterFavorite/.test(app), 'the destructure carries the uuid entry');
+    assert.ok(/provide\("storageContext".*deleteCharactersByUuids/.test(app), 'the narrow provide carries the uuid entry');
+
+    const scopedKeys = await read('src/modules/scoped-keys.mjs');
+    assert.ok(scopedKeys.includes('export function scopedStorageKey'), 'the registry exports the scoped key shape');
+});
+
 test('the storage-stats module sits in the type island (both lists agree)', async () => {
     const jsconfig = JSON.parse((await read('jsconfig.json')).replace(/^\s*\/\/.*$/gm, ''));
     assert.ok(jsconfig.include.includes('src/modules/storage-stats.mjs'), 'jsconfig include carries the module');
