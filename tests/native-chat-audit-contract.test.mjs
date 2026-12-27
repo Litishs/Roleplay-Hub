@@ -15,8 +15,8 @@ const diagnosticsExportSource = await readFile(new URL('../src/composables/useDi
 
 test('chatGet orders by position with a message_id tiebreaker in both read paths', () => {
     const tiebreaks = databaseSource.match(/position ASC, message_id ASC/g) || [];
-    assert.equal(tiebreaks.length, 2,
-        'getChatWithCursor and getChatRowByRow both need the deterministic tiebreaker');
+    assert.equal(tiebreaks.length, 3,
+        'getChatWithCursor, getChatRowByRow AND the recycle snapshot reader forEachChatRow all need the deterministic tiebreaker');
     assert.ok(!/orderBy:|"position ASC"\)/.test(databaseSource.replace(/position ASC, message_id ASC/g, '')),
         'no bare position-only ORDER BY remains');
     assert.ok(!databaseSource.includes('updated_at ASC'),
