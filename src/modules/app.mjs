@@ -3594,9 +3594,9 @@ const __app = createApp({
         // showToast, memorySettings and providerConfig (C5) are all in scope,
         // so every dependency is a direct reference.
         const {
-            fetchModels, fetchAllConfiguredProviderModels, fetchModelsForProvider, syncChatModelFromPresets,
+            fetchAllConfiguredProviderModels, fetchModelsForProvider, syncChatModelFromPresets,
             providerTags, filteredModels, openModelSelector, selectModel, selectChatModel
-        } = useModelSelection({ settings, DEFAULT_API_PROVIDER_ID, memorySettings, apiConfigState, uiState, showToast, providerConfig });
+        } = useModelSelection({ settings, memorySettings, apiConfigState, uiState, showToast, providerConfig });
         // Pool mutations and the service-binding labels (2026-12-26). Same
         // dependency shape, created right after the selection composable.
         const {
@@ -8736,7 +8736,7 @@ const __app = createApp({
                 if (stats.facts > 0) parts.push(`${stats.facts} 条信息卡`);
                 showToast(hasLedger ? '记忆账本已导入' : `旧版记忆已过继到账本：${parts.join(' · ') || '空'}（手动记忆保留）`, 'success');
             }, error => showToast(`导入失败: ${error.message || 'JSON 格式错误'}`, 'error')),
-            fetchModels, selectModel, selectChatModel, sendMessage, autoResizeInput, handleChatInput, handleChatCompositionStart, handleChatCompositionEnd, handleChatInputPaste, prepareChatInputSend, handleChatInputKeydown, handleChatInputFocus, handleChatInputBlur, stopGeneration, clearChat, toggleChatFullscreen,
+            selectModel, selectChatModel, sendMessage, autoResizeInput, handleChatInput, handleChatCompositionStart, handleChatCompositionEnd, handleChatInputPaste, prepareChatInputSend, handleChatInputKeydown, handleChatInputFocus, handleChatInputBlur, stopGeneration, clearChat, toggleChatFullscreen,
             pendingChatImages, pendingChatImageReadCount, isRecognizingImages, requestChatImageSelection, handleChatImageSelection, removePendingChatImage,
             handleConfirm, handleCancel, // Export handlers
             showChatImportDialog, chatImportDialog, confirmChatImportOverwrite, confirmChatImportAppend, cancelChatImport,

@@ -1,6 +1,6 @@
 // Behavior tests for useModelSelection (arch slimming C6, step 1: the fetch
 // half). The model browser state comes from a REAL useApiConfig; providerConfig
-// is faked with the five C5 members the fetch functions need. fetch is
+// is faked with the three C5 members the fetch and the selectors need. fetch is
 // replaced per test and restored in t.after.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -40,12 +40,6 @@ function build({ settingsOverrides = {}, fetchImpl = null } = {}) {
     const consoleErrors = [];
     console.error = (...args) => consoleErrors.push(args.map(a => String(a?.message || a)).join(' '));
     const providerConfig = {
-        syncApiKeyInput: () => String(settings.apiKey || '').trim(),
-        getApiEndpoint: (path) => {
-            const baseUrl = (settings.apiUrl || '').replace(/\/+$/, '');
-            const apiUrl = /\/v\d+$/i.test(baseUrl) ? baseUrl : baseUrl + '/v1';
-            return apiUrl + '/' + String(path || '').replace(/^\/+/, '');
-        },
         getProviderDisplayName: (id) => ({ deepseek: 'DeepSeek', sta1n: 'STA1N API' }[id] || String(id || '')),
         isValidChatProviderId: (id) => ['deepseek', 'sta1n'].includes(String(id).trim()),
         getChatProvider: () => ({ providerId: 'deepseek', apiUrl: DEEPSEEK_URL, apiKey: '', isFallback: true })
@@ -57,7 +51,7 @@ function build({ settingsOverrides = {}, fetchImpl = null } = {}) {
     };
     const memorySettings = { classicModel: '', memoryProviderId: '' };
     const api = useModelSelection({
-        settings, DEFAULT_API_PROVIDER_ID: 'sta1n', memorySettings, apiConfigState,
+        settings, memorySettings, apiConfigState,
         uiState, showToast, providerConfig
     });
     return { api, settings, apiConfigState, uiState, memorySettings, toasts, fetchCalls, consoleErrors, restore() { globalThis.fetch = originalFetch; console.error = originalConsoleError; } };
@@ -135,35 +129,11 @@ test('fetchAllConfiguredProviderModels sweeps the keyed providers', async () => 
     } finally { t.restore(); }
 });
 
-test('fetchModels probes the editing provider and toasts both phases', async () => {
-    const t = build({ settingsOverrides: { apiKey: 'sk-live' }, fetchImpl: okModels });
-    try {
-        await t.api.fetchModels(true);
-        assert.deepEqual(t.toasts[0], { message: '正在获取模型列表...', type: 'info' });
-        assert.deepEqual(t.toasts[1], { message: '成功获取 2 个模型', type: 'success' });
-        assert.deepEqual(t.fetchCalls[0], { url: 'https://api.deepseek.com/v1/models', auth: 'Bearer sk-live' });
-        assert.equal(t.apiConfigState.availableModels.value.length, 2);
-    } finally { t.restore(); }
-});
-
-test('fetchModels with no arguments stays silent on a missing key', async () => {
+test('the wizard\'s editing-provider fetch is retired: only the per-provider one is exported', () => {
     const t = build();
     try {
-        await t.api.fetchModels();
-        assert.equal(t.toasts.length, 0, 'the default call is the automatic one');
-        assert.equal(t.fetchCalls.length, 0);
-    } finally { t.restore(); }
-});
-
-test('fetchModels without a key explains itself and never requests', async () => {
-    const t = build();
-    try {
-        await t.api.fetchModels(true);
-        assert.deepEqual(t.toasts, [{ message: '请先填写当前 API 预设的 Key', type: 'info' }]);
-        assert.equal(t.fetchCalls.length, 0);
-        t.toasts.length = 0;
-        await t.api.fetchModels(false);
-        assert.equal(t.toasts.length, 0);
+        assert.equal(typeof t.api.fetchModels, 'undefined', 'fetchModels went with its last caller (2026-12-26)');
+        assert.equal(typeof t.api.fetchModelsForProvider, 'function');
     } finally { t.restore(); }
 });
 
@@ -201,59 +171,28 @@ test('a garbage window cache is re-initialized before the sweep', async () => {
     } finally { t.restore(); }
 });
 
-test('the failure toast carries its exact wording and error type, in both fetch paths', async () => {
-    let currentImpl = async () => ({ ok: true, status: 200, json: async () => ({ data: [] }) });
-    const t = build({
-        settingsOverrides: { apiProviderKeys: { deepseek: 'sk-ds' }, apiKey: 'sk-live' },
-        fetchImpl: (...args) => currentImpl(...args)
-    });
+test('the failure toast carries its exact wording and error type', async () => {
+    const t = build({ settingsOverrides: { apiProviderKeys: { deepseek: 'sk-ds' } }, fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({}) }) });
     try {
-        currentImpl = async () => ({ ok: false, status: 503, json: async () => ({}) });
         await t.api.fetchModelsForProvider('deepseek', { isManual: true });
         assert.deepEqual(t.toasts, [{ message: '获取模型失败: Failed to fetch models', type: 'error' }]);
-        t.toasts.length = 0;
-        await t.api.fetchModels(true);
-        assert.deepEqual(t.toasts[1], { message: '获取模型失败: Failed to fetch models', type: 'error' });
     } finally { t.restore(); }
 });
 
-test('modelsLoading flips true during and false after both fetch paths', async () => {
+test('modelsLoading flips true during and false after the fetch', async () => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
-    let currentImpl = async () => gate.then(() => ({ ok: true, status: 200, json: async () => ({ data: [] }) }));
     const t = build({
-        settingsOverrides: { apiProviderKeys: { deepseek: 'sk-ds' }, apiKey: 'sk-live' },
-        fetchImpl: (...args) => currentImpl(...args)
+        settingsOverrides: { apiProviderKeys: { deepseek: 'sk-ds' } },
+        fetchImpl: () => gate.then(() => ({ ok: true, status: 200, json: async () => ({ data: [] }) }))
     });
     try {
         const sweep = t.api.fetchModelsForProvider('deepseek');
         await new Promise((r) => setTimeout(r, 10));
-        assert.equal(t.apiConfigState.modelsLoading.value, true, 'per-provider fetch sets the flag');
+        assert.equal(t.apiConfigState.modelsLoading.value, true, 'the fetch sets the flag');
         release();
         await sweep;
-        assert.equal(t.apiConfigState.modelsLoading.value, false, 'reset in finally (per-provider)');
-        // The editing-provider fetch has its own flag handling.
-        let release2;
-        const gate2 = new Promise((resolve) => { release2 = resolve; });
-        currentImpl = async () => gate2.then(() => ({ ok: true, status: 200, json: async () => ({ data: [] }) }));
-        const sweep2 = t.api.fetchModels(true);
-        await new Promise((r) => setTimeout(r, 10));
-        assert.equal(t.apiConfigState.modelsLoading.value, true, 'editing-provider fetch sets the flag');
-        release2();
-        await sweep2;
-        assert.equal(t.apiConfigState.modelsLoading.value, false, 'reset in finally (editing provider)');
-    } finally { t.restore(); }
-});
-
-test('the timeout signal reaches fetch in both fetch paths', async () => {
-    const t = build({ settingsOverrides: { apiProviderKeys: { deepseek: 'sk-ds' }, apiKey: 'sk-live' }, fetchImpl: okModels });
-    try {
-        const seen = [];
-        globalThis.fetch = async (url, init) => { seen.push(init?.signal); return okModels(); };
-        await t.api.fetchModelsForProvider('deepseek');
-        await t.api.fetchModels(true);
-        assert.ok(seen[0] instanceof AbortSignal, 'per-provider fetch attaches the timeout signal');
-        assert.ok(seen[1] instanceof AbortSignal, 'editing-provider fetch attaches the timeout signal');
+        assert.equal(t.apiConfigState.modelsLoading.value, false, 'reset in finally');
     } finally { t.restore(); }
 });
 

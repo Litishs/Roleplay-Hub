@@ -84,7 +84,7 @@ test('app.mjs exposes selectChatModel for the composer picker (the slot pair is 
   assert.match(providerConfig, /const isValidChatProviderId = \(providerId\) => \{/);
 
   // Exposed to appContext so the composer picker can use it
-  assert.match(source, /fetchModels, selectModel, selectChatModel, sendMessage/);
+  assert.match(source, /selectModel, selectChatModel, sendMessage/);
 });
 
 test('the model pool and the vision provider binding persist in settings state', async () => {

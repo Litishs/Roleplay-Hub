@@ -49,7 +49,7 @@ test('ModalDialog.vue lists the pool and passes each row\'s provider', () => {
 test('app.mjs exposes selectChatModel; the slot batch commit is retired', () => {
     assert.match(modelSelection, /const selectChatModel = \(providerId, modelId\) => \{/);
     assert.doesNotMatch(modelSelection, /selectQuickModels|qualityModel|balancedModel|fastModel/);
-    assert.match(app, /fetchModels, selectModel, selectChatModel, sendMessage/,
+    assert.match(app, /selectModel, selectChatModel, sendMessage/,
         'selectChatModel is exposed through appContext for the composer picker');
 });
 

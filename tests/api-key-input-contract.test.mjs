@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [_html, _settingsHtml, app, apiProviderDetail, apiConfigState, providerConfig, modelSelection] = await Promise.all([
+const [_html, _settingsHtml, app, apiProviderDetail, apiConfigState, providerConfig] = await Promise.all([
     readFile(new URL('../index.html', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/views/SettingsPanel.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
@@ -12,8 +12,6 @@ const [_html, _settingsHtml, app, apiProviderDetail, apiConfigState, providerCon
     readFile(new URL('../src/composables/useApiConfig.mjs', import.meta.url), 'utf8'),
     // The paste/key glue moved here in arch slimming C5.
     readFile(new URL('../src/composables/useProviderConfig.mjs', import.meta.url), 'utf8'),
-    // The model fetch glue moved here in arch slimming C6.
-    readFile(new URL('../src/composables/useModelSelection.mjs', import.meta.url), 'utf8'),
 ]);
 
 test('API Key input explicitly synchronizes WebView password and paste events', () => {
@@ -23,7 +21,8 @@ test('API Key input explicitly synchronizes WebView password and paste events', 
 });
 
 test('API actions read the live input before validation or iframe sync', () => {
-    assert.match(modelSelection, /const fetchModels = async \(isManual = false\) => \{\s+const apiKey = syncApiKeyInput\(\)/);
+    // (The wizard's fetchModels went with its last caller on 2026-12-26; the
+    // per-provider catalogue fetch reads settings.apiProviderKeys instead.)
     assert.match(providerConfig, /const checkApiStatus = async \(\) => \{\s+syncApiKeyInput\(\)/);
     assert.match(app, /const syncSettingsToGenerator = \(\) => \{\s+syncApiKeyInput\(\)/);
 });

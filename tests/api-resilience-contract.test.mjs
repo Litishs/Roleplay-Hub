@@ -270,7 +270,7 @@ test('chat errors get friendly network hints and are truncated', () => {
     assert.ok(sender.includes('/failed to fetch|network error|networkerror|networkrequestfailed|load failed/i'));
 });
 
-test('fetchModels has a 15s timeout', () => {
+test('the model-list fetch has a 15s timeout', () => {
     assert.ok(modelSelection.includes('AbortSignal.timeout(15000)'));
 });
 

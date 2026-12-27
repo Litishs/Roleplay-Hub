@@ -1,6 +1,8 @@
 // useModelSelection — model selection over the persisted pool, plus the
 // /models catalogue fetch (arch slimming C6; moved verbatim from app.mjs
-// setup(), pool-based since 2026-12-26).
+// setup(), pool-based since 2026-12-26). fetchModels (the wizard's "refresh"
+// button) went with its last caller the same day; fetchModelsForProvider is
+// the one catalogue fetch left.
 //
 // The pickers list settings.modelPool through the pool computeds below and
 // never touch the network. The /models catalogue (providerModels) is a cache
@@ -12,8 +14,8 @@ import { computed } from 'vue';
 import { recordModelWindows } from '../modules/model-context-window.mjs';
 import { listPoolModels } from '../modules/model-pool.mjs';
 
-export function useModelSelection({ settings, DEFAULT_API_PROVIDER_ID, memorySettings, apiConfigState, uiState, showToast, providerConfig }) {
-    const { getProviderDisplayName, isValidChatProviderId, syncApiKeyInput, getApiEndpoint, getChatProvider } = providerConfig;
+export function useModelSelection({ settings, memorySettings, apiConfigState, uiState, showToast, providerConfig }) {
+    const { getProviderDisplayName, isValidChatProviderId, getChatProvider } = providerConfig;
     const { showModelSelector, showChatModelSelector, modelSelectionTarget } = uiState;
     const { modelsLoading, availableModels, providerModels, activeProviderTag, modelSearchQuery, addedProviderOptions, getApiProviderById, isCustomApiProviderId, readCustomProviderUrl } = apiConfigState;
 
@@ -71,40 +73,6 @@ export function useModelSelection({ settings, DEFAULT_API_PROVIDER_ID, memorySet
             if (settings.apiProviderId) providerIds.push(settings.apiProviderId);
         }
         providerIds.forEach(id => fetchModelsForProvider(id, { isManual: false }));
-    };
-
-    const fetchModels = async (isManual = false) => {
-        const apiKey = syncApiKeyInput();
-        if (!apiKey) {
-            if (isManual) showToast('请先填写当前 API 预设的 Key', 'info');
-            return;
-        }
-        modelsLoading.value = true;
-        try {
-            if (isManual) showToast('正在获取模型列表...', 'info');
-            const url = getApiEndpoint('models');
-            const response = await fetch(url, {
-                headers: { 'Authorization': `Bearer ${apiKey}` },
-                signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15000) : undefined
-            });
-            if (!response.ok) throw new Error('Failed to fetch models');
-            const data = await response.json();
-            availableModels.value = data.data || [];
-            _modelListProviderId = settings.apiProviderId || DEFAULT_API_PROVIDER_ID;
-            // Same window sweep as the per-provider fetch (M5-D1).
-            if (!settings.modelContextWindows || typeof settings.modelContextWindows !== 'object') {
-                settings.modelContextWindows = {};
-            }
-            recordModelWindows(settings.modelContextWindows, _modelListProviderId, data.data || []);
-            if (isManual) showToast(`成功获取 ${availableModels.value.length} 个模型`, 'success');
-        } catch (error) {
-            console.error(error);
-            // 2026-08-05: 仅手动拉取失败时弹 toast；启动/自动拉取失败保持静默，
-            // 避免断网启动应用时弹出无意义提示（连接状态由设置页状态灯呈现）。
-            if (isManual) showToast('获取模型失败: ' + error.message, 'error');
-        } finally {
-            modelsLoading.value = false;
-        }
     };
 
     // The chat model is one (provider, model) pair since the pool replaced
@@ -203,7 +171,6 @@ export function useModelSelection({ settings, DEFAULT_API_PROVIDER_ID, memorySet
         openModelSelector,
         selectModel,
         selectChatModel,
-        fetchModels,
         fetchAllConfiguredProviderModels,
         fetchModelsForProvider,
         _modelListProviderId: () => _modelListProviderId
