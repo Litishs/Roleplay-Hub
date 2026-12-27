@@ -497,11 +497,15 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // the shared .range-pill (accent-fill var + dark popover accent, +4) and
 // .mp-pop-body appeared for the tier crossfade (+9). styles.css 7696 → 7709
 // (+13).
-const APP_MJS_LOW_WATER_MARK = 9045;
+// 2026-12-28 storage-recycle: the three content-delete bodies (deletePreset /
+// deleteRegex / deleteWorldInfo) moved verbatim into src/modules/content-deletes.mjs
+// (snapshot-before-delete wiring), so the measured line count dropped
+// 9045 → 9019 and the cap + low water mark ratchet down with it.
+const APP_MJS_LOW_WATER_MARK = 9019;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
-    ['src/modules/app.mjs', 9045],
+    ['src/modules/app.mjs', 9019],
     ['assets/css/styles.css', 7709],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
@@ -536,7 +540,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // Pin the caps themselves so a "bump the cap" commit is at least a visible
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
-        ['src/modules/app.mjs', 9045],
+        ['src/modules/app.mjs', 9019],
         ['assets/css/styles.css', 7709],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
