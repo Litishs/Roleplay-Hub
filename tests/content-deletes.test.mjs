@@ -64,7 +64,7 @@ const makePresetDeps = (preset) => {
 
 test('deletePreset: snapshots, tombstones built-ins per group, then splices', async () => {
     globalThis.Capacitor = { Plugins: { NativeStorage: {
-        recyclePut: async (spec) => { return { payloadBytes: 1 }; },
+        recyclePut: async () => { return { payloadBytes: 1 }; },
         recycleConfirm: async () => {}
     } } };
     const preset = { name: '破限', group: 'default' };
