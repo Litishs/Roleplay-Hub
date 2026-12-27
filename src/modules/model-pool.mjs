@@ -325,6 +325,10 @@ export function migrateToModelPool(settings, memorySettings, isValidProvider) {
  * @returns {boolean} True when the migration ran.
  */
 export function migrateAddedProviders(settings, memorySettings, builtinIds) {
+    // The caller decides what counts as "already migrated": this returns as
+    // soon as the list is an array, so the loader must not hand it the live
+    // reactive's list (defaults plus whatever normalize() pushed — see
+    // useDataLoader, 2026-12-27).
     if (Array.isArray(settings.addedApiProviders)) return false;
     const keys = settings.apiProviderKeys && typeof settings.apiProviderKeys === 'object'
         ? /** @type {Record<string, unknown>} */ (settings.apiProviderKeys)

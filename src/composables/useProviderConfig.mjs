@@ -121,6 +121,15 @@ export function useProviderConfig({ settings, DEFAULT_API_PROVIDER_ID, memorySys
             && (getApiProviderById(chatProviderId) || isCustomApiProviderId(chatProviderId))
             ? chatProviderId
             : '';
+        // Invariant: a built-in that holds pool entries or carries a binding
+        // (chat / vision / memory) is on the added list by construction —
+        // removing a provider clears both. Enforced on every load so an
+        // install that was migrated with a broken list cannot be left with
+        // providers its list cannot reach (2026-12-27).
+        [settings.chatProviderId, settings.visionModelProvider, memorySettings.memoryProviderId, ...Object.keys(settings.modelPool || {})]
+            .forEach((id) => {
+                if (getApiProviderById(id) && !settings.addedApiProviders.includes(id)) settings.addedApiProviders.push(id);
+            });
     };
     const getProviderDisplayName = (id) => {
         const override = settings.apiProviderNameOverrides?.[id];
