@@ -20,6 +20,7 @@
 
 import { generateUUID } from '../modules/utils.mjs';
 import { migrateDetailLevel } from '../modules/memory-detail-levels.mjs';
+import { MODEL_POOL_VERSION, migrateToModelPool, migrateAddedProviders } from '../modules/model-pool.mjs';
 
 export function useDataLoader(deps) {
     const {
@@ -62,6 +63,8 @@ export function useDataLoader(deps) {
         imageModelOptions,
         imageSizeOptions,
         getApiProviderByUrl,
+        apiProviderOptions,
+        isValidChatProviderId,
         normalizeApiProviderSettings,
         normalizeFontFamily,
         applyFontFamily,
@@ -271,23 +274,23 @@ export function useDataLoader(deps) {
                 if ((!savedSettings || Number(savedSettings.fontFamilyVersion || 0) < 4) && settings.fontFamily === 'serif') {
                     settings.fontFamily = 'modern';
                 }
-                // One-time migration (2026-09-06): quick-settings slots gained
-                // per-slot provider bindings.  Slots saved by older builds hold
-                // bare model names that would silently switch the model without
-                // switching the chat provider, so wipe them once — API
-                // connection data (urls/keys/provider ids) is untouched — and
-                // let users rebind through the model picker, which records the
-                // provider from the start.
-                if (Number(savedSettings?.slotProviderBindingVersion || 0) < 1) {
-                    settings.model = '';
-                    settings.qualityModel = '';
-                    settings.balancedModel = '';
-                    settings.fastModel = '';
-                    settings.qualityModelProvider = '';
-                    settings.balancedModelProvider = '';
-                    settings.fastModelProvider = '';
+                // One-time migration (2026-12-26): the three chat slots became
+                // the model pool and the hidden-providers list became the
+                // added-providers list. The slot fields are gone from the
+                // settings defaults, so the key-copy above never brings them
+                // over — they are read straight off the saved blob instead.
+                // API connection data (urls / keys / provider ids) is
+                // untouched; memory settings are not merged into the reactive
+                // yet at this point, so the saved blob is passed as well.
+                if (Number(settings.modelPoolVersion || 0) < MODEL_POOL_VERSION) {
+                    const legacy = { ...settings, ...(savedSettings || {}) };
+                    migrateToModelPool(legacy, savedMemorySettings, isValidChatProviderId);
+                    migrateAddedProviders(legacy, savedMemorySettings, apiProviderOptions.map(provider => provider.id));
+                    settings.modelPool = legacy.modelPool;
+                    settings.visionModelProvider = legacy.visionModelProvider;
+                    settings.addedApiProviders = legacy.addedApiProviders;
+                    settings.modelPoolVersion = MODEL_POOL_VERSION;
                 }
-                settings.slotProviderBindingVersion = 1;
                 // The on-device neural TTS engine was removed (2026-09-06, see
                 // documents/TTS云端API引擎方案.md). Builds saved with the old
                 // engine selection fall back to the system voice.

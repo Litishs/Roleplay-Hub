@@ -21,7 +21,8 @@ test('the placeholder lives in utils.mjs; app.mjs keeps the context key and filt
     assert.match(utils, /export const DEFAULT_AVATAR = 'data:image\/svg\+xml;base64,/, 'the inline SVG data URL');
     assert.match(utils, /export const isDefaultAvatar = \(avatar\) => avatar === DEFAULT_AVATAR;/, 'the pure check');
     assert.ok(!app.includes("const defaultAvatar = 'data:image"), 'app.mjs holds no copy of the value');
-    assert.match(app, /import \{ generateUUID, parseCot, DEFAULT_AVATAR, isDefaultAvatar \} from '\.\/utils\.mjs';/, 'app.mjs imports both (merged into the existing utils import)');
+    // 2026-12-26: readFileAsDataUrl joined the same utils import.
+    assert.match(app, /import \{[^}]*\bDEFAULT_AVATAR\b[^}]*\bisDefaultAvatar\b[^}]*\} from '\.\/utils\.mjs';/, 'app.mjs imports both (merged into the existing utils import)');
     assert.match(app, /defaultAvatar: DEFAULT_AVATAR,/, 'the context key keeps its name for the composables');
     // The shared computed resolves the placeholder (and nothing else) to ''.
     assert.match(

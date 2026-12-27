@@ -12,10 +12,11 @@
 // - showToast arrives as a wrapper for the same reason.
 import { ref, computed, watch, nextTick } from 'vue';
 import { checkConnectionStatus } from '../modules/utils.mjs';
+import { poolEntries, removeFromPool, releasePoolPair, resolveChatProviderId } from '../modules/model-pool.mjs';
 
 export function useProviderConfig({ settings, DEFAULT_API_PROVIDER_ID, memorySystemState, apiConfigState, showToast }) {
     const { memorySettings } = memorySystemState;
-    const { apiKeyInput, showApiProviderSelector, customApiProviderOption, customApiProviderOptions, isCustomApiProviderId, getCustomProviderById, readCustomProviderUrl, writeCustomProviderUrl, getApiProviderById, getApiProviderByUrl, apiProviderOptions, apiStatus, apiLatency } = apiConfigState;
+    const { apiKeyInput, showApiProviderSelector, customApiProviderOption, customApiProviderOptions, addedProviderOptions, isCustomApiProviderId, getCustomProviderById, readCustomProviderUrl, writeCustomProviderUrl, getApiProviderById, getApiProviderByUrl, apiProviderOptions, apiStatus, apiLatency } = apiConfigState;
 
     const syncApiKeyInput = event => {
         const eventTarget = event?.target;
@@ -101,6 +102,14 @@ export function useProviderConfig({ settings, DEFAULT_API_PROVIDER_ID, memorySys
             settings.apiUrl = provider.apiUrl;
         }
 
+        // 2026-12-26: the provider list only shows built-ins the user added.
+        // The browsed provider has to be on it, or the detail pane would show
+        // something the list cannot reach.
+        if (!Array.isArray(settings.addedApiProviders)) settings.addedApiProviders = [];
+        if (getApiProviderById(settings.apiProviderId) && !settings.addedApiProviders.includes(settings.apiProviderId)) {
+            settings.addedApiProviders.push(settings.apiProviderId);
+        }
+
         selectedApiProviderId.value = settings.apiProviderId;
         if (settings.apiKey && !settings.apiProviderKeys[settings.apiProviderId]) {
             settings.apiProviderKeys[settings.apiProviderId] = settings.apiKey;
@@ -165,6 +174,30 @@ export function useProviderConfig({ settings, DEFAULT_API_PROVIDER_ID, memorySys
     };
     const getMemoryApiEndpoint = (path) => {
         const baseUrl = (getMemoryProvider().apiUrl || '').replace(/\/+$/, '');
+        const apiUrl = /\/v\d+$/i.test(baseUrl) ? baseUrl : `${baseUrl}/v1`;
+        return `${apiUrl}/${String(path || '').replace(/^\/+/, '')}`;
+    };
+    // --- 识图供应商（2026-12-26：识图模型绑定「供应商 + 模型」）---
+    // An empty visionModelProvider is pre-pool data: the call used to ride
+    // the chat provider, so it still resolves there.
+    const getVisionProvider = () => {
+        const chatProvider = getChatProvider();
+        const requestedId = String(settings.visionModelProvider || '').trim();
+        if (!requestedId) return { ...chatProvider, isFallback: true };
+        const known = Boolean(getApiProviderById(requestedId)) || isCustomApiProviderId(requestedId);
+        const providerId = known ? requestedId : chatProvider.providerId;
+        if (!known) return { ...chatProvider, isFallback: true };
+        let apiUrl = '';
+        if (isCustomApiProviderId(providerId)) {
+            apiUrl = readCustomProviderUrl(providerId);
+        } else {
+            const provider = getApiProviderById(providerId);
+            apiUrl = provider ? provider.apiUrl : settings.apiUrl;
+        }
+        return { providerId, apiUrl, apiKey: settings.apiProviderKeys?.[providerId] || '', isFallback: false };
+    };
+    const getVisionApiEndpoint = (path) => {
+        const baseUrl = (getVisionProvider().apiUrl || '').replace(/\/+$/, '');
         const apiUrl = /\/v\d+$/i.test(baseUrl) ? baseUrl : `${baseUrl}/v1`;
         return `${apiUrl}/${String(path || '').replace(/^\/+/, '')}`;
     };
@@ -257,49 +290,85 @@ export function useProviderConfig({ settings, DEFAULT_API_PROVIDER_ID, memorySys
         }
         return false;
     };
-    const removeProvider = (id) => {
-        const custom = getCustomProviderById(id);
-        if (custom) {
-            const name = custom.name;
-            settings.customApiProviders = settings.customApiProviders.filter(provider => provider.id !== id);
-            if (settings.apiProviderKeys && typeof settings.apiProviderKeys === 'object') {
-                delete settings.apiProviderKeys[id];
-            }
-            // Bindings that point at the deleted id fall back to their defaults.
-            if (settings.chatProviderId === id) settings.chatProviderId = '';
-            if (memorySettings.memoryProviderId === id) memorySettings.memoryProviderId = '';
-            ['qualityModelProvider', 'balancedModelProvider', 'fastModelProvider'].forEach(field => {
-                if (settings[field] === id) settings[field] = '';
-            });
-            if (settings.apiProviderId === id) {
-                selectApiProvider(getApiProviderById(DEFAULT_API_PROVIDER_ID));
-            }
-            // The re-selection above runs the outgoing-key sync, so sweep
-            // the deleted id again: no write-back path may resurrect the
-            // removed provider's key entry (device bug 2026-12-01).
-            if (settings.apiProviderKeys && typeof settings.apiProviderKeys === 'object') {
-                delete settings.apiProviderKeys[id];
-            }
-            showToast(`已删除「${name}」`, 'success');
-            return;
+    // 「添加供应商」(2026-12-26): put a built-in on the provider list and
+    // open it so the key field is right there. Custom providers go through
+    // addCustomProvider instead.
+    const addProvider = (providerId) => {
+        const builtin = getApiProviderById(providerId);
+        if (!builtin) return false;
+        if (!Array.isArray(settings.addedApiProviders)) settings.addedApiProviders = [];
+        if (!settings.addedApiProviders.includes(builtin.id)) settings.addedApiProviders.push(builtin.id);
+        selectApiProvider(applyProviderNameOverride(builtin));
+        showToast(`已添加「${getProviderDisplayName(builtin.id)}」，填入 Key 即可使用`, 'success');
+        return true;
+    };
+    // Let go of everything that points at a provider on its way out: its pool
+    // entries (each release may move the chat model to another entry), then
+    // the provider-level bindings. Models that were not in the pool are
+    // cleared too — a request must never keep going to a removed provider.
+    const releaseProviderBindings = (providerId) => {
+        [...poolEntries(settings, providerId)].forEach(entry => {
+            removeFromPool(settings, providerId, entry.id);
+            releasePoolPair(settings, memorySettings, { providerId, modelId: entry.id });
+        });
+        if (settings.modelPool && typeof settings.modelPool === 'object') delete settings.modelPool[providerId];
+        const chatFollowed = resolveChatProviderId(settings) === providerId;
+        if (chatFollowed) {
+            settings.chatProviderId = '';
+            settings.model = '';
         }
-        if (getApiProviderById(id)) {
-            if (!Array.isArray(settings.hiddenApiProviders)) settings.hiddenApiProviders = [];
-            if (settings.hiddenApiProviders.includes(id)) return;
-            settings.hiddenApiProviders.push(id);
-            // Hiding the selected provider moves the selection to the
-            // default so no chip silently stays active while unlisted.
-            if (selectedApiProvider.value.id === id) {
-                selectApiProvider(getApiProviderById(DEFAULT_API_PROVIDER_ID));
-            }
-            showToast('已隐藏该供应商，可随时恢复显示', 'success');
+        // An empty memory provider means "follow the chat provider", which
+        // only matters here when the chat provider was the one leaving.
+        const memoryFollowsChat = !String(memorySettings.memoryProviderId || '').trim();
+        if (memorySettings.memoryProviderId === providerId || (memoryFollowsChat && chatFollowed)) {
+            memorySettings.memoryProviderId = '';
+            memorySettings.classicModel = '';
+        }
+        if (settings.visionModelProvider === providerId) {
+            settings.visionModelProvider = '';
+            settings.visionModel = '';
         }
     };
-    const restoreHiddenProviders = () => {
-        const count = Array.isArray(settings.hiddenApiProviders) ? settings.hiddenApiProviders.length : 0;
-        if (!count) return;
-        settings.hiddenApiProviders = [];
-        showToast(`已恢复 ${count} 个隐藏的供应商`, 'success');
+    // Removing a provider (2026-12-26): a custom loses its entry, a built-in
+    // drops off the added list. Either way the key and the pool entries go
+    // with it — the page's two-tap confirm spells that out. The fixed 自定义
+    // slot is part of the manual-URL flow and cannot be removed.
+    const removeProvider = (id) => {
+        const custom = getCustomProviderById(id);
+        const builtin = getApiProviderById(id);
+        if (!custom && !builtin) return false;
+        const name = getProviderDisplayName(id);
+        const hadKey = Boolean(String(settings.apiProviderKeys?.[id] || '').trim());
+        const hadModels = poolEntries(settings, id).length > 0;
+        releaseProviderBindings(id);
+        if (custom) {
+            settings.customApiProviders = settings.customApiProviders.filter(provider => provider.id !== id);
+        } else {
+            settings.addedApiProviders = (settings.addedApiProviders || []).filter(providerId => providerId !== id);
+        }
+        if (settings.apiProviderKeys && typeof settings.apiProviderKeys === 'object') {
+            delete settings.apiProviderKeys[id];
+        }
+        if (settings.apiProviderId === id) {
+            // Open the next provider on the list; with nothing left, the
+            // default comes back on the list with it.
+            const next = addedProviderOptions.value[0] || getApiProviderById(DEFAULT_API_PROVIDER_ID);
+            if (getApiProviderById(next.id) && !settings.addedApiProviders.includes(next.id)) {
+                settings.addedApiProviders.push(next.id);
+            }
+            selectApiProvider(applyProviderNameOverride(next));
+        }
+        // The re-selection above runs the outgoing-key sync, so sweep the
+        // removed id again: no write-back path may resurrect its key entry
+        // (device bug 2026-12-01).
+        if (settings.apiProviderKeys && typeof settings.apiProviderKeys === 'object') {
+            delete settings.apiProviderKeys[id];
+        }
+        showToast(
+            hadKey || hadModels ? `已移除「${name}」，其 Key 与模型已一并删除` : `已移除「${name}」`,
+            'success'
+        );
+        return true;
     };
     const applyProviderNameOverride = (provider) => {
         if (!provider) return provider;
@@ -362,15 +431,17 @@ export function useProviderConfig({ settings, DEFAULT_API_PROVIDER_ID, memorySys
         getChatProviderEndpoint,
         getMemoryProvider,
         getMemoryApiEndpoint,
+        getVisionProvider,
+        getVisionApiEndpoint,
         memoryProviderLabel,
         memoryProviderSelectOptions,
         selectedApiProvider,
         isCustomApiProvider,
         selectApiProvider,
         addCustomProvider,
+        addProvider,
         renameProvider,
         removeProvider,
-        restoreHiddenProviders,
         applyProviderNameOverride
     };
 }

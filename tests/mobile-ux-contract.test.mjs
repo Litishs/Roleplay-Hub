@@ -69,8 +69,9 @@ test("numeric and URL inputs declare inputmode for the right soft keyboard", asy
   assert.match(tts, /type="number" inputmode="numeric" v-model\.number="settings\.ttsMaxChars"/, "TTS max-chars input needs inputmode");
   assert.match(tts, /type="text" inputmode="url" v-model\.trim="settings\.ttsCloudBaseUrl"/, "TTS base URL input needs inputmode=url");
 
-  const api = await read("src/components/views/ApiConfigPage.vue");
-  assert.match(api, /settings\.apiUrl" type="text" inputmode="url"/, "main API endpoint input needs inputmode=url");
+  // 2026-12-26: the endpoint input lives in the provider detail component.
+  const api = await read("src/components/api/ApiProviderDetail.vue");
+  assert.match(api, /pane\.settings\.apiUrl" type="text" inputmode="url"/, "main API endpoint input needs inputmode=url");
 
   const plugins = await read("src/components/settings/PluginMarketplace.vue");
   assert.match(
@@ -136,7 +137,7 @@ test("chat header and composer controls carry hit expansion", async () => {
   assert.ok(expanded.length >= 8, `composer icon row must carry hit expansion (found ${expanded.length})`);
   // QQ-style dock (2026-11-24): input row on top (textarea + wide 发送/停止),
   // flat action strip below — no chips, hits spread by justify-between.
-  assert.match(composer, /relative w-full flex items-center justify-between px-0\.5 mt-1">\s*<!-- Composer actions: SendImage \/ AutoImage \/ Instruction \/ Context \/ Branch \/ QuickSettings -->/,
+  assert.match(composer, /relative w-full flex items-center justify-between px-0\.5 mt-1">\s*<!-- Composer actions: SendImage \/ AutoImage \/ Instruction \/ Context \/ Branch \/ ModelPicker -->/,
     "composer actions must be the flat evenly-spread strip");
   assert.doesNotMatch(composer, /w-\[44px\] h-\[44px\]/, "old circular send key is gone");
   assert.match(composer, /w-20 md:w-24 h-\[44px\] md:h-\[46px\] rounded-2xl bg-primary-600 text-white text-\[15px\] font-bold/,
@@ -151,7 +152,10 @@ test("all range sliders use the touch-range class with track styling in styles.c
   assert.match(css, /\[data-theme='dark'\] input\[type="range"\]\.touch-range/, "dark theme must override track color");
 
   const expected = [
-    ["src/components/chat/MessageInput.vue", 2],
+    // 2026-12-26: the composer's two sliders moved with the model pool —
+    // 思考强度 into ModelPickerPopover.vue, 温度 into ChatParamsButton.vue.
+    ["src/components/chat/ModelPickerPopover.vue", 1],
+    ["src/components/chat/ChatParamsButton.vue", 1],
     ["src/components/settings/AdvancedSettings.vue", 1],
     ["src/components/views/ApiConfigPage.vue", 3],
     ["src/components/settings/TtsSettings.vue", 3],
@@ -250,9 +254,9 @@ test("message action bar stays on one line and never overflows the phone viewpor
   assert.doesNotMatch(css, /message-action-bar--flush-start/, "flush-start offset must stay removed");
 });
 
-test("quick-settings popover closes on a chat-log tap", async () => {
+test("the model picker popover closes on a chat-log tap", async () => {
   const messageList = await read("src/components/chat/MessageList.vue");
-  assert.match(messageList, /@click="showChatModelSelector = false"/, "tapping the log dismisses the quick-settings popover");
+  assert.match(messageList, /@click="showChatModelSelector = false"/, "tapping the log dismisses the model picker popover");
 });
 
 test("dark theme remaps semantic pale tints globally", async () => {

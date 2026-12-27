@@ -1,7 +1,7 @@
 // Contract tests for the API settings page upstream sync (2026-09):
-// Task A - merged slot selector: ApiConfig.vue opens the model picker in
-//   'quickModels' mode; ModalDialog.vue shows a 3-slot tab bar and commits
-//   through app.mjs selectQuickModels.
+// Task A - merged slot selector: retired on 2026-12-26 into the model pool.
+//   The page now mounts the provider pane (per-provider model rows); the
+//   picker in ModalDialog.vue lists the pool and passes each row's provider.
 // Task B - image-gen status: checkImageGenStatus probes IMAGE_GEN_BASE_URL
 //   and fetchQuota restores the real /api/api/getUser request.
 // See documents/API连接与服务页-上游同步工程方案.md
@@ -9,8 +9,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [apiConfigHtml, modalDialogHtml, app, settingsStateSource, apiConfigSource, uiSelectSource, balanceComposable, modelSelection] = await Promise.all([
+const [apiConfigHtml, apiProviderDetail, modalDialogHtml, app, settingsStateSource, apiConfigSource, uiSelectSource, balanceComposable, modelSelection] = await Promise.all([
     readFile(new URL('../src/components/views/ApiConfigPage.vue', import.meta.url), 'utf8'),
+    // 2026-12-26: the key card (and its 获取API link) lives in the provider detail.
+    readFile(new URL('../src/components/api/ApiProviderDetail.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/common/ModalDialog.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8'),
@@ -22,54 +24,40 @@ const [apiConfigHtml, modalDialogHtml, app, settingsStateSource, apiConfigSource
     readFile(new URL('../src/composables/useModelSelection.mjs', import.meta.url), 'utf8'),
 ]);
 
-// --- Task A: merged slot selector ---
+// --- Task A: merged slot selector (retired 2026-12-26) ---
 
-test('ApiConfig.vue collapses the three preset slots into one quickModels selector', () => {
-    assert.match(apiConfigHtml, /@click="openModelSelector\('quickModels'\)"/,
-        'the merged dropdown must open the picker in quickModels mode');
-    assert.match(apiConfigHtml,
-        /已配置 \{\{ \[settings\.qualityModel, settings\.balancedModel, settings\.fastModel\]\.filter\(Boolean\)\.length \}\} \/ 3 个槽位/,
-        'the dropdown must show the configured / 3 slots summary');
-    // The three independent slot inputs are gone.
-    assert.ok(!apiConfigHtml.includes("openModelSelector('qualityModel')"), 'qualityModel slot input removed');
-    assert.ok(!apiConfigHtml.includes("openModelSelector('balancedModel')"), 'balancedModel slot input removed');
-    assert.ok(!apiConfigHtml.includes("openModelSelector('fastModel')"), 'fastModel slot input removed');
+test('ApiConfigPage carries no slot selector: the provider pane owns the model rows', () => {
+    assert.doesNotMatch(apiConfigHtml, /qualityModel|balancedModel|fastModel|quickModels|槽位/,
+        'the three slots and their picker target are gone from the page');
+    assert.match(apiConfigHtml, /<api-provider-pane><\/api-provider-pane>/,
+        'the page mounts the provider pane (list + per-provider model rows)');
+    assert.match(apiProviderDetail, /v-for="row in pane\.modelRows"/, 'the detail lists the provider\'s pool entries');
 });
 
-test('ModalDialog.vue supports the slot-batch mode next to single-model mode', () => {
-    assert.match(modalDialogHtml, /const isSlotMode = computed\(\(\) => ctx\.modelSelectionTarget && ctx\.modelSelectionTarget\.value === 'quickModels'\)/,
-        'slot mode is derived solely from modelSelectionTarget === quickModels');
-    assert.match(modalDialogHtml, /const draftSlotModels = ref\(\['', '', ''\]\)/,
-        'slot drafts preload as three empty strings');
-    assert.match(modalDialogHtml, /const chooseSlotModel = \(modelId, providerId = ''\) => \{/,
-        'slot drafts record which provider each model came from');
-    assert.match(modalDialogHtml, /draftSlotModels\.value\[idx\] = sameModel \? '' : modelId;/,
-        'clicking the same model again clears the slot');
-    assert.match(modalDialogHtml, /ctx\.selectQuickModels\?\.\(\[\.\.\.draftSlotModels\.value\], \[\.\.\.draftSlotProviders\.value\]\)/,
-        'closing the picker commits drafts (models + providers) via appContext selectQuickModels');
-    assert.match(modalDialogHtml, /@click="isSlotMode \? chooseSlotModel\(model\.id, model\._providerId\) : selectModel\(model\.id, model\._providerId\)"/,
-        'both modes pass the model\'s source provider');
+test('ModalDialog.vue lists the pool and passes each row\'s provider', () => {
+    assert.doesNotMatch(modalDialogHtml, /isSlotMode|draftSlotModels|chooseSlotModel|selectQuickModels|modelTags|activeModelTag/,
+        'the slot batch mode and the family tags are gone');
+    assert.match(modalDialogHtml, /@click="selectModel\(model\.id, model\._providerId\)"/,
+        'every pick passes the model\'s source provider');
+    assert.match(modalDialogHtml, /const isModelSelected = \(model\) => \{/,
+        'the check mark is decided by one helper');
 });
 
-test('app.mjs exposes selectQuickModels and commits all three slots', () => {
-    assert.match(modelSelection, /const selectQuickModels = \(slotModels, slotProviders = \[\]\) => \{/);
-    assert.match(modelSelection, /settings\.qualityModel = slotModels\[0\] \|\| '';/);
-    assert.match(modelSelection, /settings\.balancedModel = slotModels\[1\] \|\| '';/);
-    assert.match(modelSelection, /settings\.fastModel = slotModels\[2\] \|\| '';/);
-    assert.match(modelSelection, /const slotProviderKeys = \['qualityModelProvider', 'balancedModelProvider', 'fastModelProvider'\];/,
-        'batch commits also persist each slot\'s provider binding');
-    assert.match(modelSelection, /modelMode\.value = modeMap\[nonEmptyIdx\];/,
-        'the active chat mode follows the first non-empty slot');
-    assert.match(modelSelection, /if \(isValidChatProviderId\(boundProviderId\)\) \{\s*settings\.chatProviderId = boundProviderId;/,
-        'auto-switching to the first non-empty slot rebinds the chat provider');
-    assert.match(app, /fetchModels, selectModel, selectQuickModels, sendMessage/,
-        'selectQuickModels is exposed through appContext for ModalDialog');
+// 2026-12-26: the three chat slots were retired into the model pool. The
+// composer picker binds the chat pair through selectChatModel; the slot
+// batch commit (selectQuickModels) and its provider fields are gone.
+test('app.mjs exposes selectChatModel; the slot batch commit is retired', () => {
+    assert.match(modelSelection, /const selectChatModel = \(providerId, modelId\) => \{/);
+    assert.doesNotMatch(modelSelection, /selectQuickModels|qualityModel|balancedModel|fastModel/);
+    assert.match(app, /selectModel, selectChatModel, sendMessage/,
+        'selectChatModel is exposed through appContext for the composer picker');
 });
 
-test('single-model picks record per-slot provider bindings', () => {
-    assert.match(modelSelection, /const slotProviderTargets = \{\s*qualityModel: 'qualityModelProvider',\s*balancedModel: 'balancedModelProvider',\s*fastModel: 'fastModelProvider'\s*\};/,
-        'selectModel maps slot targets to their provider fields');
-    assert.match(modelSelection, /settings\[slotProviderTargets\[modelSelectionTarget\.value\]\] = selectedProviderId;/);
+test('vision and memory picks record their own provider binding', () => {
+    assert.match(modelSelection, /settings\.visionModelProvider = isValidChatProviderId\(selectedProviderId\) \? selectedProviderId : '';/,
+        'a vision pick remembers its provider (an unknown one falls back to the chat provider)');
+    assert.match(modelSelection, /memorySettings\.memoryProviderId = selectedProviderId;/);
+    assert.doesNotMatch(modelSelection, /slotProviderTargets/);
 });
 
 // --- Task B: image-gen status + quota ---
@@ -135,7 +123,7 @@ test('STA1N is the default API provider and the image-gen section recommends it'
         'the image-gen settings section spells out the STA1N site');
     assert.ok(apiConfigHtml.includes('placeholder="STA1N-..."'),
         'the image-gen key input hints the STA1N key format');
-    assert.match(apiConfigHtml, /const openExternal = async \(url\) => \{/,
+    assert.match(apiProviderDetail, /const openExternal = async \(url\) => \{/,
         'external links open via Capacitor Browser with a window.open fallback');
     assert.match(app,
         /if \(!getImageGenProviderById\(settings\.imageGenProviderId\)\) \{\s+settings\.imageGenProviderId = imageGenProviderOptions\[0\]\?\.id \|\| '';/,
@@ -154,8 +142,8 @@ test('ui-select imports Vue APIs from the bundler, not the global Vue instance',
 });
 
 test('the "获取API" link only shows while the STA1N provider is selected', () => {
-    assert.match(apiConfigHtml,
-        /<button type="button" v-if="selectedApiProvider\.id === 'sta1n'"\s+@click="openExternal\('https:\/\/cdn\.sta1n\.cn\/keys'\)"/,
+    assert.match(apiProviderDetail,
+        /<button v-if="pane\.detail\.id === 'sta1n'" type="button"\s+@click="openExternal\('https:\/\/cdn\.sta1n\.cn\/keys'\)"/,
         'the key-page shortcut is conditional on the STA1N provider');
 });
 

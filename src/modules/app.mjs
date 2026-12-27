@@ -126,6 +126,7 @@ import MessageList from '../components/chat/MessageList.vue';
 import MessageInput from '../components/chat/MessageInput.vue';
 import ConversationList from '../components/chat/ConversationList.vue';
 import StatusDockSheet from '../components/chat/StatusDockSheet.vue';
+import ChatParamsButton from '../components/chat/ChatParamsButton.vue';
 
 // Phase 4.2 build optimization: view panels only render behind
 // `v-if="currentView === ..."` (index.html), so they are async components and
@@ -151,7 +152,7 @@ const AsyncUsageStatsPanel = defineAsyncComponent(() => import('../components/vi
 const AsyncApiConfigPage = defineAsyncComponent(() => import('../components/views/ApiConfigPage.vue'));
 const AsyncMemoryPanel = defineAsyncComponent(() => import('../components/views/MemoryPanel.vue'));
 const AsyncAboutPanel = defineAsyncComponent(() => import('../components/views/AboutPanel.vue'));
-import { generateUUID, parseCot, DEFAULT_AVATAR, isDefaultAvatar } from './utils.mjs';
+import { generateUUID, parseCot, DEFAULT_AVATAR, isDefaultAvatar, readFileAsDataUrl } from './utils.mjs';
 import { buildConversationEntry, markConversationRead, mergeConversationEntry, sortConversations } from './conversation-summary.mjs';
 import { isTabRoot, pageTransitionFor, recordViewChange, tabOfView, tabSlideDirection } from './tab-navigation.mjs';
 import { useMemorySystem } from '../composables/useMemorySystem.mjs';
@@ -181,6 +182,9 @@ import { useAppUpdate } from '../composables/useAppUpdate.mjs';
 import { useProviderBalance } from '../composables/useProviderBalance.mjs';
 import { useProviderConfig } from '../composables/useProviderConfig.mjs';
 import { useModelSelection } from '../composables/useModelSelection.mjs';
+import { useModelPool } from '../composables/useModelPool.mjs';
+import { useProviderPane } from '../composables/useProviderPane.mjs';
+import { closePageOverlay, pageOverlayOpen } from './page-overlay.mjs';
 import { useTokenUsage } from '../composables/useTokenUsage.mjs';
 import { useTts } from '../composables/useTts.mjs';
 import { useDataIO } from '../composables/useDataIO.mjs';
@@ -238,7 +242,7 @@ const __app = createApp({
         CharacterPanel: AsyncCharacterPanel, GeneratorPanel: AsyncGeneratorPanel, SquarePanel: AsyncSquarePanel, NovelPanel: AsyncNovelPanel, SettingsPanel: AsyncSettingsPanel, PluginsPanel: AsyncPluginsPanel, PresetsPanel: AsyncPresetsPanel, UiTemplatePanel: AsyncUiTemplatePanel, RegexPanel: AsyncRegexPanel, ToolsPanel: AsyncToolsPanel, UsageStatsPanel: AsyncUsageStatsPanel, ApiConfigPage: AsyncApiConfigPage, MemoryPanel: AsyncMemoryPanel, AboutPanel: AsyncAboutPanel, WorldInfoPanel,
         UiTemplatePending, EmbeddedViewContent, GenerationTimer, SettingsPageHeader,
         SideNav, BottomTabBar, WorkshopHubPanel, ExtensionsHubPanel, ToastNotification, ConfirmDialog, ModalDialog,
-        CharacterInfo, MessageList, MessageInput, ConversationList, StatusDockSheet,
+        CharacterInfo, MessageList, MessageInput, ConversationList, StatusDockSheet, ChatParamsButton,
         CustomSelect: RPHubCustomSelect,
         UiTemplateFrame: UiTemplateFrame,
         'settings-page-header': SettingsPageHeader,
@@ -248,6 +252,7 @@ const __app = createApp({
         'custom-select': RPHubCustomSelect,
         'api-config-page': AsyncApiConfigPage,
         'about-panel': AsyncAboutPanel,
+        'chat-params-button': ChatParamsButton,
         'ui-template-frame': UiTemplateFrame,
         'character-info': CharacterInfo,
         'message-list': MessageList,
@@ -430,7 +435,7 @@ const __app = createApp({
         } = chatState;
         let { activeToolQueueAbortController } = chatState;
         const {
-            modelSearchQuery, activeModelTag, activeProviderTag, modelsLoading
+            modelSearchQuery, activeProviderTag, modelsLoading
         } = apiConfigState;
         const { characterSearchQuery } = characterState;
         const { toasts } = uiState;
@@ -1150,7 +1155,7 @@ const __app = createApp({
 
         const {
             showApiProviderSelector, customApiProviderOptions, builtinProviderOptions,
-            isCustomApiProviderId, getApiProviderById, getApiProviderByUrl
+            isCustomApiProviderId, getApiProviderById, getApiProviderByUrl, unaddedBuiltinProviderOptions, addedProviderOptions
         } = apiConfigState;
         // Provider selection and key handling live in useProviderConfig (arch
         // slimming C5). Created here, where selectedApiProviderId used to be
@@ -1162,8 +1167,9 @@ const __app = createApp({
         const {
             syncApiKeyInput, pasteApiKeyFromClipboard, normalizeApiProviderSettings, getProviderDisplayName,
             getChatProvider, getChatProviderEndpoint, getMemoryProvider, getMemoryApiEndpoint,
+            getVisionProvider, getVisionApiEndpoint,
             memoryProviderLabel, memoryProviderSelectOptions, selectedApiProvider, isCustomApiProvider,
-            selectApiProvider, addCustomProvider, renameProvider, removeProvider, restoreHiddenProviders, checkApiStatus
+            selectApiProvider, addCustomProvider, addProvider, renameProvider, removeProvider, isValidChatProviderId, checkApiStatus
         } = providerConfig;
 
         const syncSettingsToGenerator = () => {
@@ -1230,31 +1236,14 @@ const __app = createApp({
         };
         window.addEventListener('message', handleNovelStorageRequest);
 
-        watch(() => [settings.apiUrl, settings.apiKey, settings.model], ([, , newModel]) => {
-            if (newModel !== settings.fastModel && newModel !== settings.balancedModel) {
-                settings.qualityModel = newModel; // 确保 qualityModel 也同步更新
-            }
-
-
-
-            // Update currentModelMode based on the actual selected model
-            if (newModel === settings.fastModel) {
-                currentModelMode.value = 'fast';
-            } else if (newModel === settings.balancedModel) {
-                currentModelMode.value = 'balanced';
-            } else {
-                currentModelMode.value = 'quality';
-            }
-
+        watch(() => [settings.apiUrl, settings.apiKey, settings.model], () => {
             syncSettingsToGenerator();
         }, { deep: true });
 
         // Watch image gen and model settings for sync
-        watch(() => [settings.imageGenKey, settings.imageStyle, settings.customImageArtists, settings.imageGenCount, settings.qualityModel, settings.balancedModel, settings.fastModel, settings.uiTemplateModel, settings.fontFamily, settings.fontFamilyVersion], () => {
+        watch(() => [settings.imageGenKey, settings.imageStyle, settings.customImageArtists, settings.imageGenCount, settings.uiTemplateModel, settings.fontFamily, settings.fontFamilyVersion], () => {
             syncSettingsToGenerator();
         });
-
-        const { currentModelMode } = apiConfigState;
 
         // Inline control panel: reasoning effort slider (upstream STA1N parity).
         // Empty value = provider default; request layer omits reasoning_effort.
@@ -3605,11 +3594,18 @@ const __app = createApp({
         // showToast, memorySettings and providerConfig (C5) are all in scope,
         // so every dependency is a direct reference.
         const {
-            fetchModels, fetchAllConfiguredProviderModels, syncChatModelFromPresets, modelMode, chatModelSlots, selectChatModelSlot,
-            modelTags, providerTags, filteredModels, openModelSelector, selectModel, selectQuickModels
-        } = useModelSelection({ settings, DEFAULT_API_PROVIDER_ID, memorySettings, apiConfigState, uiState, showToast, providerConfig });
-
-
+            fetchAllConfiguredProviderModels, fetchModelsForProvider, syncChatModelFromPresets,
+            providerTags, filteredModels, openModelSelector, selectModel, selectChatModel
+        } = useModelSelection({ settings, memorySettings, apiConfigState, uiState, showToast, providerConfig });
+        // Pool mutations and the service-binding labels (2026-12-26). Same
+        // dependency shape, created right after the selection composable.
+        const {
+            visionBindingLabel, memoryBindingLabel, poolEntryRows, poolUses, togglePoolEntry, addPoolModel, removePoolModel,
+            setPoolAlias, setPoolVision, catalogModels
+        } = useModelPool({ settings, memorySettings, apiConfigState, showToast, providerConfig });
+        // The API page's provider list / detail pane (useProviderPane): one
+        // reactive object the page and its two children read.
+        const providerPane = Vue.reactive(useProviderPane({ settings, memorySettings, apiConfigState, providerConfig, showToast, fetchModelsForProvider, openModelSelector }));
         // 2026-09-06: chatBindingLabel / embeddingBindingLabel removed along
         // with the ApiConfig "当前绑定" teal card (duplicated the quick-settings
         // slot selector and could disagree with it).
@@ -3751,8 +3747,8 @@ const __app = createApp({
 
         // --- Chat image attachments (upstream STA1N parity) ---
         // User-attached images are described by the vision model (settings.visionModel,
-        // called through the chat provider request path); the description text rides
-        // with the message as <user_image_context> when the prompt is assembled.
+        // called through its bound provider, falling back to the chat provider); the text
+        // rides with the message as <user_image_context> when the prompt is assembled.
         const MAX_CHAT_IMAGES = 3;
         const CHAT_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
         const CHAT_IMAGE_VISION_TIMEOUT_MS = 120000;
@@ -3789,17 +3785,11 @@ const __app = createApp({
         const appendMessageImageDescriptions = (message, content) => (
             [String(content || '').trim(), getMessageImageDescriptionText(message)].filter(Boolean).join('\n\n')
         );
-        const readFileAsDataUrl = (file) => new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = () => reject(new Error('图片读取失败'));
-            reader.readAsDataURL(file);
-        });
         const recognizeChatImage = async (image) => {
             try {
-                const provider = getChatProvider();
-                // Vision calls bill the chat provider; a vision request can cost
-                // more than a chat turn, so it deserves the same pre-send check.
+                const provider = getVisionProvider();
+                // Vision bills its bound provider (chat provider as the fallback) and
+                // can cost more than a chat turn, so it gets the same pre-send check.
                 if (!(await confirmBalanceAllowsRequest(provider.providerId, '识图供应商'))) {
                     const target = pendingChatImages.value.find(item => item.id === image.id);
                     if (target) {
@@ -3808,7 +3798,7 @@ const __app = createApp({
                     }
                     return false;
                 }
-                const response = await fetch(getChatProviderEndpoint('chat/completions'), {
+                const response = await fetch(getVisionApiEndpoint('chat/completions'), {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -6287,7 +6277,8 @@ const __app = createApp({
             loadLaterChatMessages,
             getMainText: (msg) => processMainContent(parseMessageCot(msg).main, false).text
         });
-
+        // 「对话设置」 (chat top bar) reads this narrowed context, never appContext.
+        provide("chatParams", Vue.reactive({ settings, dockSettingVisible: statusDock.statusDockSettingVisible, dockEnabled: statusDock.statusDockEnabled, toggleDock: statusDock.toggleStatusDock }));
         const isThinkingSummaryOpen = (message) => {
             if (message?.isSummaryOpen !== undefined) return message.isSummaryOpen !== false;
             return isMessageThinkingOrRunning(message);
@@ -7240,6 +7231,8 @@ const __app = createApp({
             DEFAULT_API_PROVIDER_ID,
             MAX_CONTEXT_SIZE,
             getApiProviderByUrl,
+            apiProviderOptions,
+            isValidChatProviderId,
             normalizeApiProviderSettings,
             normalizeFontFamily,
             applyFontFamily,
@@ -7683,6 +7676,9 @@ const __app = createApp({
                 // own cancel/close buttons.
                 const backOverlayStack = [
                     [() => showConfirmModal.value, () => { showConfirmModal.value = false; }],
+                    // Page-owned overlays (provider-pane sheets, the 对话设置
+                    // panel) sit above everything the root knows about.
+                    [() => pageOverlayOpen(), () => closePageOverlay()],
                     // The status dock is not a modal: one press closes it outright.
                     [() => statusDock.statusDockOpen.value, () => statusDock.closeStatusDockSheet()],
                     [() => showStoryBranchNameEditor.value, () => { showStoryBranchNameEditor.value = false; }],
@@ -8392,11 +8388,14 @@ const __app = createApp({
             filteredTokenUsageHistory, tokenUsageStats, displayedTokenUsageHistory,
             formatTokenCount, formatLatestTokenCount, formatTokenAggregate, formatTokenUsageTime, getTokenUsageTypeLabel, clearTokenUsageHistory,
             showCharacterExportModal, openCharacterExportModal, confirmCharacterExport, // Character Export Modal
-            showConfirmModal, confirmMessage, modelMode, chatModelSlots, selectChatModelSlot, reasoningEffortSlider, reasoningEffortLabel, latestMainTokenUsage, showNoMemoryNeededModal, // Export for template
+            showConfirmModal, confirmMessage, reasoningEffortSlider, reasoningEffortLabel, latestMainTokenUsage, showNoMemoryNeededModal, // Export for template
             showAuthorNoticeModal, closeAuthorNoticeModal, // Author Notice Modal
             modelsLoading,
-            isGenerating, isRemoteGenerating, remoteEstimatedTime, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, modelSearchQuery, activeModelTag, modelTags, characterSearchQuery, filteredModels, filteredCharacters,
-            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, customApiProviderOptions, builtinProviderOptions, showApiProviderSelector, selectApiProvider, addCustomProvider, renameProvider, removeProvider, restoreHiddenProviders, characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, chatHistory, sortedConversations, conversationSummaries, displayedChatMessages, chatTopSpacerHeight, chatBottomSpacerHeight, handleChatScroll, presets, presetRoleOptions, fontFamilyOptions, themeModeOptions, imageStyleOptions, imageModelOptions, availableImageStyleOptions, imageSizeOptions, imageGenCountOptions, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, regexScripts, worldInfo,
+            isGenerating, isRemoteGenerating, remoteEstimatedTime, isReceiving, isThinking, hasActiveToolInlineWork, isConversationBusy, activeToolContinuationMessageId, activeToolContinuationHasResponse, userInput, modelSearchQuery, characterSearchQuery, filteredModels, filteredCharacters,
+            user, settings, apiProviderOptions, selectedApiProvider, isCustomApiProvider, isCustomApiProviderId, customApiProviderOptions, builtinProviderOptions, showApiProviderSelector, selectApiProvider, addCustomProvider, addProvider, renameProvider, removeProvider, unaddedBuiltinProviderOptions, addedProviderOptions,
+            getVisionProvider, getVisionApiEndpoint, fetchModelsForProvider,
+            visionBindingLabel, memoryBindingLabel, poolEntryRows, poolUses, togglePoolEntry, addPoolModel, removePoolModel, setPoolAlias, setPoolVision, catalogModels, providerPane,
+            characters, currentCharacter, currentCharacterAvatar, currentCharacterIndex, chatHistory, sortedConversations, conversationSummaries, displayedChatMessages, chatTopSpacerHeight, chatBottomSpacerHeight, handleChatScroll, presets, presetRoleOptions, fontFamilyOptions, themeModeOptions, imageStyleOptions, imageModelOptions, availableImageStyleOptions, imageSizeOptions, imageGenCountOptions, scopeOptions, uiTemplatePlacementOptions, worldInfoPositionOptions, getPresetRoleLabel, getPresetRoleDisplayLabel, getPresetRoleBadgeClass, regexScripts, worldInfo,
             materialEffectsTier,
             pageBackgroundUrl, pageBackgroundIsPreset, selectCustomPageBackground, clearPageBackground,
             activeTools, activeToolAggressivenessOptions: ACTIVE_TOOL_AGGRESSIVENESS_OPTIONS, editingActiveTool, normalizeActiveTools, isWebActiveTool, getActiveToolDisplayDescription, getActiveToolResultCountMin, getActiveToolResultCountMax,
@@ -8737,7 +8736,7 @@ const __app = createApp({
                 if (stats.facts > 0) parts.push(`${stats.facts} 条信息卡`);
                 showToast(hasLedger ? '记忆账本已导入' : `旧版记忆已过继到账本：${parts.join(' · ') || '空'}（手动记忆保留）`, 'success');
             }, error => showToast(`导入失败: ${error.message || 'JSON 格式错误'}`, 'error')),
-            fetchModels, selectModel, selectQuickModels, sendMessage, autoResizeInput, handleChatInput, handleChatCompositionStart, handleChatCompositionEnd, handleChatInputPaste, prepareChatInputSend, handleChatInputKeydown, handleChatInputFocus, handleChatInputBlur, stopGeneration, clearChat, toggleChatFullscreen,
+            selectModel, selectChatModel, sendMessage, autoResizeInput, handleChatInput, handleChatCompositionStart, handleChatCompositionEnd, handleChatInputPaste, prepareChatInputSend, handleChatInputKeydown, handleChatInputFocus, handleChatInputBlur, stopGeneration, clearChat, toggleChatFullscreen,
             pendingChatImages, pendingChatImageReadCount, isRecognizingImages, requestChatImageSelection, handleChatImageSelection, removePendingChatImage,
             handleConfirm, handleCancel, // Export handlers
             showChatImportDialog, chatImportDialog, confirmChatImportOverwrite, confirmChatImportAppend, cancelChatImport,

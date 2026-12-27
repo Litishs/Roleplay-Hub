@@ -14,23 +14,24 @@ import test from 'node:test';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-const [page, modal, providerConfig] = await Promise.all([
-    read('../src/components/views/ApiConfigPage.vue'),
+const [pane, modal, providerConfig] = await Promise.all([
+    // 2026-12-26: the provider rows (and their menu) live in the pane component.
+    read('../src/components/api/ApiProviderPane.vue'),
     read('../src/components/common/ModalDialog.vue'),
     // The provider glue moved here in arch slimming C5.
     read('../src/composables/useProviderConfig.mjs'),
 ]);
 
 test('the chip long-press menu renders through a body teleport', () => {
-    const teleportStart = page.indexOf('<teleport to="body">');
-    const teleportEnd = page.indexOf('</teleport>');
+    const teleportStart = pane.indexOf('<teleport to="body">');
+    const teleportEnd = pane.indexOf('</teleport>');
     assert.ok(teleportStart > -1 && teleportEnd > teleportStart,
         'the menu block must be wrapped in <teleport to="body">');
-    const scoped = page.slice(teleportStart, teleportEnd);
+    const scoped = pane.slice(teleportStart, teleportEnd);
     assert.ok(scoped.includes('apiw-menu-backdrop'), 'the backdrop travels with the menu');
     assert.ok(scoped.includes('apiw-chip-menu'), 'the menu travels with the backdrop');
     // No un-ported copy may remain outside the teleport block.
-    const outside = (page.slice(0, teleportStart) + page.slice(teleportEnd)).match(/class="apiw-chip-menu"/g);
+    const outside = (pane.slice(0, teleportStart) + pane.slice(teleportEnd)).match(/class="apiw-chip-menu"/g);
     assert.equal(outside, null, 'the fixed menu must not exist outside the teleport');
 });
 
@@ -49,9 +50,11 @@ test('the outgoing-key sync refuses to write into deleted providers', () => {
     assert.match(fnBody, /!getApiProviderById\(providerId\) && !getCustomProviderById\(providerId\)/,
         'the sync must skip providers that no longer exist (removeProvider re-selection path)');
     const removeStart = providerConfig.indexOf('const removeProvider = (id) => {');
-    const removeBody = providerConfig.slice(removeStart, removeStart + 1600);
-    const reselectAt = removeBody.indexOf('selectApiProvider(getApiProviderById(DEFAULT_API_PROVIDER_ID))');
-    assert.ok(reselectAt > -1, 'removeProvider re-selects the default provider');
+    const removeBody = providerConfig.slice(removeStart, removeStart + 2400);
+    // 2026-12-26: the removed provider's slot on the list goes to the next
+    // entry (the default only when nothing is left).
+    const reselectAt = removeBody.indexOf('selectApiProvider(applyProviderNameOverride(next));');
+    assert.ok(reselectAt > -1, 'removeProvider re-selects the next provider on the list');
     const afterReselect = removeBody.slice(reselectAt);
     assert.match(afterReselect, /delete settings\.apiProviderKeys\[id\];/,
         'removeProvider must sweep the id again after the re-selection sync');

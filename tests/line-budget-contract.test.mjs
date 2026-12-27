@@ -465,19 +465,43 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // 2026-12-26 (default avatar vs the media store): app.mjs 9051 → 9049 (−2) — the avatar media writer moved into avatar-media.mjs (the placeholder is never written, stored copies go back to the constant at load); the creation call and the load-time restore replace the five-line inline writer.
 // 2026-12-26 (UI template panels on the host theme): app.mjs 9049 → 9045 (−4) — EXECUTABLE_FRAME_MIN_REPORT moved to utils.mjs so a panel's mount height can share the host's empty-report floor; app.mjs keeps the comment that points at it.
 // 2026-12-26 (UI template panels on the host theme): utils.mjs 985 → 1002 (+17) — the shared EXECUTABLE_FRAME_MIN_REPORT constant (moved from app.mjs with its rationale) and the dark colour-scheme baseline of buildExecutableHtmlDocument, with the WebView measurement that calls for it.
+// 2026-12-26 (provider pane / model pool, commit 3): the three-step wizard
+// CSS left styles.css (−409: steps, connector, chips, the add chip, the
+// inline rename editor, hide/restore, model rows, the accent fill variables
+// and their dark overrides) and the provider pane took its place (+840: the
+// two-column frame, provider and binding rows, the drill-in title bar,
+// status / key / model cards, the four bottom sheets, checkbox rows,
+// skeleton rows with their reduced-motion kill, the menu consequence note).
+// styles.css 7027 → 7461 (+434). The same commit moved readFileAsDataUrl from
+// app.mjs into utils.mjs (typed island module): utils.mjs 1002 → 1015 (+13,
+// JSDoc included); app.mjs measures 9041 against the 9045 cap, which stays
+// at the water mark because the composer's picker wiring lands next.
+// ApiConfigPage.vue 1133 → 685 (−448): the wizard template and its chip /
+// rename / stagger script moved into components/api/ApiProviderPane.vue (408),
+// ApiProviderDetail.vue (172) and composables/useProviderPane.mjs (351); the
+// cap follows the measured size.
+// 2026-12-26 (composer 「选择模型」 + top-bar 「对话设置」, commit 4): the
+// quick-settings card left styles.css (−18) and the three-tier popover took
+// its place (+213: the popover frame and its stacking level, provider rows,
+// the model list, the search row, the footer with 管理模型 and the 思考强度
+// slider). styles.css 7461 → 7656 (+195). The 对话设置 panel reuses the
+// composer's Tailwind classes and adds no CSS. app.mjs 9041 → 9044 (+3: the
+// ChatParamsButton import, its kebab alias and the narrowed "chatParams"
+// provide) — still under the water mark, so the cap and the ratchet stay
+// where they are.
 const APP_MJS_LOW_WATER_MARK = 9045;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
     ['src/modules/app.mjs', 9045],
-    ['assets/css/styles.css', 7027],
+    ['assets/css/styles.css', 7656],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
     ['src/modules/request-diagnostics.mjs', 1174],
     ['src/modules/memory-ledger.mjs', 1133],
-    ['src/components/views/ApiConfigPage.vue', 1133],
-    ['src/modules/utils.mjs', 1002],
+    ['src/components/views/ApiConfigPage.vue', 685],
+    ['src/modules/utils.mjs', 1015],
     ['src/components/views/MemoryPanel.vue', 975],
     ['src/modules/card-utils.mjs', 874],
     ['src/components/chat/MessageList.vue', 889],
@@ -505,14 +529,14 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 9045],
-        ['assets/css/styles.css', 7027],
+        ['assets/css/styles.css', 7656],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],
         ['src/modules/request-diagnostics.mjs', 1174],
         ['src/modules/memory-ledger.mjs', 1133],
-        ['src/components/views/ApiConfigPage.vue', 1133],
-        ['src/modules/utils.mjs', 1002],
+        ['src/components/views/ApiConfigPage.vue', 685],
+        ['src/modules/utils.mjs', 1015],
         ['src/components/views/MemoryPanel.vue', 975],
         ['src/modules/card-utils.mjs', 874],
         ['src/components/chat/MessageList.vue', 889],

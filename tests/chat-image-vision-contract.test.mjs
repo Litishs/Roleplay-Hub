@@ -24,13 +24,16 @@ test('settings state declares the vision model', () => {
         "settings.visionModel defaults to '' next to chatProviderId");
 });
 
-test('ApiConfig.vue adds the vision model selector and renames the accordion to 生图设置', () => {
-    // Vision selector sits next to the chat-slot selector and opens the picker
-    assert.match(apiConfigHtml, /openModelSelector\('visionModel'\)/,
-        '识图模型 card opens the model picker with the visionModel target');
-    assert.match(apiConfigHtml, />识图模型</, 'the 识图模型 label exists');
-    assert.match(apiConfigHtml, /\{\{ settings\.visionModel \|\| '请选择模型' \}\}/,
-        'the card shows the configured vision model name');
+test('the service bindings card routes the vision model through the pool picker; the accordion is 生图设置', async () => {
+    // 2026-12-26: the vision row lives on the provider pane next to the
+    // memory row; both open the pool-backed picker with their own target.
+    const pane = await readFile(new URL('../src/components/api/ApiProviderPane.vue', import.meta.url), 'utf8');
+    assert.match(pane, />识图模型</, 'the 识图模型 label exists');
+    assert.match(pane, /@click="pane\.openBinding\('visionModel'\)"/,
+        'the 识图模型 row opens the model picker with the visionModel target');
+    assert.match(pane, /\{\{ pane\.visionBindingLabel \}\}/, 'the row shows the bound model and provider');
+    assert.match(pane, /@click="pane\.openBinding\('memoryClassicModel'\)"/,
+        'the memory row binds through the same picker');
     // Accordion style preserved, label renamed
     assert.match(apiConfigHtml, /<span>生图设置<\/span>/, 'the section is renamed 生图设置');
     assert.ok(!apiConfigHtml.includes('生成参数'), 'the old 生成参数 label is gone');
@@ -38,9 +41,11 @@ test('ApiConfig.vue adds the vision model selector and renames the accordion to 
         'the 生图设置 section still collapses via the grid-rows accordion');
 });
 
-test('app.mjs vision target does not rebind the chat provider', () => {
-    assert.match(modelSelection, /if \(modelSelectionTarget\.value === 'visionModel'\) \{\s*\/\/ Vision model rides the chat request path \(upstream parity\):\s*\/\/ picking one must NOT rebind the chat provider or a slot\.\s*settings\.visionModel = modelId;/,
-        'selectModel assigns visionModel and returns before chatProviderId binding');
+test('app.mjs vision target records its own provider and never rebinds the chat provider', () => {
+    // 2026-12-26: vision binds to a (provider, model) pair; an unknown
+    // provider falls back to the legacy "rides the chat provider" binding.
+    assert.match(modelSelection, /if \(modelSelectionTarget\.value === 'visionModel'\) \{[\s\S]{0,420}?settings\.visionModel = modelId;\s*settings\.visionModelProvider = isValidChatProviderId\(selectedProviderId\) \? selectedProviderId : '';\s*showModelSelector\.value = false;\s*return;/,
+        'selectModel assigns visionModel + its provider and returns before any chatProviderId binding');
 });
 
 test('app.mjs owns the chat image attachment pipeline', () => {
@@ -48,7 +53,12 @@ test('app.mjs owns the chat image attachment pipeline', () => {
     assert.match(app, /const CHAT_IMAGE_MAX_BYTES = 20 \* 1024 \* 1024;/, 'per-image 20 MB cap');
     assert.match(app, /const pendingChatImages = ref\(\[\]\);/);
     assert.match(app, /const isRecognizingImages = computed\(/, 'recognition busy flag is derived');
-    // Recognition calls the vision model through the chat provider endpoint
+    // Recognition calls the vision model through the provider it is bound to
+    // (2026-12-26 model pool: vision stopped riding the chat provider)
+    assert.match(app, /const provider = getVisionProvider\(\);\s*\/\/ Vision bills its bound provider/,
+        'recognition resolves the bound vision provider, with the chat provider as fallback');
+    assert.match(app, /fetch\(getVisionApiEndpoint\('chat\/completions'\), \{[\s\S]{0,200}?Authorization: `Bearer \$\{provider\.apiKey\}`/,
+        'the request goes to the vision provider endpoint with its key');
     assert.match(app, /model: settings\.visionModel,/, 'recognition requests the configured vision model');
     assert.match(app, /type: 'image_url',\s*image_url: \{ url: image\.dataUrl, detail: 'high' \}/,
         'images are sent as high-detail image_url content parts');

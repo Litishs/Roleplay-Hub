@@ -157,7 +157,8 @@ test('T2: a body-level rule locks text selection and the whitelist block restore
         ['.message-action-swipe-counter', 'user-select: none'],
         ['.cot-header', 'user-select: none'],
         ['.story-route-map-scroll', 'user-select: none'],
-        ['.apiw-chips', 'user-select: none'],
+        // 2026-12-26: the provider rows long-press into a menu, like the chips did.
+        ['.mp-list', 'user-select: none'],
     ];
     for (const [selector, expected] of legacyGuards) {
         const hit = rules.find((rule) => rule.selector.includes(selector)

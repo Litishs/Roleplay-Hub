@@ -45,11 +45,12 @@ test('the four surfaces mount the batch once with per-item indices', async () =>
       `settings-group-${group} must carry --stagger-i: ${idx}`);
   }
 
-  const api = await read('src/components/views/ApiConfigPage.vue');
-  assert.match(api, /class="apiw-chips" :class="\{ 'stagger-batch': staggerOpen \}"/);
-  assert.match(api, /v-for="\(\w+, i\) in builtinProviderOptions"/);
-  assert.match(api, /:style="\{ '--stagger-i': builtinProviderOptions\.length \+ i \}"/,
-    'custom chips continue the run after the built-ins');
+  // 2026-12-26: the API page's staggered surface is the provider list inside
+  // the pane component (the chips became list rows over the added providers).
+  const api = await read('src/components/api/ApiProviderPane.vue');
+  assert.match(api, /class="apiw-card mp-list" :class="\{ 'stagger-batch': staggerOpen \}"/);
+  assert.match(api, /v-for="\(\w+, i\) in pane\.rows"/);
+  assert.match(api, /:style="\{ '--stagger-i': i \}"/);
 
   // The extensions hub shares the workshop card recipe, so both hubs stagger.
   const ext = await read('src/components/views/ExtensionsHubPanel.vue');
@@ -69,7 +70,7 @@ test('every staggered surface hands the fallback handler to its template', async
   const surfaces = [
     'src/components/chat/ConversationList.vue',
     'src/components/views/SettingsPanel.vue',
-    'src/components/views/ApiConfigPage.vue',
+    'src/components/api/ApiProviderPane.vue',
     'src/components/views/ExtensionsHubPanel.vue',
     'src/components/views/WorkshopHubPanel.vue'
   ];

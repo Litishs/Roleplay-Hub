@@ -57,7 +57,8 @@ test('the optional-chain plugin consumers keep their guarded references', async 
     // Browser handoff for in-app update page and external links.
     assert.match(app, /Capacitor\?\.Plugins\?\.Browser/,
         'app.mjs must keep the Capacitor?.Plugins?.Browser handoff');
-    const apiConfigPage = await read('../src/components/views/ApiConfigPage.vue');
-    assert.match(apiConfigPage, /Capacitor\?\.Plugins\?\.Browser/,
-        'ApiConfigPage.vue must keep the Capacitor?.Plugins?.Browser handoff');
+    // 2026-12-26: the 获取API link (and its handoff) moved into the provider detail.
+    const apiProviderDetail = await read('../src/components/api/ApiProviderDetail.vue');
+    assert.match(apiProviderDetail, /Capacitor\?\.Plugins\?\.Browser/,
+        'ApiProviderDetail.vue must keep the Capacitor?.Plugins?.Browser handoff');
 });

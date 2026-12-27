@@ -464,11 +464,12 @@ test('useApiConfig composable exists and is pure state', () => {
     assert.ok(!apiConfigSource.includes('saveData('), 'no persistence logic');
     // 2026-12-01: the custom-provider catalogue grew settings-aware (dynamic
     // entries via settings.customApiProviders, the legacy customApiUrl slot,
-    // and the long-press menu's name overrides / hidden built-ins); those are
-    // still the only settings touches allowed in the composable.
+    // and the long-press menu's name overrides); 2026-12-26 the hidden list
+    // became the added-providers list. Those are still the only settings
+    // touches allowed in the composable.
     const settingsTouches = apiConfigSource.match(/settings\??\.\w+/g) || [];
     for (const touch of settingsTouches) {
-        assert.match(touch, /^settings\??\.(customApiProviders|customApiUrl|apiProviderNameOverrides|hiddenApiProviders)$/, `unexpected settings access: ${touch}`);
+        assert.match(touch, /^settings\??\.(customApiProviders|customApiUrl|apiProviderNameOverrides|addedApiProviders)$/, `unexpected settings access: ${touch}`);
     }
 });
 
@@ -483,14 +484,16 @@ test('app.mjs wires useApiConfig with single call and site destructuring', () =>
     // (providerBalances / balancesLoading), so the assertion tracks the new list.
     assert.ok(app.includes('const { apiStatus, apiLatency, imageGenStatus, imageGenLatency, providerBalances, balancesLoading } = apiConfigState;'));
     assert.ok(app.includes('const { apiKeyInput, apiKeyVisible, toggleApiKeyVisibility, ttsProviderOptions, getTtsProviderById } = apiConfigState;'));
-    assert.ok(app.includes('const { currentModelMode } = apiConfigState;'));
+    assert.ok(!app.includes('currentModelMode'), 'the slot mode is retired with the slots (2026-12-26)');
     // settings-dependent logic and computed live in useProviderConfig (arch slimming C5)
     assert.ok(useProviderConfigSource.includes('const selectedApiProviderId = ref(DEFAULT_API_PROVIDER_ID);'));
     assert.ok(useProviderConfigSource.includes('const syncCurrentApiKeyToProvider = () => {'));
     assert.ok(useProviderConfigSource.includes('const normalizeApiProviderSettings = () => {'));
     assert.ok(useProviderConfigSource.includes('const selectedApiProvider = computed(() => {'));
     assert.ok(useModelSelectionSource.includes('const fetchModelsForProvider = async (providerId, options = {}) => {'));
-    assert.ok(useModelSelectionSource.includes('const modelMode = computed({'));
+    // 2026-12-26: the slot mode computed left with the slots; the composer
+    // picker binds the chat pair through selectChatModel.
+    assert.ok(useModelSelectionSource.includes('const selectChatModel = (providerId, modelId) => {'));
 });
 
 test('the UI template runtime ledger lives in useUiTemplateRuntime (arch slimming C8)', () => {
@@ -564,9 +567,11 @@ test('useApiConfig returns live reactive state (runtime)', async () => {
     assert.equal(state.imageGenUnavailable.value, false, 'image-gen controls unlock once a provider exists');
     assert.equal(state.apiStatus.value, 'unknown');
     assert.equal(state.imageGenStatus.value, 'unknown');
-    assert.equal(state.currentModelMode.value, 'quality');
-    assert.equal(state.activeModelTag.value, 'all');
-    assert.equal(state.popularModelFamilies.length, 8);
+    assert.equal(state.activeProviderTag.value, 'all');
+    // 2026-12-26: the provider list only shows added built-ins plus customs.
+    assert.deepEqual(state.builtinProviderOptions.value, []);
+    assert.equal(state.unaddedBuiltinProviderOptions.value.length, 6);
+    assert.equal(state.addedProviderOptions.value.length, 1, 'the fixed 自定义 slot is always listed');
     assert.ok(isReactive(state.providerModels), 'providerModels is reactive');
     assert.ok(isRef(state.modelSearchQuery) && state.modelSearchQuery.value === '');
     assert.equal(state.isCustomApiProviderId('custom'), true);
@@ -998,10 +1003,10 @@ test('useDataLoader composable owns loadData', () => {
     assert.ok(dataLoaderSource.includes('let migrated = false;'), 'character UUID migration kept');
     assert.ok(dataLoaderSource.includes("normalizeRegexScript(script, 'character')"), 'character regex normalization kept');
     assert.ok(dataLoaderSource.includes('Migrate single user to profiles'), 'user profile migration kept');
-    assert.ok(dataLoaderSource.includes("Number(savedSettings?.slotProviderBindingVersion || 0) < 1"),
-        'one-time slot-provider migration: legacy slots wiped once on load');
-    assert.ok(dataLoaderSource.includes('settings.slotProviderBindingVersion = 1;'),
-        'migration flag is bumped so the wipe runs exactly once');
+    assert.ok(dataLoaderSource.includes('Number(settings.modelPoolVersion || 0) < MODEL_POOL_VERSION'),
+        'one-time model-pool migration: the slots fold into the pool once on load (2026-12-26)');
+    assert.ok(dataLoaderSource.includes('settings.modelPoolVersion = MODEL_POOL_VERSION;'),
+        'migration flag is bumped so the migration runs exactly once');
     assert.ok(dataLoaderSource.includes('return { loadData };'));
 });
 
@@ -1095,6 +1100,8 @@ test('useDataLoader restores data end-to-end with mocked storage (runtime)', asy
         ],
         imageSizeOptions: [{ value: '竖图', label: '竖图' }, { value: '横图', label: '横图' }, { value: '方图', label: '方图' }],
         getApiProviderByUrl,
+        apiProviderOptions: [{ id: 'sta1n' }],
+        isValidChatProviderId: (id) => id === 'sta1n',
         normalizeApiProviderSettings,
         normalizeFontFamily,
         applyFontFamily,

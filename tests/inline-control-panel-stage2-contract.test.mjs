@@ -87,15 +87,17 @@ test('app.mjs defines the reasoning slider; useTokenUsage defines the latest-mai
   assert.match(source, /formatLatestTokenCount, formatTokenAggregate/);
 });
 
-test('MessageInput panel hosts the stage-2 controls and usage bar', async () => {
+test('the stage-2 controls live in the composer menu and the top-bar panel; the usage bar stays in MessageInput', async () => {
   const messageInput = await readFile(new URL('../src/components/chat/MessageInput.vue', import.meta.url), 'utf8');
-  // Reasoning effort slider (6 stops)
-  assert.match(messageInput, /<span class="text-xs font-bold text-gray-500">推理强度<\/span>/);
-  assert.match(messageInput, /v-model\.number="reasoningEffortSlider" type="range" min="0"\s*\r?\n\s*max="5" step="1" aria-label="推理强度"/);
-  assert.match(messageInput, /\{\{ reasoningEffortLabel \}\}/);
-  // New toggles
-  assert.match(messageInput, /v-model="settings\.showLatestUsageBar"[\s\S]*?aria-label="最新用量"/);
-  assert.match(messageInput, /v-model="settings\.styleFilterEnabled"[\s\S]*?aria-label="文风过滤"/);
+  // 2026-12-26 (model pool): 思考强度 (was 推理强度) rides the 「选择模型」 menu;
+  // the toggles moved to 对话设置 in the chat top bar.
+  const picker = await readFile(new URL('../src/components/chat/ModelPickerPopover.vue', import.meta.url), 'utf8');
+  assert.match(picker, /<span>思考强度<\/span>/);
+  assert.match(picker, /v-model\.number="picker\.effort" type="range" min="0" max="5" step="1" aria-label="思考强度"/);
+  assert.match(picker, /\{\{ picker\.effortLabel \}\}/);
+  const params = await readFile(new URL('../src/components/chat/ChatParamsButton.vue', import.meta.url), 'utf8');
+  assert.match(params, /v-model="params\.settings\.showLatestUsageBar"[\s\S]*?aria-label="最新用量"/);
+  assert.match(params, /v-model="params\.settings\.styleFilterEnabled"[\s\S]*?aria-label="文风过滤"/);
   // Usage bar above the input row. It renders as soon as the toggle is on and
   // shows em-dashes until the first request records usage (2026-11-24: it used
   // to require history, so enabling the toggle looked like it did nothing).

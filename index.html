@@ -201,6 +201,10 @@
                                 <div v-else class="text-white/60 italic drop-shadow-sm">未选择角色卡</div>
                             </div>
                             <div class="flex items-center gap-2">
+                                <!-- 对话设置（2026-12-26）：原输入坞「快速设置」里除模型与思考强度外的项
+                                     （温度 / 流式 / 沉浸 / 最新用量 / 文风过滤 / 状态栏坞）挪到这里，
+                                     输入坞只留「选择模型」一个入口。 -->
+                                <chat-params-button></chat-params-button>
                                 <!-- 世界书快捷入口（2026-11-24，取代无实际用途的全屏按钮）：
                                      直接进入世界书页，角色的「绑定」条目与全局条目都在那一页查看。 -->
                                 <button @click="currentView = 'worldinfo'"

@@ -2906,6 +2906,10 @@
                    this file and would otherwise win on equal specificity. */
                 animation: none !important;
             }
+
+            .mp-skel {
+                animation: none !important;
+            }
         }
 
         @media (min-width: 768px) {
@@ -4689,24 +4693,6 @@ opacity: 0;
             overscroll-behavior: contain;
         }
 
-        /* Quick-settings card (2026-11-24). Tailwind did not emit the old
-           w-[min(22rem,calc(100vw_-_3rem))] arbitrary class, so the panel fell
-           back to its content width (112px) and overflowed the viewport top.
-           A real class also lets us cap the height on short screens. */
-        .quick-settings-panel {
-            width: min(22rem, calc(100vw - 3rem));
-            max-height: calc(100vh - 6rem);
-            max-height: calc(100dvh - 6rem);
-            overflow-y: auto;
-            overscroll-behavior: contain;
-            /* The popover is absolutely placed above the dock, but the dock's
-               icon strip is `position: relative` and comes later in DOM order,
-               so it painted on top and its icons showed through the panel as
-               smudges. Raising the popover's own stacking level fixes the order
-               without touching the strip (2026-11-26). */
-            z-index: 60;
-        }
-
         /* ============================================================
          * 深色模式覆盖规则
          * 由 documentElement.dataset.theme === 'dark' 驱动
@@ -5990,23 +5976,17 @@ opacity: 0;
     }
 }
 
+
 /* ==========================================================================
-   API 连接与服务独立页（ApiConfigPage.vue，2026-12-01）
-   方案 B 连接向导流：三步向导（提供商 chips → Key → 模型行）+ 服务状态摘要条
-   + 高级折叠组。中性色一律走 tokens（深色自动翻转）；teal 没有令牌，用
-   --apiw-* 变量承载、深色只换值。
+   API 连接与服务独立页（ApiConfigPage.vue，2026-12-01；供应商区 2026-12-26
+   改为模型池窗格，样式见下方 mp-* 段）：这里只剩服务状态摘要条与高级折叠组
+   的页级类。中性色一律走 tokens（深色自动翻转）。
    ========================================================================== */
 .apiw-page {
     /* 高亮色跟应用主色（蓝）走（维护者 2026-12-01 裁决，方案原 teal 弃用）。
        soft 直接消费 bg-primary-50 令牌，深浅色自动翻转。 */
-    --apiw-accent: #2563eb;      /* primary-600：选中 chips 边 / 完成步骤填充 */
     --apiw-accent-deep: rgb(var(--text-primary-700)); /* 强调文字，深浅自动翻转 */
-    --apiw-accent-soft: rgb(var(--bg-primary-50)); /* primary-50 选中底色 */
     --apiw-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-}
-
-[data-theme='dark'] .apiw-page {
-    --apiw-accent: #3b82f6;      /* primary-500：深色下填充/描边，保住白勾对比度 */
 }
 
 .apiw-card {
@@ -6029,261 +6009,1058 @@ opacity: 0;
     margin-top: 1rem;
 }
 
-/* —— 向导三步 —— */
-.apiw-step {
-    position: relative;
-    padding: 0.875rem 0.875rem 0.875rem 3rem;
+/* ==========================================================================
+   供应商与模型池（2026-12-26，前缀 mp-）：API 连接与服务页的供应商列表 /
+   详情窗格（ApiProviderPane.vue + ApiProviderDetail.vue）与它的四个底部
+   弹层。原「三步向导」样式整块退役。
+   - 颜色一律走 tokens（rgb(var(--…))，见 tokens.css），深色自动翻转；
+   - 弹层与菜单 teleport 到 body、落在 .apiw-page 之外，所以强调色变量
+     挂在每个 mp- 根上；
+   - hover 规则全部包在 hover-capable 媒体查询里（触面治理 T1）。
+   ========================================================================== */
+.mp-pane,
+.mp-sheet,
+.mp-pop {
+    --mp-accent: #2563eb;          /* primary-600：开关、选中态 */
+    --mp-accent-deep: rgb(var(--text-primary-700)); /* 强调文字，深浅自动翻转 */
+    --mp-accent-soft: rgb(var(--bg-primary-50)); /* primary-50 选中底色 */
+    --mp-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 }
 
-/* 连接竖线：从本步圆号圆心贯穿到下一步圆号圆心（bottom 负值跨过步骤边界，
-   圆号不透明底色盖住线头），视觉上是一根连续的引导线。步骤间不放横线，
-   线本身就是步骤的衔接（维护者 2026-12-01）。 */
-.apiw-step::before {
-    content: "";
-    position: absolute;
-    left: 1.4375rem;
-    top: 1.5625rem;
-    bottom: -1.5625rem;
-    width: 2px;
-    background: rgb(var(--border-gray-100));
+[data-theme='dark'] .mp-pane,
+[data-theme='dark'] .mp-sheet,
+[data-theme='dark'] .mp-pop {
+    --mp-accent: #3b82f6;          /* primary-500：深色下填充，保住白勾对比度 */
 }
 
-.apiw-step:last-child::before {
-    display: none;
+/* —— 双栏框架：手机单列（列表 ⇄ 钻入详情），md 起左列表 + 右粘性详情 —— */
+.mp-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
 }
 
-.apiw-step.is-done::before {
-    background: var(--apiw-accent);
-    opacity: 0.35;
+@media (min-width: 768px) {
+    .mp-grid {
+        grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
+        gap: 1.25rem;
+    }
+
+    /* 页面往下滚过高级折叠组时，详情钉在页头下方留在视野里 */
+    .mp-main {
+        position: sticky;
+        top: 4.25rem;
+    }
 }
 
-.apiw-step-num {
-    position: absolute;
-    left: 0.8125rem;
-    top: 0.875rem;
+.mp-count {
+    margin-left: 0.375rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: rgb(var(--text-gray-400));
+}
+
+/* —— 行（供应商 / 服务绑定）：44px 起，长按弹菜单，所以整块禁选 —— */
+.mp-list {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.mp-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 3.5rem;
+    padding: 0.625rem 0.75rem 0.625rem 0.875rem;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+
+.mp-row + .mp-row {
+    border-top: 1px solid rgb(var(--border-gray-100));
+}
+
+.mp-row.is-on {
+    background: var(--mp-accent-soft);
+}
+
+.mp-row:active {
+    background: rgb(var(--bg-gray-100));
+}
+
+.mp-row:focus-visible {
+    outline: 2px solid var(--mp-accent);
+    outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .mp-row:hover {
+        background: rgb(var(--bg-gray-50));
+    }
+
+    .mp-row.is-on:hover {
+        background: var(--mp-accent-soft);
+    }
+}
+
+.mp-ava {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 1.375rem;
-    height: 1.375rem;
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
     border-radius: 9999px;
-    border: 2px solid rgb(var(--border-gray-300));
     background: rgb(var(--bg-gray-100));
-    color: rgb(var(--text-gray-400));
-    font-size: 0.71875rem;
+    color: rgb(var(--text-gray-600));
+    font-size: 0.875rem;
     font-weight: 800;
-    transition: all 0.2s;
 }
 
-.apiw-step-num svg {
-    width: 0.6875rem;
-    height: 0.6875rem;
+.mp-ava svg {
+    width: 1.125rem;
+    height: 1.125rem;
 }
 
-.apiw-step.is-done .apiw-step-num {
-    border-color: var(--apiw-accent);
-    background: var(--apiw-accent);
-    color: #ffffff;
+.mp-ava--lg {
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.0625rem;
 }
 
-.apiw-step-head {
+.mp-ava--brand {
+    background: var(--mp-accent-soft);
+    color: var(--mp-accent-deep);
+}
+
+.mp-meta {
     display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-    margin-bottom: 0.125rem;
-}
-
-.apiw-step-title {
-    font-size: 0.84375rem;
-    font-weight: 800;
-    color: rgb(var(--text-gray-800));
-}
-
-.apiw-step-state {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    color: rgb(var(--text-gray-400));
-    white-space: nowrap;
+    flex-direction: column;
+    gap: 0.125rem;
+    flex: 1;
     min-width: 0;
 }
 
-.apiw-step-state.is-ok {
-    color: var(--apiw-accent-deep);
+.mp-name {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: rgb(var(--text-gray-800));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.apiw-step-state.is-bad {
-    color: #ef4444;
+.mp-badge {
+    flex: none;
+    padding: 0.0625rem 0.375rem;
+    border-radius: 0.375rem;
+    background: rgb(var(--bg-gray-100));
+    font-size: 0.625rem;
+    font-weight: 700;
+    color: rgb(var(--text-gray-500));
 }
 
-.apiw-state-dot {
-    width: 0.375rem;
-    height: 0.375rem;
-    border-radius: 9999px;
-    background: currentColor;
-    flex-shrink: 0;
-}
-
-.apiw-state-dot.is-bad {
-    background: #ef4444;
-}
-
-.apiw-step-desc {
-    margin: 0.125rem 0 0.625rem;
+.mp-sub,
+.mp-help {
     font-size: 0.71875rem;
     line-height: 1.5;
     color: rgb(var(--text-gray-400));
 }
 
-/* —— 提供商 chips（横滑，无「+ 添加」入口：添加自定义供应商走既有流程） —— */
-.apiw-chips {
-    display: flex;
-    gap: 0.5rem;
-    margin-top: 0.375rem;
-    padding-bottom: 0.125rem;
-    overflow-x: auto;
-    scrollbar-width: none;
-    /* 桌面指针拖拽平移（ApiConfigPage 里 pointer 事件驱动）；触摸设备走原生滑动。 */
-    cursor: grab;
-    user-select: none;
-    -webkit-user-select: none;
+.mp-sub {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.apiw-chips.is-dragging {
-    cursor: grabbing;
-}
-
-.apiw-chips::-webkit-scrollbar {
-    display: none;
-}
-
-.apiw-chip {
-    display: flex;
-    align-items: center;
-    gap: 0.4375rem;
-    flex: 0 0 auto;
-    min-height: 2.5rem;
-    padding: 0.25rem 0.8125rem 0.25rem 0.375rem;
-    border: 1.5px solid rgb(var(--border-gray-200));
-    border-radius: 9999px;
-    background: rgb(var(--bg-surface));
-    font-size: 0.78125rem;
-    font-weight: 700;
+.mp-val {
+    flex: none;
+    max-width: 45%;
+    font-size: 0.75rem;
+    font-weight: 600;
     color: rgb(var(--text-gray-600));
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mp-chev,
+.mp-plus {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+}
+
+.mp-chev {
+    color: rgb(var(--text-gray-300));
+}
+
+.mp-plus {
+    color: var(--mp-accent-deep);
+}
+
+/* —— 状态点：ok / check / err，其余一律中性 —— */
+.mp-dot {
+    flex: none;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 9999px;
+    background: rgb(var(--text-gray-300));
+}
+
+.mp-dot--lg {
+    width: 0.75rem;
+    height: 0.75rem;
+}
+
+.mp-dot.ok {
+    background: #22c55e;
+}
+
+.mp-dot.err {
+    background: #ef4444;
+}
+
+.mp-dot.check {
+    background: #facc15;
+}
+
+/* —— 文字按钮 / 图标按钮（44px 触面） —— */
+.mp-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-height: 2.75rem;
+    padding: 0 0.625rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: transparent;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--mp-accent-deep);
     cursor: pointer;
-    transition: all 0.15s;
 }
 
-@media (hover: hover) and (pointer: fine) {
-    .apiw-chip:hover {
-        border-color: var(--apiw-accent);
-    }
-}
-
-.apiw-chip:focus-visible {
-    outline: 2px solid var(--apiw-accent);
-    outline-offset: 1px;
-}
-
-.apiw-chip.is-on {
-    border-color: var(--apiw-accent);
-    background: var(--apiw-accent-soft);
-    color: var(--apiw-accent-deep);
-}
-
-.apiw-chip-icon {
+.mp-ibtn {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 1.125rem;
-    height: 1.125rem;
-    border-radius: 0.25rem;
-    overflow: hidden;
-    color: rgb(var(--text-gray-400));
-    flex-shrink: 0;
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin: -0.375rem -0.25rem -0.375rem 0;
+    padding: 0;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    color: rgb(var(--text-gray-500));
+    cursor: pointer;
+    transition: background-color 0.15s;
 }
 
-.apiw-chip.is-on .apiw-chip-icon {
-    color: var(--apiw-accent-deep);
-}
-
-/* 「+ 新建」自定义供应商：虚线边与实体 chips 区分，追加后立即选中。 */
-.apiw-chip--add {
-    border-style: dashed;
-    color: rgb(var(--text-gray-400));
+.mp-ibtn svg {
+    width: 1.25rem;
+    height: 1.25rem;
 }
 
 @media (hover: hover) and (pointer: fine) {
-    .apiw-chip--add:hover {
-        color: var(--apiw-accent-deep);
+    .mp-link:hover {
+        color: var(--mp-accent);
+    }
+
+    .mp-ibtn:hover {
+        background: rgb(var(--bg-gray-100));
     }
 }
 
-/* —— 动态自定义供应商的重命名/删除（选中条目才显示） —— */
-.apiw-custom-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: 0.5rem;
-}
-
-.apiw-custom-action {
+.mp-btn {
     display: inline-flex;
     align-items: center;
-    min-height: 2.5rem;
-    padding: 0.25rem 0.75rem;
-    border: 1px solid rgb(var(--border-gray-200));
-    border-radius: 9999px;
-    background: rgb(var(--bg-surface));
-    font-size: 0.75rem;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+    padding: 0.375rem 1rem;
+    border-radius: 0.625rem;
+    font-size: 0.8125rem;
     font-weight: 700;
-    color: rgb(var(--text-gray-500));
     white-space: nowrap;
     cursor: pointer;
     transition: all 0.15s;
 }
 
-@media (hover: hover) and (pointer: fine) {
-    .apiw-custom-action:hover {
-        border-color: var(--apiw-accent);
-        color: var(--apiw-accent-deep);
+.mp-btn--mini {
+    min-height: 2.25rem;
+    padding: 0.125rem 0.75rem;
+    border-radius: 0.5rem;
+    font-size: 0.75rem;
+}
+
+.mp-btn svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.mp-btn:active {
+    transform: scale(0.98);
+}
+
+/* —— 详情 —— */
+.mp-dhead {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.25rem 0.125rem 0.875rem;
+}
+
+.mp-dtitle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1.0625rem;
+    font-weight: 800;
+    color: rgb(var(--text-gray-800));
+}
+
+.mp-dsub {
+    margin-top: 0.125rem;
+    font-family: var(--mp-mono);
+    font-size: 0.71875rem;
+    color: rgb(var(--text-gray-400));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 手机钻入态的标题栏 */
+.mp-dbar {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: -0.375rem 0 0.5rem;
+}
+
+.mp-dbar-title {
+    flex: 1;
+    min-width: 0;
+    text-align: center;
+    font-size: 1rem;
+    font-weight: 800;
+    color: rgb(var(--text-gray-800));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mp-sec {
+    padding: 0.875rem;
+}
+
+.mp-sec + .mp-sec {
+    margin-top: 0.75rem;
+}
+
+.mp-stline {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+}
+
+.mp-sttext {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: rgb(var(--text-gray-800));
+}
+
+.mp-stsub {
+    margin-top: 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: rgb(var(--text-gray-600));
+}
+
+.mp-stwarn {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.625rem;
+    background: rgb(var(--bg-gray-50));
+    font-size: 0.71875rem;
+    line-height: 1.5;
+    color: rgb(var(--text-gray-500));
+}
+
+.mp-stwarn svg {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin-top: 0.0625rem;
+    color: #f59e0b;
+}
+
+.mp-flabel {
+    display: block;
+    margin: 0 0 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: rgb(var(--text-gray-600));
+}
+
+.mp-flabel--gap {
+    margin-top: 0.875rem;
+}
+
+.mp-help {
+    margin: 0.625rem 0 0;
+}
+
+.mp-ch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.25rem;
+}
+
+.mp-ch-t {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 800;
+    color: rgb(var(--text-gray-800));
+}
+
+.mp-ch-t small {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: rgb(var(--text-gray-400));
+}
+
+/* 模型行通到卡片两缘，分隔线才不会在半截断开 */
+.mp-mlist {
+    margin: 0 -0.875rem;
+}
+
+.mp-mrow {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 3.25rem;
+    padding: 0.5rem 0.375rem 0.5rem 0.875rem;
+}
+
+.mp-mrow + .mp-mrow {
+    border-top: 1px solid rgb(var(--border-gray-100));
+}
+
+.mp-mrow.is-off .mp-mmeta {
+    opacity: 0.5;
+}
+
+.mp-mmeta {
+    flex: 1;
+    min-width: 0;
+}
+
+.mp-mname {
+    font-size: 0.84375rem;
+    font-weight: 700;
+    color: rgb(var(--text-gray-800));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mp-mname.is-mono {
+    font-family: var(--mp-mono);
+    font-size: 0.78125rem;
+    font-weight: 600;
+}
+
+.mp-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-top: 0.25rem;
+}
+
+.mp-tag {
+    padding: 0 0.375rem;
+    border-radius: 0.375rem;
+    background: rgb(var(--bg-gray-100));
+    font-size: 0.625rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    color: rgb(var(--text-gray-500));
+}
+
+.mp-tag.is-id {
+    font-family: var(--mp-mono);
+    font-weight: 500;
+}
+
+.mp-tag.is-use {
+    background: var(--mp-accent-soft);
+    color: var(--mp-accent-deep);
+}
+
+/* 开关复用 settings-toggle，这里只补 44px 触面 */
+.mp-sw {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    cursor: pointer;
+}
+
+/* —— 空态 —— */
+.mp-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 1.75rem 1rem;
+    text-align: center;
+    color: rgb(var(--text-gray-400));
+}
+
+.mp-empty svg {
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-bottom: 0.25rem;
+    opacity: 0.6;
+}
+
+.mp-empty b {
+    font-size: 0.84375rem;
+    color: rgb(var(--text-gray-600));
+}
+
+.mp-empty p {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.5;
+}
+
+.mp-empty--tight {
+    padding: 1.25rem 1rem;
+}
+
+/* —— 底部弹层：手机贴底（键盘弹出时随视口上移），md 起居中 —— */
+.mp-sheet-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+}
+
+.mp-scrim {
+    position: absolute;
+    inset: 0;
+    background: rgba(17, 24, 39, 0.45);
+}
+
+.mp-sheet {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-height: min(82dvh, 46rem);
+    border-radius: 1.25rem 1.25rem 0 0;
+    background: rgb(var(--bg-surface));
+    box-shadow: 0 -0.5rem 2rem rgba(15, 23, 42, 0.25);
+}
+
+@media (min-width: 768px) {
+    .mp-sheet-wrap {
+        align-items: center;
+        padding: 1.5rem;
+    }
+
+    .mp-sheet {
+        width: min(28rem, 100%);
+        max-height: min(80vh, 40rem);
+        border-radius: 1rem;
+        box-shadow: 0 1.5rem 3rem -0.75rem rgba(15, 23, 42, 0.4);
     }
 }
 
-.apiw-custom-action.is-danger.is-armed {
-    border-color: #ef4444;
-    color: #ef4444;
+.mp-sh-head {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex: none;
+    padding: 0.625rem 0.5rem 0.375rem 1.25rem;
 }
 
-.apiw-rename-input {
+.mp-sh-head b {
     flex: 1;
     min-width: 0;
-    height: 2.5rem;
-    padding: 0 0.75rem;
+    font-size: 1rem;
+    font-weight: 800;
+    color: rgb(var(--text-gray-800));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mp-sh-note {
+    display: block;
+    flex: none;
+    margin: 0;
+    padding: 0 1.25rem 0.5rem;
+    font-size: 0.71875rem;
+    line-height: 1.5;
+    color: rgb(var(--text-gray-400));
+}
+
+.mp-sh-note.is-warn {
+    color: rgb(var(--text-gray-500));
+}
+
+.mp-sh-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.25rem 0.625rem 0.875rem;
+}
+
+.mp-sh-empty {
+    margin: 0;
+    padding: 0.625rem 0.875rem;
+    font-size: 0.75rem;
+    color: rgb(var(--text-gray-400));
+}
+
+.mp-sh-foot {
+    display: flex;
+    gap: 0.5rem;
+    flex: none;
+    padding: 0.625rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    border-top: 1px solid rgb(var(--border-gray-100));
+}
+
+.mp-sh-foot--start {
+    justify-content: flex-start;
+}
+
+.mp-sh-foot--end {
+    justify-content: flex-end;
+}
+
+.mp-input,
+.mp-srch {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 2.75rem;
     border: 1.5px solid rgb(var(--border-gray-200));
-    border-radius: 0.625rem;
+    border-radius: 0.75rem;
     background: rgb(var(--bg-gray-50) / 0.6);
     color: rgb(var(--text-gray-800));
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-weight: 600;
-    outline: none;
     transition: all 0.15s;
 }
 
-.apiw-rename-input:focus {
-    border-color: var(--apiw-accent);
+.mp-input {
+    width: 100%;
+    padding: 0 0.875rem;
+}
+
+.mp-input:focus,
+.mp-srch:focus-within {
+    border-color: var(--mp-accent);
     background: rgb(var(--bg-surface));
 }
 
-[data-theme='dark'] .apiw-custom-action.is-danger.is-armed {
-    border-color: #fca5a5;
-    color: #fca5a5;
+.mp-input:focus {
+    outline: none;
 }
 
-/* —— 长按/右键 chip 菜单（重命名 / 删除 / 隐藏） —— */
+.mp-srch {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: none;
+    margin: 0.25rem 1rem 0.5rem;
+    padding: 0 0.75rem;
+}
+
+.mp-srch svg {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    color: rgb(var(--text-gray-400));
+}
+
+.mp-srch input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    background: transparent;
+    color: rgb(var(--text-gray-800));
+    font-size: 0.875rem;
+    outline: none;
+}
+
+.mp-group {
+    padding: 0.625rem 0.875rem 0.25rem;
+    font-size: 0.65625rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: rgb(var(--text-gray-400));
+}
+
+.mp-crow {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 3rem;
+    padding: 0.5rem 0.875rem;
+    border: 0;
+    border-radius: 0.75rem;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .mp-crow:hover {
+        background: rgb(var(--bg-gray-50));
+    }
+}
+
+.mp-crow:active {
+    background: rgb(var(--bg-gray-100));
+}
+
+.mp-cb {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 1.5px solid rgb(var(--border-gray-300));
+    border-radius: 0.375rem;
+    color: #ffffff;
+    transition: all 0.15s;
+}
+
+.mp-cb svg {
+    width: 0.75rem;
+    height: 0.75rem;
+    opacity: 0;
+}
+
+.mp-cb.is-on {
+    border-color: var(--mp-accent);
+    background: var(--mp-accent);
+}
+
+.mp-cb.is-on svg {
+    opacity: 1;
+}
+
+.mp-cmeta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.0625rem;
+    flex: 1;
+    min-width: 0;
+}
+
+.mp-cmeta b {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: rgb(var(--text-gray-800));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mp-cmeta b.is-mono,
+.mp-cmeta small.is-mono {
+    font-family: var(--mp-mono);
+}
+
+.mp-cmeta small {
+    font-size: 0.6875rem;
+    color: rgb(var(--text-gray-400));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mp-frow {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3.25rem;
+    padding: 0.5rem 0;
+}
+
+.mp-skel {
+    height: 3rem;
+    margin: 0.25rem 0.25rem;
+    border-radius: 0.75rem;
+    background: linear-gradient(90deg, rgb(var(--bg-gray-100)) 25%, rgb(var(--bg-gray-50)) 50%, rgb(var(--bg-gray-100)) 75%);
+    background-size: 200% 100%;
+    animation: mp-skel 1.2s linear infinite;
+}
+
+@keyframes mp-skel {
+    to {
+        background-position-x: -200%;
+    }
+}
+
+/* 供应商行菜单里「确认移除」下面那行后果说明 */
+.apiw-menu-note {
+    margin: 0.125rem 0.375rem 0.25rem;
+    font-size: 0.65625rem;
+    line-height: 1.4;
+    color: rgb(var(--text-gray-400));
+}
+
+[data-theme='dark'] .apiw-menu-note {
+    color: var(--d-text-4);
+}
+
+/* —— 「选择模型」三级菜单（ModelPickerPopover.vue，挂在输入坞里） ——
+   宽度沿用原快速设置面板的口径；面板本体不滚动，只有模型列表那一层滚。
+   与 .mp-pane / .mp-sheet 共用 --mp-* 变量，所以变量声明把它一并列上。 */
+/* The popover is absolutely placed inside the strip's last item; its own
+   stacking level keeps it above the strip's buttons (positioned hit-expansion
+   bases that come later in paint order), as the old quick-settings card did. */
+.mp-pop-anchor {
+    z-index: 60;
+}
+
+.mp-pop {
+    display: flex;
+    flex-direction: column;
+    width: min(22rem, calc(100vw - 3rem));
+    max-height: min(26rem, calc(100dvh - 9rem));
+    overflow: hidden;
+    border-radius: 1rem;
+}
+
+.mp-pop-tier1 {
+    flex: none;
+    padding: 0.375rem 0.5rem 0.125rem;
+}
+
+.mp-pop-prov,
+.mp-pop-back {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.375rem 0.625rem;
+    border: 0;
+    border-radius: 0.75rem;
+    background: transparent;
+    font-size: 0.875rem;
+    font-weight: 800;
+    color: rgb(var(--text-gray-800));
+    text-align: left;
+    cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .mp-pop-prov:hover,
+    .mp-pop-back:hover,
+    .mp-pop-manage:hover {
+        background: rgb(var(--bg-gray-50));
+    }
+}
+
+.mp-pop-prov-name {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mp-pop-back svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    color: rgb(var(--text-gray-500));
+}
+
+.mp-pop-back span {
+    flex: 1;
+}
+
+.mp-chev--down {
+    color: rgb(var(--text-gray-400));
+}
+
+.mp-pop-find {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: none;
+    margin: 0.25rem 0.75rem 0.375rem;
+}
+
+.mp-pop-find-label {
+    flex: none;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    color: rgb(var(--text-gray-400));
+}
+
+.mp-srch--inline {
+    height: 2.25rem;
+    margin: 0;
+    border-radius: 0.625rem;
+}
+
+.mp-pop-main {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.125rem 0.5rem 0.5rem;
+}
+
+.mp-pick {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.375rem 0.625rem;
+    border: 0;
+    border-radius: 0.625rem;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+
+.mp-pick.is-cur {
+    background: var(--mp-accent-soft);
+}
+
+.mp-pick.is-cur .mp-name {
+    color: var(--mp-accent-deep);
+}
+
+.mp-pick:active {
+    background: rgb(var(--bg-gray-100));
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .mp-pick:hover {
+        background: rgb(var(--bg-gray-50));
+    }
+
+    .mp-pick.is-cur:hover {
+        background: var(--mp-accent-soft);
+    }
+}
+
+.mp-ava--sm {
+    width: 1.75rem;
+    height: 1.75rem;
+    font-size: 0.75rem;
+}
+
+.mp-ava--sm svg {
+    width: 0.875rem;
+    height: 0.875rem;
+}
+
+.mp-check {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    color: var(--mp-accent);
+}
+
+.mp-name.is-mono {
+    font-family: var(--mp-mono);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.mp-sub.is-mono {
+    font-family: var(--mp-mono);
+}
+
+.mp-pop-foot {
+    flex: none;
+    padding: 0.5rem 0.75rem 0.625rem;
+    border-top: 1px solid rgb(var(--border-gray-100));
+}
+
+.mp-pop-manage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    width: 100%;
+    min-height: 2.75rem;
+    border: 0;
+    border-radius: 0.625rem;
+    background: transparent;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--mp-accent-deep);
+    cursor: pointer;
+}
+
+.mp-pop-manage svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.mp-rg-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.375rem;
+    font-size: 0.75rem;
+    color: rgb(var(--text-gray-500));
+}
+
+.mp-rg-top span {
+    font-weight: 700;
+}
+
+.mp-rg-top b {
+    font-weight: 600;
+}
+
+/* —— 长按/右键 供应商行菜单（重命名 / 移除） —— */
 .apiw-menu-backdrop {
     position: fixed;
     inset: 0;
@@ -6404,146 +7181,6 @@ opacity: 0;
     background: rgba(239, 68, 68, 0.12);
 }
 
-.apiw-restore-hidden {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.25rem;
-    margin-top: 0.375rem;
-    padding: 0 0.5rem;
-    border: 0;
-    background: transparent;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: rgb(var(--text-gray-400));
-    cursor: pointer;
-    transition: color 0.15s;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .apiw-restore-hidden:hover {
-        color: var(--apiw-accent-deep);
-    }
-}
-
-.apiw-chip-key {
-    width: 0.375rem;
-    height: 0.375rem;
-    border-radius: 9999px;
-    background: #22c55e;
-    flex-shrink: 0;
-}
-
-/* —— 模型行（label 左值右，点击开模型选择器） —— */
-.apiw-model-rows {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4375rem;
-    margin-top: 0.375rem;
-}
-
-.apiw-rows-head {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-}
-
-.apiw-rows-head--gap {
-    margin-top: 0.1875rem;
-}
-
-.apiw-rows-label {
-    font-size: 0.65625rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    color: rgb(var(--text-gray-400));
-}
-
-.apiw-rows-note {
-    font-size: 0.65625rem;
-    font-weight: 600;
-    color: rgb(var(--text-gray-400));
-}
-
-.apiw-model-line {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    min-height: 2.5rem;
-    padding: 0.5rem 0.75rem;
-    border: 1.5px solid rgb(var(--border-gray-200));
-    border-radius: 0.625rem;
-    background: rgb(var(--bg-gray-50) / 0.6);
-    text-align: left;
-    cursor: pointer;
-    transition: all 0.15s;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .apiw-model-line:hover {
-        border-color: var(--apiw-accent);
-    }
-}
-
-.apiw-model-line:focus-visible {
-    outline: 2px solid var(--apiw-accent);
-    outline-offset: 1px;
-}
-
-.apiw-model-label {
-    flex-shrink: 0;
-    font-size: 0.75rem;
-    font-weight: 700;
-    color: rgb(var(--text-gray-600));
-}
-
-.apiw-model-value {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-family: var(--apiw-mono);
-    font-size: 0.78125rem;
-    font-weight: 600;
-    color: rgb(var(--text-gray-800));
-}
-
-.apiw-model-value.is-empty {
-    font-family: inherit;
-    font-weight: 500;
-    color: rgb(var(--text-gray-400));
-}
-
-.apiw-refresh-models {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    margin-top: 0.5rem;
-    padding: 0.75rem 1rem;
-    border: 1px solid rgb(var(--border-gray-200));
-    border-radius: 0.5rem;
-    background: rgb(var(--bg-surface));
-    box-shadow: var(--surface-card-shadow);
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: rgb(var(--text-gray-600));
-    white-space: nowrap;
-    transition: all 0.15s;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .apiw-refresh-models:hover {
-        border-color: var(--apiw-accent);
-        background: var(--apiw-accent-soft);
-        color: var(--apiw-accent-deep);
-    }
-}
-
-.apiw-refresh-models:active {
-    transform: scale(0.98);
-}
-
 /* —— 服务状态摘要条 —— */
 .apiw-strip {
     display: flex;
@@ -6598,14 +7235,6 @@ opacity: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-}
-
-[data-theme='dark'] .apiw-step-state.is-bad {
-    color: #fca5a5;
-}
-
-[data-theme='dark'] .apiw-state-dot.is-bad {
-    background: #fca5a5;
 }
 
 /* ===== Composer: a fixed bottom bar (2026-12-13) =====

@@ -274,8 +274,11 @@ test('a block still asks once instead of refusing outright', () => {
 test('every other paid call site consults the same guard', () => {
     // Memory summary (classic + v6 ledger batch) bills the memory provider.
     assert.ok(app.includes("confirmBalanceAllowsRequest(memoryProvider.providerId, '记忆供应商')"));
-    // Vision recognition bills the chat provider and can cost more than a turn.
+    // Vision recognition bills its bound vision provider (the chat provider is only
+    // the fallback) and can cost more than a turn.
     assert.ok(app.includes("confirmBalanceAllowsRequest(provider.providerId, '识图供应商')"));
+    assert.ok(app.includes('const provider = getVisionProvider();'),
+        'the provider behind that guard is the vision binding, not the chat one');
     // UI template analysis bills the chat provider.
     assert.ok(templatePipeline.includes("confirmBalanceAllowsRequest(chatProviderForAnalysis.providerId, '模板分析供应商')"));
 });

@@ -26,16 +26,15 @@ function build({ settingsOverrides = {} } = {}) {
         apiKey: '',
         apiProviderKeys: {},
         chatProviderId: '',
-        model: '', qualityModel: '', balancedModel: '', fastModel: '',
-        qualityModelProvider: '', balancedModelProvider: '', fastModelProvider: '',
+        model: '', visionModel: '', visionModelProvider: '',
+        modelPool: {}, addedApiProviders: ['deepseek'],
         customApiProviders: [],
         customApiUrl: '',
-        hiddenApiProviders: [],
         apiProviderNameOverrides: {},
         ...settingsOverrides
     });
     const apiConfigState = useApiConfig(settings);
-    const memorySettings = reactive({ memoryProviderId: '' });
+    const memorySettings = reactive({ memoryProviderId: '', classicModel: '' });
     const toasts = [];
     const showToast = (message, type) => toasts.push({ message, type });
     const inputEl = { value: '', focus() { this.focusCalls = (this.focusCalls || 0) + 1; }, focusCalls: 0 };
@@ -257,6 +256,29 @@ test('getMemoryProvider follows the memory binding, not the chat binding', () =>
 });
 
 // -------------------------------------------------------------------- endpoints
+test('getVisionProvider follows the vision binding and falls back for legacy data', () => {
+    const t = build({
+        settingsOverrides: {
+            chatProviderId: 'deepseek',
+            visionModelProvider: 'openrouter',
+            apiProviderKeys: { openrouter: 'sk-or' },
+            customApiProviders: [{ id: 'custom_dyn_1', name: '我的中转', apiUrl: 'https://mine/v1' }]
+        }
+    });
+    try {
+        assert.deepEqual({ ...t.api.getVisionProvider() }, { providerId: 'openrouter', apiUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-or', isFallback: false });
+        assert.equal(t.api.getVisionApiEndpoint('chat/completions'), 'https://openrouter.ai/api/v1/chat/completions');
+        t.settings.visionModelProvider = 'custom_dyn_1';
+        assert.equal(t.api.getVisionApiEndpoint('chat/completions'), 'https://mine/v1/chat/completions', 'a custom vision provider reads its own URL');
+        // Legacy data (no provider) and a dead binding both ride the chat provider.
+        t.settings.visionModelProvider = '';
+        assert.equal(t.api.getVisionProvider().providerId, 'deepseek');
+        assert.equal(t.api.getVisionProvider().isFallback, true);
+        t.settings.visionModelProvider = 'ghost';
+        assert.equal(t.api.getVisionProvider().providerId, 'deepseek');
+    } finally { /* nothing */ }
+});
+
 test('the endpoint builders keep an existing version segment and add /v1 otherwise', () => {
     const t = build({
         settingsOverrides: {
@@ -377,47 +399,67 @@ test('renameProvider renames custom entries and overrides built-ins', () => {
 });
 
 // -------------------------------------------------------------- removeProvider
-test('removeProvider deletes a custom entry, its slot and its bindings, then sweeps', () => {
+test('removeProvider deletes a custom entry, its pool and its bindings, then sweeps', () => {
     const t = build({
         settingsOverrides: {
             apiProviderId: 'custom_dyn_1',
             chatProviderId: 'custom_dyn_1',
-            balancedModelProvider: 'custom_dyn_1',
+            model: 'm-a',
+            visionModel: 'm-v', visionModelProvider: 'custom_dyn_1',
             apiProviderKeys: { custom_dyn_1: 'sk-x' },
+            modelPool: { custom_dyn_1: [{ id: 'm-a', on: true, alias: '', vision: false }] },
             customApiProviders: [{ id: 'custom_dyn_1', name: '我的中转', apiUrl: 'https://mine/v1' }]
         }
     });
     try {
         t.memorySettings.memoryProviderId = 'custom_dyn_1';
-        t.api.removeProvider('custom_dyn_1');
+        t.memorySettings.classicModel = 'm-mem';
+        assert.equal(t.api.removeProvider('custom_dyn_1'), true);
         assert.equal(t.settings.customApiProviders.length, 0);
         assert.equal(t.settings.apiProviderKeys.custom_dyn_1, undefined, 'the key slot is gone');
         assert.equal(t.settings.chatProviderId, '');
+        assert.equal(t.settings.model, '', 'the chat model does not outlive its provider');
+        assert.equal(t.settings.visionModel, '');
+        assert.equal(t.settings.visionModelProvider, '');
         assert.equal(t.memorySettings.memoryProviderId, '');
-        assert.equal(t.settings.balancedModelProvider, '');
-        assert.equal(t.settings.apiProviderId, 'sta1n', 'the editing provider falls back to the default');
+        assert.equal(t.memorySettings.classicModel, '');
+        assert.deepEqual(t.settings.modelPool, {});
+        assert.equal(t.settings.apiProviderId, 'deepseek', 'the next provider on the list opens');
         assert.equal(t.settings.apiProviderKeys.custom_dyn_1, undefined, 'the re-selection sweep cannot resurrect the slot');
-        assert.ok(t.toasts.some(x => x.message === '已删除「我的中转」'));
+        assert.deepEqual(t.toasts[0], { message: '已移除「我的中转」，其 Key 与模型已一并删除', type: 'success' });
     } finally { /* nothing */ }
 });
 
-test('removeProvider hides a built-in once and restores through restoreHiddenProviders', () => {
-    const t = build({ settingsOverrides: { apiProviderId: 'deepseek' } });
+test('removeProvider takes a built-in off the added list; addProvider puts it back and selects it', () => {
+    const t = build({
+        settingsOverrides: {
+            apiProviderId: 'deepseek',
+            addedApiProviders: ['deepseek', 'openrouter'],
+            apiProviderKeys: { deepseek: 'sk-d', openrouter: '' }
+        }
+    });
     try {
-        t.api.removeProvider('deepseek');
-        assert.deepEqual(t.settings.hiddenApiProviders, ['deepseek']);
-        assert.ok(t.toasts.some(x => x.message === '已隐藏该供应商，可随时恢复显示'));
-        t.api.removeProvider('deepseek');
-        assert.equal(t.settings.hiddenApiProviders.length, 1, 'hiding twice does not duplicate');
-        // Hiding the SELECTED provider moves the selection to the default.
-        t.api.removeProvider('deepseek'); // already hidden; no-op beyond the first branch
-        t.api.restoreHiddenProviders();
-        assert.deepEqual(t.settings.hiddenApiProviders, []);
-        assert.ok(t.toasts.some(x => x.message === '已恢复 1 个隐藏的供应商'));
-        // Nothing hidden: restore is a silent no-op.
-        const count = t.toasts.length;
-        t.api.restoreHiddenProviders();
-        assert.equal(t.toasts.length, count);
+        // Removing another built-in leaves the selection alone.
+        assert.equal(t.api.removeProvider('openrouter'), true);
+        assert.deepEqual(t.settings.addedApiProviders, ['deepseek']);
+        assert.equal(t.settings.apiProviderId, 'deepseek');
+        assert.deepEqual(t.toasts[0], { message: '已移除「OpenRouter」', type: 'success' });
+        // Removing the browsed one moves the selection on and spells out the key loss.
+        assert.equal(t.api.removeProvider('deepseek'), true);
+        assert.equal(t.settings.apiProviderKeys.deepseek, undefined, 'the key goes with it');
+        assert.equal(t.settings.apiProviderId, 'custom', 'no built-in left: the fixed 自定义 slot is next');
+        assert.deepEqual(t.settings.addedApiProviders, []);
+        assert.ok(t.toasts[1].message.startsWith('已移除「DeepSeek」，其 Key 与模型已一并删除'));
+        assert.equal(t.toasts[1].type, 'success');
+        // addProvider brings a built-in back and opens it.
+        assert.equal(t.api.addProvider('openrouter'), true);
+        assert.deepEqual(t.settings.addedApiProviders, ['openrouter']);
+        assert.equal(t.settings.apiProviderId, 'openrouter');
+        assert.deepEqual(t.toasts[2], { message: '已添加「OpenRouter」，填入 Key 即可使用', type: 'success' });
+        assert.equal(t.api.addProvider('ghost'), false);
+        // The fixed 自定义 slot is part of the manual-URL flow and cannot be removed.
+        assert.equal(t.api.removeProvider('custom'), false);
+        assert.equal(t.api.removeProvider('ghost'), false);
     } finally { /* nothing */ }
 });
 
@@ -590,7 +632,7 @@ test('addCustomProvider starts the sequence at 自定义2 and skips used ids', (
     } finally { /* nothing */ }
 });
 
-test('rename / hide / restore toasts carry the success type', () => {
+test('rename / remove / add toasts carry the success type', () => {
     const t = build();
     try {
         t.api.renameProvider('deepseek', 'DS改名');
@@ -601,55 +643,49 @@ test('rename / hide / restore toasts carry the success type', () => {
             { message: '已重命名为「DS改名2」', type: 'success' }
         ]);
         t.api.removeProvider('openrouter');
-        assert.deepEqual(t.toasts[2], { message: '已隐藏该供应商，可随时恢复显示', type: 'success' });
-        t.api.restoreHiddenProviders();
-        assert.deepEqual(t.toasts[3], { message: '已恢复 1 个隐藏的供应商', type: 'success' });
+        assert.deepEqual(t.toasts[2], { message: '已移除「OpenRouter」', type: 'success' });
+        t.api.addProvider('openrouter');
+        assert.deepEqual(t.toasts[3], { message: '已添加「OpenRouter」，填入 Key 即可使用', type: 'success' });
     } finally { /* nothing */ }
 });
 
-test('hiding the selected built-in reselects the default; hiding another does not', () => {
-    const t = build({ settingsOverrides: { apiProviderId: 'deepseek' } });
+test('removing the browsed built-in opens the next one on the list; removing another does not', () => {
+    const t = build({ settingsOverrides: { apiProviderId: 'deepseek', addedApiProviders: ['deepseek', 'zhipu'] } });
     try {
         t.api.removeProvider('deepseek');
-        assert.equal(t.settings.apiProviderId, 'sta1n', 'hiding the selected provider moves the selection');
+        assert.equal(t.settings.apiProviderId, 'zhipu', 'the next provider on the list opens');
+        assert.deepEqual(t.settings.addedApiProviders, ['zhipu']);
         t.settings.apiProviderId = 'deepseek';
         t.settings.apiUrl = DEEPSEEK_URL;
         t.api.removeProvider('openrouter');
-        assert.equal(t.settings.apiProviderId, 'deepseek', 'hiding another built-in leaves the selection alone');
+        assert.equal(t.settings.apiProviderId, 'deepseek', 'removing another built-in leaves the selection alone');
     } finally { /* nothing */ }
 });
 
-test('removeProvider clears all three slot-provider bindings', () => {
+test('removeProvider releases the pool entries of the provider and moves the chat model on', () => {
     const t = build({
         settingsOverrides: {
-            qualityModelProvider: 'custom_dyn_1',
-            balancedModelProvider: 'custom_dyn_1',
-            fastModelProvider: 'custom_dyn_1',
+            chatProviderId: 'custom_dyn_1', model: 'm-a',
+            modelPool: {
+                custom_dyn_1: [{ id: 'm-a', on: true, alias: '', vision: false }],
+                deepseek: [{ id: 'deepseek-chat', on: true, alias: '', vision: false }]
+            },
             customApiProviders: [{ id: 'custom_dyn_1', name: '我的中转', apiUrl: '' }]
         }
     });
     try {
         t.api.removeProvider('custom_dyn_1');
-        assert.equal(t.settings.qualityModelProvider, '');
-        assert.equal(t.settings.balancedModelProvider, '');
-        assert.equal(t.settings.fastModelProvider, '');
+        assert.equal(t.settings.model, 'deepseek-chat', 'the chat model moves to the next enabled entry');
+        assert.equal(t.settings.chatProviderId, 'deepseek');
+        assert.deepEqual(Object.keys(t.settings.modelPool), ['deepseek'], "the other providers' pools stay");
     } finally { /* nothing */ }
 });
 
-test('restoreHiddenProviders leaves a non-array hidden list untouched', () => {
-    const t = build({ settingsOverrides: { hiddenApiProviders: 42 } });
+test('addProvider initializes a non-array added list', () => {
+    const t = build({ settingsOverrides: { addedApiProviders: 42 } });
     try {
-        t.api.restoreHiddenProviders();
-        assert.equal(t.settings.hiddenApiProviders, 42, 'garbage stays garbage: the count is 0');
-        assert.equal(t.toasts.length, 0);
-    } finally { /* nothing */ }
-});
-
-test('removeProvider on a built-in tolerates garbage hidden lists', () => {
-    const t = build({ settingsOverrides: { hiddenApiProviders: 42 } });
-    try {
-        t.api.removeProvider('openrouter');
-        assert.deepEqual(t.settings.hiddenApiProviders, ['openrouter'], 'the list is re-initialized');
+        t.api.addProvider('zhipu');
+        assert.deepEqual(t.settings.addedApiProviders, ['deepseek', 'zhipu'], 'the browsed provider stays first');
     } finally { /* nothing */ }
 });
 
@@ -727,7 +763,7 @@ test('removing a custom entry toasts success', () => {
     const t = build({ settingsOverrides: { customApiProviders: [{ id: 'custom_dyn_9', name: '自定义9', apiUrl: '' }] } });
     try {
         t.api.removeProvider('custom_dyn_9');
-        assert.deepEqual(t.toasts[0], { message: '已删除「自定义9」', type: 'success' });
+        assert.deepEqual(t.toasts[0], { message: '已移除「自定义9」', type: 'success' });
     } finally { /* nothing */ }
 });
 

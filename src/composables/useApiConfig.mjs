@@ -130,16 +130,21 @@ const getTtsProviderById = (id) => ttsProviderOptions.find(provider => provider.
     ).find(provider => provider.id === id) || null;
     // Name overrides (settings.apiProviderNameOverrides, id -> display name)
     // let the long-press menu rename built-ins without touching the pure
-    // catalogue; hiddenApiProviders drops built-ins from the chips while
-    // id/url resolution keeps working.
+    // catalogue. The provider list only shows built-ins the user added
+    // (settings.addedApiProviders, 2026-12-26) plus every custom entry, while
+    // id/url resolution keeps working for the whole catalogue.
     const builtinNameOf = (id, fallback) => (
         settings?.apiProviderNameOverrides && settings.apiProviderNameOverrides[id]
     ) || fallback;
-    const isHiddenBuiltin = (id) => (
-        Array.isArray(settings?.hiddenApiProviders) && settings.hiddenApiProviders.includes(id)
+    const isAddedBuiltin = (id) => (
+        Array.isArray(settings?.addedApiProviders) && settings.addedApiProviders.includes(id)
     );
     const builtinProviderOptions = computed(() => apiProviderOptions
-        .filter(provider => !isHiddenBuiltin(provider.id))
+        .filter(provider => isAddedBuiltin(provider.id))
+        .map(provider => ({ ...provider, name: builtinNameOf(provider.id, provider.name) })));
+    // Built-ins still on the shelf: what 「添加供应商」 offers.
+    const unaddedBuiltinProviderOptions = computed(() => apiProviderOptions
+        .filter(provider => !isAddedBuiltin(provider.id))
         .map(provider => ({ ...provider, name: builtinNameOf(provider.id, provider.name) })));
     const customApiProviderOptions = computed(() => {
         const entries = Array.isArray(settings?.customApiProviders) ? settings.customApiProviders : [];
@@ -149,6 +154,8 @@ const getTtsProviderById = (id) => ttsProviderOptions.find(provider => provider.
             : { ...customApiProviderOption, name: fixedName };
         return [fixed, ...entries];
     });
+    // Everything the provider list shows, built-ins first.
+    const addedProviderOptions = computed(() => [...builtinProviderOptions.value, ...customApiProviderOptions.value]);
     const isCustomApiProviderId = (id) => customApiProviderOptions.value.some(provider => provider.id === id);
     // URL storage: the legacy 'custom' slot keeps settings.customApiUrl;
     // dynamic entries carry their URL on the entry itself. Centralized here so
@@ -179,18 +186,16 @@ const getTtsProviderById = (id) => ttsProviderOptions.find(provider => provider.
     const balancesLoading = ref(false);
 
     // --- Model browser state ---
+    // The pickers read the persisted model pool; the two refs below filter
+    // that list. providerModels is the /models catalogue cache that only the
+    // "add model" sheet reads.
     const modelSearchQuery = ref('');
-    const activeModelTag = ref('all');
-    const popularModelFamilies = ['claude', 'gemini', 'deepseek', 'llama', 'glm', 'minimax', 'moonshot', 'grok'];
     const availableModels = ref([]);
     const providerModels = reactive({});
     const activeProviderTag = ref('all');
     // True while a /models fetch is in flight — lets the model selector split
     // "loading" from a genuine empty result (mobile UX audit B2).
     const modelsLoading = ref(false);
-
-    // --- Quality/balanced/fast mode selection (settings write-back stays in app.mjs) ---
-    const currentModelMode = ref('quality');
 
     // --- Provider selector panel flag ---
     const showApiProviderSelector = ref(false);
@@ -214,6 +219,8 @@ const getTtsProviderById = (id) => ttsProviderOptions.find(provider => provider.
         balancesLoading,
         customApiProviderOption,
         builtinProviderOptions,
+        unaddedBuiltinProviderOptions,
+        addedProviderOptions,
         customApiProviderOptions,
         isCustomApiProviderId,
         getCustomProviderById,
@@ -223,12 +230,9 @@ const getTtsProviderById = (id) => ttsProviderOptions.find(provider => provider.
         getApiProviderById,
         getApiProviderByUrl,
         modelSearchQuery,
-        activeModelTag,
-        popularModelFamilies,
         availableModels,
         providerModels,
         activeProviderTag,
-        currentModelMode,
         showApiProviderSelector
     };
 }

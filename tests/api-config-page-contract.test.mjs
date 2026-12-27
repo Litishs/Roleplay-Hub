@@ -1,11 +1,12 @@
 // Contract tests for the API 连接与服务 standalone page (2026-12-01).
 //
 // The settings accordion became a detail view (currentView === 'apiconfig')
-// following the UsageStatsPanel pattern, with the plan-B connection wizard
-// layout (documents/API连接与服务独立页工程方案.md, approved 2026-11-30):
-//   1. three-step wizard — provider chips → API key → models;
-//   2. service-status digest rows, auto-probed on page entry;
-//   3. advanced accordion group with per-header summaries.
+// following the UsageStatsPanel pattern. Its top half was the plan-B
+// three-step wizard until 2026-12-26, when the model pool replaced it with
+// the provider pane (documents/供应商与模型池-工程方案.md): provider list,
+// drill-in detail, add / edit sheets. What stays from the original layout:
+//   1. service-status digest rows, auto-probed on page entry;
+//   2. advanced accordion group with per-header summaries.
 // Dual entry per the maintainer ruling: a settings link row (keeps the live
 // apiBadge) on narrow screens, a sidebar button on wide ones. This file locks
 // the page-level structure; the widget-level contracts stay in their original
@@ -17,13 +18,12 @@ import { tabOfView } from '../src/modules/tab-navigation.mjs';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-const [page, app, indexHtml, settingsPanel, sideNav, styles, providerConfig] = await Promise.all([
+const [page, app, indexHtml, settingsPanel, sideNav, providerConfig] = await Promise.all([
     read('../src/components/views/ApiConfigPage.vue'),
     read('../src/modules/app.mjs'),
     read('../index.html'),
     read('../src/components/views/SettingsPanel.vue'),
     read('../src/components/common/SideNav.vue'),
-    read('../assets/css/styles.css'),
     // The provider glue moved here in arch slimming C5.
     read('../src/composables/useProviderConfig.mjs'),
 ]);
@@ -43,59 +43,86 @@ test('the standalone page exists, is mounted and belongs to the settings tab', (
         'the page header goes through the shared back helper');
 });
 
-test('the wizard keeps the three steps in provider → key → model order', () => {
-    const providerAt = page.indexOf('<span class="apiw-step-title">API 提供商</span>');
-    const keyAt = page.indexOf('<span class="apiw-step-title">API Key</span>');
-    const modelAt = page.indexOf('<span class="apiw-step-title">选择模型</span>');
-    assert.ok(providerAt > -1 && keyAt > -1 && modelAt > -1, 'all three step titles exist');
-    assert.ok(providerAt < keyAt && keyAt < modelAt, 'provider → key → model order');
-    // Step headers carry inline state (e.g. DeepSeek · 已连接 / 识图未配置).
-    assert.match(page, /class="apiw-step-state" :class="\{ 'is-ok': apiwProviderState\.ok \}"/,
-        'step 1 shows the live connection state inline');
-    assert.match(page, /识图未配置/,
-        'step 3 warns inline when the vision model is missing');
-    // Steps complete into check-marked circles joined by the connector line.
-    assert.match(page, /class="apiw-step" :class="\{ 'is-done': apiwStep1Done \}"/, 'step 1 tracks completion');
-    assert.match(page, /class="apiw-step" :class="\{ 'is-done': apiwStep2Done \}"/, 'step 2 tracks completion');
-    assert.match(page, /class="apiw-step" :class="\{ 'is-done': apiwStep3Done \}"/, 'step 3 tracks completion');
-    assert.match(styles, /\.apiw-step\.is-done::before \{/, 'the connector line recolors for done steps');
-    // Provider chips: filtered+renamed built-ins + custom entries, key dots,
-    // plus the "+ 新建" chip (2026-12-01 maintainer call — supersedes the
-    // plan's no-add rule; it appends to settings.customApiProviders).
-    assert.match(page, /v-for="\(provider, i\) in builtinProviderOptions"/, 'built-in providers render as chips (P4 stagger index)');
-    assert.match(page, /v-for="\(provider, i\) in customApiProviderOptions"/, 'custom providers render as chips (P4 stagger index)');
-    assert.match(page, /class="apiw-chip-key" title="已配置 Key"/, 'chips show the per-provider key dot');
-    assert.match(page, /@click="addCustomProvider"\s+class="apiw-chip apiw-chip--add" title="新建自定义供应商"/,
-        'the + 新建 chip appends a custom provider');
-    assert.ok(page.includes('<span class="apiw-chip-name">新建</span>'), 'the add chip is labeled 新建');
-    // Long-press / right-click menu (2026-12-01, second ruling): every chip
-    // gets 重命名; dynamic entries also 删除, built-ins 隐藏. Built-in chips
-    // iterate the override-aware builtinProviderOptions list, not the raw
-    // catalogue. Delete/hide arms with a two-tap confirm inside the menu.
-    assert.match(page, /v-for="\(provider, i\) in builtinProviderOptions"/, 'built-in chips render the filtered + renamed list');
-    assert.match(page, /@pointerdown="onChipPressStart\(\$event, provider, 'builtin'\)"/, 'built-in chips start the long-press timer');
-    assert.match(page, /@pointerdown="onChipPressStart\(\$event, provider, 'custom'\)"/, 'custom chips start the long-press timer');
-    assert.match(page, /@contextmenu\.prevent="onChipContextMenu\(\$event, provider, 'builtin'\)"/, 'built-in chips open the menu on right-click');
-    assert.match(page, /class="apiw-menu-backdrop" @pointerdown="closeChipMenu"/, 'the menu dismisses on outside press');
-    assert.match(page, /chipMenu\.armed \? \(chipMenu\.kind === 'builtin' \? '确认隐藏' : '确认删除'\)/, 'remove arms with a two-tap confirm');
-    assert.match(page, /@keydown="onRenameKeydown"/, 'rename input uses the composition-aware keydown handler');
-    assert.match(page, /v-if="hiddenProviderCount > 0/, 'hidden built-ins get a restore entry point');
-    assert.match(page, /Array\.isArray\(ctx\?\.settings\?\.hiddenApiProviders\)/, 'the restore counter reads settings through ctx (setup closures have no settings binding)');
+test('the wizard became the provider pane: list, drill-in detail, sheets', async () => {
+    const [pane, detail, paneSource] = await Promise.all([
+        read('../src/components/api/ApiProviderPane.vue'),
+        read('../src/components/api/ApiProviderDetail.vue'),
+        read('../src/composables/useProviderPane.mjs')
+    ]);
+    // 2026-12-26 (model pool): the three-step wizard is gone. The page mounts
+    // one pane and provides it, as a narrowed context, the reactive composable
+    // instance app.mjs created — never the whole appContext, so the consumer
+    // count stays at its cap.
+    assert.match(page, /<api-provider-pane><\/api-provider-pane>/,
+        'the page mounts the provider pane');
+    assert.match(page, /const providerPane = ctx\?\.providerPane \|\| \{\};/, 'the pane instance arrives through appContext');
+    assert.match(page, /provide\("providerPane", providerPane\);/, 'the page provides the narrowed context');
+    assert.match(pane, /const pane = inject\("providerPane"\);/, 'the pane injects the narrowed context, not appContext');
+    assert.match(detail, /const pane = inject\("providerPane"\);/, 'the detail injects the narrowed context, not appContext');
+    assert.match(app, /const providerPane = Vue\.reactive\(useProviderPane\(\{/, 'app.mjs creates the pane next to the provider glue');
+    assert.match(app, /setPoolVision, catalogModels, providerPane,/, 'the pane is exposed through appContext');
+    assert.doesNotMatch(page, /apiw-step|apiw-chip|qualityModel|balancedModel|fastModel|hiddenApiProviders|restoreHiddenProviders/,
+        'no wizard, slot or hide/restore leftovers on the page');
+    // List rows = the added providers only; a tap selects and (on phones)
+    // drills into the detail, which steps aside for the list again.
+    assert.match(pane, /v-for="\(row, i\) in pane\.rows"/, 'rows come from the pane composable');
+    assert.match(pane, /v-show="pane\.isWide \|\| !pane\.detailOpen" class="mp-side"/, 'the list column hides while drilled in');
+    assert.match(pane, /v-show="pane\.isWide \|\| pane\.detailOpen" class="mp-main"/, 'the detail column shows when drilled in or wide');
+    assert.match(paneSource, /const onRowTap = \(row\) => \{\s*selectApiProvider\(row\.provider\);\s*detailOpen\.value = true;/,
+        'a row tap selects the provider and opens its detail');
+    assert.match(page, /v-show="providerPane\.isWide \|\| !providerPane\.detailOpen" class="space-y-2\.5">/,
+        'the advanced group steps aside while the phone detail is open');
+    // 「添加供应商」 replaces the built-in chips + hide / restore: the sheet
+    // offers the not-yet-added built-ins and the custom entry.
+    assert.match(pane, /v-for="row in pane\.addRows"[^>]*@click="pane\.addBuiltin\(row\)"/, 'not-yet-added built-ins are offered');
+    assert.match(pane, /@click="pane\.addCustom\(\)"/, 'the custom entry appends a provider');
+    assert.match(paneSource, /const addBuiltin = \(row\) => \{ addProvider\(row\.id\); afterAdd\(\); \};/,
+        'adding a built-in goes through addProvider and lands in its detail');
+    assert.match(providerConfig, /const addProvider = \(providerId\) => \{/, 'add action exists');
     assert.match(providerConfig, /const renameProvider = \(id, name\) => \{/, 'rename action exists (id-targeted)');
-    assert.match(providerConfig, /const removeProvider = \(id\) => \{/, 'remove action exists (dynamic delete / built-in hide)');
-    assert.match(providerConfig, /const restoreHiddenProviders = \(\) => \{/, 'restore action exists');
-    assert.match(app, /selectApiProvider, addCustomProvider, renameProvider, removeProvider, restoreHiddenProviders,/,
+    assert.match(providerConfig, /const removeProvider = \(id\) => \{/, 'remove action exists');
+    assert.match(app, /selectApiProvider, addCustomProvider, addProvider, renameProvider, removeProvider,/,
         'the actions are exposed through appContext');
-    // The menu flows invoke the actions from setup closures, where the ctx
-    // spread is NOT in lexical scope — they must hop through ctx (a free
-    // identifier here is a runtime ReferenceError Vue swallows silently).
-    assert.match(page, /ctx\?\.renameProvider\?\.\(/, 'rename hops through appContext');
-    assert.match(page, /ctx\?\.removeProvider\?\.\(/, 'remove hops through appContext');
-    assert.match(page, /ctx\?\.restoreHiddenProviders\?\.\(/, 'restore hops through appContext');
-    assert.match(page, /ctx\?\.selectApiProvider\?\.\(/, 'the tap handler hops through appContext too (no bare ctx identifiers in closures)');
-    // The key step keeps the description line.
-    assert.ok(page.includes('仅保存在本机，不随对话发送。提供商切换后 Key 分开记忆。'),
+    // Long-press / right-click menu: 重命名 + 移除 with a two-tap confirm
+    // that spells out the key + models deletion.
+    assert.match(pane, /@pointerdown="onPressStart\(\$event, row\)"/, 'rows start the long-press timer');
+    assert.match(pane, /@contextmenu\.prevent="onContextMenu\(\$event, row\)"/, 'right-click opens the menu');
+    assert.match(pane, /class="apiw-menu-backdrop" @pointerdown="pane\.closeMenu"/, 'the menu dismisses on outside press');
+    assert.match(pane, /\{ 'is-armed': pane\.menu\.armed \}/, 'remove arms with a two-tap confirm');
+    assert.match(pane, /\{ 'is-flip-x': pane\.menu\.flipX, 'is-flip-y': pane\.menu\.flipY \}/, 'the menu flips with the press clamp');
+    assert.match(pane, /确认移除/, 'the armed state asks for a confirmation');
+    assert.match(pane, /class="apiw-menu-note"/, 'the armed state notes what the removal deletes');
+    assert.match(paneSource, /renameProvider\(target\.id, renameDraft\.value\)/, 'rename hops through providerConfig');
+    assert.match(paneSource, /removeProvider\(current\.id\)/, 'remove hops through providerConfig');
+    // Sheets: the catalogue one dismisses on the scrim, the three forms do not.
+    assert.match(pane, /<div class="mp-scrim" @pointerdown="onScrim"><\/div>/, 'the scrim is the sheet backdrop');
+    assert.match(pane, /if \(pane\.sheet === 'addProvider'\) pane\.closeSheet\(\);/, 'only the catalogue sheet closes on a scrim tap');
+    assert.match(pane, /if \(event\.isComposing \|\| event\.keyCode === 229\) return;/, 'Enter / Escape wait for the IME');
+    // The detail keeps the key step's description line and the key editor.
+    assert.ok(detail.includes('仅保存在本机，不随对话发送。供应商之间 Key 分开记忆。'),
         'the key privacy description is carried over');
+    assert.match(detail, /v-for="row in pane\.modelRows"/, 'the model card lists the pool entries');
+    assert.match(detail, /@change="pane\.togglePoolEntry\(pane\.detail\.id, row\.id\)"/, 'the row switch toggles the pool entry');
+    assert.match(detail, /@click="pane\.openAddModel\(\)"/, 'the model card opens the add-model sheet');
+    assert.match(detail, /@click="pane\.openEdit\(row\.id\)"/, 'the pencil opens the edit sheet');
+    assert.match(pane, /@click="pane\.toggleCatalog\(row\.id\)"/, 'catalogue rows toggle pool membership');
+    assert.match(pane, /@keydown="onSheetKey\(\$event, pane\.submitManual\)"/, 'a typed-in model name adds on Enter');
+});
+
+test('the Android back key unwinds the pane before leaving the page', async () => {
+    // The pane registers its layers (menu → sheet → phone drill-in) through
+    // modules/page-overlay.mjs while the page is mounted.
+    const pageOverlay = await read('../src/modules/page-overlay.mjs');
+    assert.match(pageOverlay, /export const pageOverlayOpen = \(\) => probes\.some\(\(\[isOpen\]\) => isOpen\(\)\);/);
+    assert.match(pageOverlay, /export const closePageOverlay = \(\) => \{/, 'one press peels one layer');
+    assert.match(page, /unregisterOverlay = registerPageOverlay\(\[/, 'the page registers its overlay probe on mount');
+    assert.match(page, /onBeforeUnmount\(\(\) => unregisterOverlay\(\)\);/, 'and unregisters it on unmount');
+    // Root stack: the page probes sit ahead of every root overlay (only the
+    // global confirm dialog outranks them).
+    assert.match(app, /\[\(\) => pageOverlayOpen\(\), \(\) => closePageOverlay\(\)\],/,
+        'app.mjs consults the page probes');
+    assert.ok(app.indexOf('[() => pageOverlayOpen()') < app.indexOf('[() => showModelSelector.value'),
+        'a page sheet closes before the root model selector is considered');
 });
 
 test('the service status section auto-probes on page entry', () => {
