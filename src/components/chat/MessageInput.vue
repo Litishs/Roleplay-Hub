@@ -176,8 +176,11 @@
                                             d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
                                     </svg>
                                 </button>
-                                <model-picker-popover></model-picker-popover>
                             </div>
+                            <!-- The popover anchors to the whole strip (its nearest positioned
+                                 ancestor): right-0 from the button's own wrapper pushed the
+                                 panel past the left edge on narrow screens (2026-12-27). -->
+                            <model-picker-popover></model-picker-popover>
                             <!-- 对话设置（2026-12-27 从聊天顶栏挪入工具条，排序在「选择模型」后）：
                                  温度 / 流式 / 沉浸 / 最新用量 / 文风过滤 / 状态栏坞。 -->
                             <chat-params-button></chat-params-button>

@@ -14,9 +14,12 @@
         leave-to-class="opacity-0 translate-y-2 scale-95">
         <div v-if="picker.open"
             class="absolute bottom-full right-0 mb-14 z-50 pointer-events-auto transform-gpu origin-bottom-right mp-pop-anchor">
-            <!-- The panel cannot carry a blur: it sits inside the composer dock, an
-                 already composited backdrop-filter layer (2026-11-26). It uses the
-                 dedicated opaque surface instead. -->
+            <!-- Anchored to the whole tool strip (MessageInput re-parented it,
+                 2026-12-27): right-0 here is the strip's right edge, so the
+                 panel always fits the viewport leftward. It cannot carry a
+                 blur: it sits inside the composer dock, an already composited
+                 backdrop-filter layer (2026-11-26). It uses the dedicated
+                 opaque surface instead. -->
             <div @click.stop class="mp-pop quick-popover-surface border border-gray-200 shadow-xl ring-1 ring-black/5"
                 role="dialog" aria-label="选择模型">
 

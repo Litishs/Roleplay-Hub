@@ -211,6 +211,9 @@ test('the composer tool strip hosts the fixed button order, the top bar hosts �
     assert.ok(sendImage > -1 && instruction > sendImage && context > instruction && branch > context
         && modelPicker > branch && chatParams > modelPicker, 'the tool strip keeps the fixed order');
     assert.ok(at('aria-label="状态栏坞"') > chatParams, 'the dock entry trails the fixed order');
+    // The popover anchors to the whole strip, not the button's wrapper: on
+    // narrow screens the wrapper's right edge left-clipped the panel.
+    assert.match(composer, /<\/div>\s*\n\s*<!-- The popover anchors to the whole strip[\s\S]*?-->\s*\n\s*<model-picker-popover><\/model-picker-popover>/);
     // 自动生图 left the strip for the chat top bar (its comment mentions the
     // move; the button itself must be gone).
     assert.doesNotMatch(composer, /toggleAutoImageGen/, 'the strip no longer hosts 自动生图');
