@@ -69,6 +69,7 @@ import * as RPHMemoryProfile from './memory-profile.mjs';
 import { MIGRATION_NOTICE_KEY, adoptionStats, formatMigrationStatus, hasLegacyContent, scopeMigrationStatus } from './memory-migration.mjs';
 import { VIEW_DEFAULTS, buildMemoryRecall, buildMemoryView } from './memory-view.mjs';
 import { DETAIL_TIER_IDS, DETAIL_TIER_LABELS, applyDetailTier } from './memory-detail-levels.mjs';
+import { CONTEXT_SOFT_TRIGGER_RATIO } from './context-capacity.mjs';
 import {
     ensureCacheAdaptiveState,
     streakFor
@@ -176,6 +177,7 @@ import { useActiveTools } from '../composables/useActiveTools.mjs';
 import { useDataLoader } from '../composables/useDataLoader.mjs';
 import { useSpecialRules } from '../composables/useSpecialRules.mjs';
 import { useRollingSummary } from '../composables/useRollingSummary.mjs';
+import { useCapacityUpgradeBanner } from '../composables/useCapacityUpgradeBanner.mjs';
 import { useRegexPipeline } from '../composables/useRegexPipeline.mjs';
 import { useStoryBranching } from '../composables/useStoryBranching.mjs';
 import { useDiagnosticsExport } from '../composables/useDiagnosticsExport.mjs';
@@ -1014,16 +1016,10 @@ const __app = createApp({
 
         const {
             MAX_CONTEXT_SIZE,
-            CONTEXT_TOKEN_BUDGET_DEFAULT,
-            CONTEXT_TOKEN_BUDGET_MIN,
-            CONTEXT_TOKEN_BUDGET_MAX,
             DEFAULT_API_PROVIDER_ID,
             settings,
-            getContextTokenBudget,
-            isContextBudgetAuto,
-            getMaxOutputTokens,
-            getWorldInfoTokenBudget,
-            isWorldInfoBudgetAuto
+            getContextCapacity,
+            getMaxOutputTokens
         } = settingsState;
 
 
@@ -5573,7 +5569,7 @@ const __app = createApp({
             makeId: generateUUID
         });
 
-        const { runRollingSummaryCheck } = useRollingSummary({
+        const { runRollingSummaryCheck, requestPressureCompaction, maybeIdlePressureCompaction } = useRollingSummary({
             currentCharacter,
             chatHistory,
             memorySettings,
@@ -5581,7 +5577,12 @@ const __app = createApp({
             buildConversationTurnSnapshot,
             reconcileMemory: memoryReconciler.reconcile,
             // P0-3: throttled toast + journal for silent reconcile failures.
-            reportReconcileResult: createMemoryReconcileReporter({ showToast })
+            reportReconcileResult: createMemoryReconcileReporter({ showToast }),
+            // Capacity era (plan v2 §4.4): the squeeze floor + the hooks the
+            // idle / model-switch predictions need.
+            pressureKeepFloors: MIN_CONTEXT_FLOORS,
+            getContextCapacity,
+            getMaxOutputTokens
         });
         const abortRollingSummary = () => {
             if (_summaryAbortController) {
@@ -6493,9 +6494,10 @@ const __app = createApp({
             // world info / context assembly
             worldInfo,
             worldInfoSettings,
-            getWorldInfoTokenBudget,
-            getContextTokenBudget,
+            getContextCapacity,
             MIN_CONTEXT_FLOORS,
+            requestPressureCompaction,
+            maybeIdlePressureCompaction,
             buildConversationTurnSnapshot,
             postprocessContextMessages,
             getPostprocessedChatMessages,
@@ -7807,23 +7809,13 @@ const __app = createApp({
             // 每次启动时强制重置温度为 1.0
             settings.temperature = 1.0;
 
-            // 上下文 token 预算钳制（P0）
-            const budgetValue = Number(settings.contextTokenBudget);
-            settings.contextTokenBudget = Number.isFinite(budgetValue) && budgetValue > 0
-                ? Math.max(CONTEXT_TOKEN_BUDGET_MIN, Math.min(CONTEXT_TOKEN_BUDGET_MAX, Math.round(budgetValue)))
-                : CONTEXT_TOKEN_BUDGET_DEFAULT;
-
-            // 输出长度上限钳制（P7）
+            // 输出长度上限钳制（P7）。上下文容量时代（方案 v2）：旧的
+            // contextTokenBudget / worldInfoTokenBudget 启动钳制已随预算设置
+            // 一并移除——存储里的旧值停读不删，容量解析在 context-capacity.mjs。
             const maxOutputValue = Number(settings.maxOutputTokens);
             settings.maxOutputTokens = Number.isFinite(maxOutputValue) && maxOutputValue > 0
                 ? Math.max(256, Math.min(8192, Math.round(maxOutputValue)))
                 : 4096;
-
-            // 世界书 token 预算钳制（P4，0=不限）
-            const worldInfoBudgetValue = Number(settings.worldInfoTokenBudget);
-            settings.worldInfoTokenBudget = Number.isFinite(worldInfoBudgetValue) && worldInfoBudgetValue > 0
-                ? Math.max(0, Math.min(16000, Math.round(worldInfoBudgetValue)))
-                : 4000;
 
             // --- Restore Default API Settings if enabled ---
             // Cleanup legacy API mode settings
@@ -8329,24 +8321,31 @@ const __app = createApp({
             name: DETAIL_TIER_LABELS[id].name,
             description: DETAIL_TIER_LABELS[id].description
         }));
-        // M5-D1: the budget row shows the EFFECTIVE value (inferred when the
-        // provider reported a window and the user has not overridden) with an
-        // 「自动」 badge; dragging the slider flips the manual flag.
-        const effectiveContextTokenBudget = computed(() => getContextTokenBudget());
-        const contextBudgetIsAuto = computed(() => isContextBudgetAuto());
-        const markContextBudgetManual = () => { settings.contextTokenBudgetManual = true; };
+        // Capacity era (plan v2): the panel budget rows are gone; the
+        // effective capacity + its source badge feed the composer ring and
+        // the provider pane.
+        const effectiveContextCapacity = computed(() => getContextCapacity().tokens);
+        const contextCapacitySource = computed(() => getContextCapacity().source);
+        // Model-switch trigger (plan v2 §4.4): new capacity under the live
+        // history → compact in the background now, not on the next send.
+        watch([() => settings.chatProviderId, () => settings.model], () => {
+            const latest = latestMainTokenUsage.value;
+            if (latest && Number(latest.inputTokens) + getMaxOutputTokens() > getContextCapacity().tokens * CONTEXT_SOFT_TRIGGER_RATIO) {
+                requestPressureCompaction({ reason: 'model-switch' }).catch(() => {});
+            }
+        });
         // M5-D2: the panel's cache-adaptive row reads the current chat
         // provider's streak; the toggle binds cacheAdaptiveState.enabled.
         const cacheAdaptiveStreak = computed(() => {
             const state = ensureCacheAdaptiveState(settings);
             return streakFor(state, String(settings.chatProviderId || settings.apiProviderId || ''));
         });
-        // M5-C2: the WorldInfoPanel budget row mirrors the MemoryPanel one —
-        // effective value + auto badge, slider drag exits auto.
-        const effectiveWorldInfoTokenBudget = computed(() => getWorldInfoTokenBudget());
-        const worldInfoBudgetIsAuto = computed(() => isWorldInfoBudgetAuto());
-        const markWorldInfoBudgetManual = () => { settings.worldInfoTokenBudgetManual = true; };
         const keepFloorsSliderMin = computed(() => MEMORY_KEEP_FLOORS_MIN);
+        // One-time capacity upgrade banner (plan v2 §七), legacy installs only.
+        const {
+            upgradeBannerVisible, upgradeBannerCapacityLabel, upgradeBannerManualNote,
+            dismissUpgradeBanner, openCapacitySettings
+        } = useCapacityUpgradeBanner({ settings, currentView, getContextCapacity });
         const keepFloorsSliderMax = computed(() => MEMORY_KEEP_FLOORS_MAX);
         // M5-C1: the keepFloors / summaryBatchSize slider computeds are gone —
         // the panel's detail-tier selector writes through via applyDetailTier,
@@ -8411,8 +8410,9 @@ const __app = createApp({
             memoryGraphView, setMemoryGraphView,
             activeKeepFloors, keepFloorsSliderMin, keepFloorsSliderMax,
             applyMemoryDetailTier, memoryDetailTierOptions,
-            effectiveContextTokenBudget, contextBudgetIsAuto, markContextBudgetManual,
-            effectiveWorldInfoTokenBudget, worldInfoBudgetIsAuto, markWorldInfoBudgetManual,
+            effectiveContextCapacity, contextCapacitySource,
+            upgradeBannerVisible, upgradeBannerCapacityLabel, upgradeBannerManualNote,
+            dismissUpgradeBanner, openCapacitySettings,
             cacheAdaptiveStreak,
             // 滑块值映射：4-10 为变量分析消息层数。
             uiTemplateAnalysisDepthSlider: computed({

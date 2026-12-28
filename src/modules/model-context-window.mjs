@@ -1,14 +1,16 @@
-// model-context-window — infer a model's context window and derive the
-// context-token budget from it (steward M5-D1).
+// model-context-window — infer a model's context window from /models
+// payloads (steward M5-D1, capacity era: plan 上下文容量与软阈值方案 v2).
 //
 // OpenAI-compatible /models payloads increasingly carry window metadata
 // (DeepSeek: context_window + max_output_tokens; OpenRouter: context_length;
 // some gateways: max_context_tokens / max_input_tokens). The fetch layer
 // records whatever a provider reports into settings.modelContextWindows
-// ("providerId|model" → {contextWindow, maxOutputTokens}); the budget getter
-// then derives a per-model ceiling instead of the flat default. A user who
-// moves the budget slider sets the manual flag and exits auto mode until the
-// flag is cleared.
+// ("providerId|model" → {contextWindow, maxOutputTokens}); the capacity
+// getter (src/modules/context-capacity.mjs) then prefers the sanitized probe
+// over the manual override table and the 256K default. The old budget
+// derivation (deriveContextBudget / deriveWorldInfoBudget, 8K–64K clamp)
+// was removed with the budget setting — this module now only infers and
+// caches what providers report.
 //
 // Everything here is pure: no fetches, no reactivity, fully table-testable.
 //
@@ -64,32 +66,6 @@ export function inferContextWindow(modelEntry) {
  */
 export function inferMaxOutputTokens(modelEntry) {
     return firstPositive(modelEntry, MAX_OUTPUT_FIELDS);
-}
-
-export const CONTEXT_BUDGET_MIN = 8000;
-export const CONTEXT_BUDGET_MAX = 64000;
-export const CONTEXT_BUDGET_HEADROOM = 2000; // window − output − headroom
-
-/**
- * Derive the context budget from a window. The output ceiling defaults to
- * 4096 (the app's default maxOutputTokens) when the payload lacks one; the
- * remainder minus headroom is clamped into the app-wide budget range.
- *
- * The floor wins over the window: below about 14k tokens of window the result
- * is more than the window can hold (tests/model-context-window-contract.test.mjs
- * pins 9000 -> 8000). That is the agreed range rather than an oversight; a
- * manual budget takes priority over the derived one and is the way out.
- *
- * @param {unknown} contextWindow
- * @param {unknown} [maxOutputTokens]
- * @returns {number|null} null when contextWindow is not a positive number.
- */
-export function deriveContextBudget(contextWindow, maxOutputTokens) {
-    const window = positiveNumber(contextWindow);
-    if (window === null) return null;
-    const output = positiveNumber(maxOutputTokens) ?? 4096;
-    const raw = window - output - CONTEXT_BUDGET_HEADROOM;
-    return Math.max(CONTEXT_BUDGET_MIN, Math.min(CONTEXT_BUDGET_MAX, Math.round(raw)));
 }
 
 /** "providerId|model" cache key for settings.modelContextWindows.
@@ -156,9 +132,10 @@ export function recordModelWindows(cache, providerId, modelEntries) {
 }
 
 /**
- * The auto budget for the current chat model, or 0 when nothing is known
- * (caller falls back to the manual/default path). Unknown provider or model
- * simply misses the cache.
+ * The sanitized probe window for the current chat model, or 0 when nothing
+ * usable is cached (caller falls through to the manual/default path). The
+ * sanity check lives in context-capacity; this helper keeps returning the
+ * raw positive window for callers that want the reported number.
  *
  * @param {unknown} modelContextWindows settings.modelContextWindows.
  * @param {unknown} providerId
@@ -169,28 +146,9 @@ export function resolveAutoContextBudget(modelContextWindows, providerId, model)
     if (!modelContextWindows || typeof modelContextWindows !== 'object') return 0;
     const record = /** @type {Partial<ModelContextWindows>} */ (modelContextWindows)[modelWindowCacheKey(providerId, model)];
     if (!record || typeof record !== 'object') return 0;
-    return deriveContextBudget(record.contextWindow, record.maxOutputTokens) ?? 0;
-}
-
-// M5-C2: the world-info budget rides the same automation family. 15% of the
-// effective context budget, clamped into its own tighter range; 0 (the
-// context-unlimited sentinel) yields null so the caller falls through to the
-// stored value instead of forcing the floor.
-export const WORLD_INFO_BUDGET_MIN = 800;
-export const WORLD_INFO_BUDGET_MAX = 6000;
-export const WORLD_INFO_BUDGET_SHARE = 0.15;
-
-/**
- * @param {unknown} contextBudget The effective context budget; 0 (the
- *     context-unlimited sentinel) and non-positive values yield null.
- * @returns {number|null} null → the caller falls through to the stored value.
- */
-export function deriveWorldInfoBudget(contextBudget) {
-    const budget = Number(contextBudget);
-    if (!Number.isFinite(budget) || budget <= 0) return null;
-    return Math.max(WORLD_INFO_BUDGET_MIN, Math.min(WORLD_INFO_BUDGET_MAX, Math.round(budget * WORLD_INFO_BUDGET_SHARE)));
+    return positiveNumber(record.contextWindow) ?? 0;
 }
 
 // globalThis bridge (§2.1): diagnostics can inspect what a provider reported.
-globalThis.RPHModelContextWindow = { inferContextWindow, inferMaxOutputTokens, deriveContextBudget, resolveAutoContextBudget };
+globalThis.RPHModelContextWindow = { inferContextWindow, inferMaxOutputTokens, resolveAutoContextBudget };
 if (typeof window !== 'undefined') window.RPHModelContextWindow = globalThis.RPHModelContextWindow;

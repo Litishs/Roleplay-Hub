@@ -69,7 +69,10 @@ test('swipe gesture: intent lock, single-open row, click guard', () => {
     assert.match(list, /const onListScroll = \(\) => \{ if \(openRowKey\.value\) closeSwipeRow\(\); \}/, '滚动关闭已开行');
     assert.match(list, /if \(swipeClickGuardKey\.value === rowKey\(item\)\) \{\s*swipeClickGuardKey\.value = null;\s*return;\s*\}/, '滑动后的 click 不进会话');
     assert.match(list, /if \(openRowKey\.value === rowKey\(item\)\) \{\s*closeSwipeRow\(\);\s*return;\s*\}/, '点已开行=收起');
-    assert.match(list, /if \(props\.compact\) return;/, '宽屏紧凑侧列不启手势');
+    // 2026-12-28: the compact wide-screen side column (the one gesture-free
+    // surface) is gone — the list renders only as home, so the guard that
+    // disabled gestures there must stay removed too.
+    assert.doesNotMatch(list, /props\.compact/, '紧凑侧列已删，手势守卫一并退役');
     assert.match(list, /SWIPE_OPEN_END \+ \(next - SWIPE_OPEN_END\) \* 0\.2/, '越界橡皮筋');
     assert.match(list, /openRowSide\.value = 'end';[\s\S]{0,140}openRowSide\.value = 'start';/, '按最终位移落位');
     // 2026-12-10 真机报告「拖一下就复原」：横向拖动被原生滚动抢走并

@@ -121,7 +121,11 @@ test('the stage-2 controls live in the composer menu and the top-bar panel; the 
   assert.match(messageInput, /usage-info-ring-fill/);
   assert.match(messageInput, /formatTokensPerSecond/);
   assert.match(messageInput, /formatUsagePercent/);
-  assert.match(messageInput, /buildUsageInfo\(\s*toValue\(ctx\?\.tokenUsageHistory\),\s*scopeId,\s*toValue\(ctx\?\.effectiveContextTokenBudget\),/);
+  assert.match(messageInput, /buildUsageInfo\(\s*toValue\(ctx\?\.tokenUsageHistory\),\s*scopeId,\s*toValue\(ctx\?\.effectiveContextCapacity\),/);
+  // Capacity era (plan v2 §5): the ring numerator adds the output reservation
+  // and the 80% soft trigger line renders as a tick on the ring.
+  assert.match(messageInput, /toValue\(ctx\?\.effectiveContextCapacity\),\s*\n\s*Number\(ctx\?\.settings\?\.maxOutputTokens\)/);
+  assert.match(messageInput, /usage-info-ring-mark/);
 });
 
 test('immersive-mode toggle re-reveals bubbles whose reveal class was wiped', async () => {

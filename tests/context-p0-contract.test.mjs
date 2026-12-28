@@ -36,76 +36,27 @@ const mkEntry = ({ comment, content, keys = [], constant = false, order = 0 }) =
 // Deterministic token counting: 1 token per char.
 const estimateTokens = (text) => String(text || '').length;
 
-const runScan = (entries, contents, budget, requestDiagnostic = null) => buildWorldInfoScan({
+const runScan = (entries, contents, requestDiagnostic = null) => buildWorldInfoScan({
     entries: entries.filter(e => e.enabled !== false),
     worldInfoSettings: { scanDepth: 2, maxDepth: 0 },
     postprocessedChatContents: contents,
-    getWorldInfoTokenBudget: () => budget,
-    estimateTokens,
     requestDiagnostic
 });
 
-// --- P0-2: budget priority ------------------------------------------------
+// --- D1 (plan v2): the standalone WI budget is gone -------------------------
 
-test('world info budget keeps triggered entries before non-forced constants', () => {
-    // 5 triggered entries (20 tokens each; T5 has the highest order) + 2
-    // constants (40 each; C2 has the higher order). Budget 100: forced pair
-    // (T5 + C2) = 60, then T4 + T3 fit exactly. The non-forced constant C1
-    // and the lowest-priority triggered T2/T1 are cut.
+test('world info scan keeps every deduped entry (no standalone budget)', () => {
+    // Capacity era: the scan injects all surviving entries; yielding under
+    // pressure is the context governor's job (tests/context-governor.test.mjs).
     const triggered = [5, 4, 3, 2, 1].map(order => mkEntry({
-        comment: `T${order}`, content: 'x'.repeat(20), keys: ['kw'], order
+        comment: 'T' + order, content: 'x'.repeat(20), keys: ['kw'], order
     }));
     const constants = [1, 2].map(order => mkEntry({
-        comment: `C${order}`, content: 'y'.repeat(40), constant: true, order
+        comment: 'C' + order, content: 'y'.repeat(40), constant: true, order
     }));
-    const contents = ['kw', 'noise'];
-    const stage = runScan([...triggered, ...constants], contents, 100);
-
-    const kept = stage.budgetedEntries.map(e => e.comment);
-    // Triggered entries beyond the forced pair survive while the non-forced
-    // constant is cut — under the old constants-first rule C1 would have
-    // survived instead of T4/T3.
-    assert.ok(kept.includes('T4') && kept.includes('T3'), `triggered beyond the forced pair must survive: ${kept}`);
-    assert.ok(!kept.includes('C1'), `non-forced constant must drop before triggered entries: ${kept}`);
-    assert.ok(kept.includes('T5') && kept.includes('C2'), 'forced pair (top triggered + top constant) always survives');
-
-    const dropped = stage.droppedEntries.map(e => e.comment).sort();
-    assert.deepEqual(dropped, ['C1', 'T1', 'T2'], `dropped set: ${dropped}`);
-    const selected = new Set(stage.budgetedEntries);
-    assert.equal(stage.droppedEntries.length + stage.budgetedEntries.length, 7);
-    assert.equal(stage.droppedEntries.every(entry => !selected.has(entry)), true);
-});
-
-test('world info budget guarantees one top constant and one top triggered entry', () => {
-    const entries = [
-        mkEntry({ comment: 'T', content: 'x'.repeat(20), keys: ['kw'] }),
-        mkEntry({ comment: 'C', content: 'y'.repeat(40), constant: true })
-    ];
-    const stage = runScan(entries, ['kw'], 5);
-    assert.deepEqual(stage.budgetedEntries.map(e => e.comment).sort(), ['C', 'T']);
-    assert.equal(stage.droppedEntries.length, 0);
-});
-
-test('world info budget 0 (unlimited) drops nothing', () => {
-    const entries = [
-        mkEntry({ comment: 'T', content: 'x'.repeat(20), keys: ['kw'] }),
-        mkEntry({ comment: 'C', content: 'y'.repeat(40), constant: true })
-    ];
-    const stage = runScan(entries, ['kw'], 0);
-    assert.equal(stage.budgetedEntries.length, 2);
-    assert.equal(stage.droppedEntries.length, 0);
-});
-
-test('world info scan journal carries the dropped count', () => {
-    let event = null;
-    const requestDiagnostic = { behavior: (e) => { event = e; } };
-    const entries = [
-        mkEntry({ comment: 'T', content: 'x'.repeat(20), keys: ['kw'] }),
-        mkEntry({ comment: 'C', content: 'y'.repeat(40), constant: true })
-    ];
-    runScan(entries, ['kw'], 5, requestDiagnostic);
-    assert.equal(event.name, 'world_info_scan');
-    assert.equal(event.meta.dropped, '0');
+    const stage = runScan([...triggered, ...constants], ['kw', 'noise']);
+    assert.equal(stage.budgetedEntries.length, 7, 'every deduped entry is kept');
+    assert.equal(stage.droppedEntries.length, 0, 'nothing is dropped at scan time');
 });
 
 // --- P0-2: context viewer surfaces budget cuts ------------------------------
@@ -266,7 +217,7 @@ test('app.mjs: rolling summary wiring carries the failure reporter', async () =>
 test('useMessageSender: dropped entries flow into the context viewer snapshot', async () => {
     const source = await read('../src/composables/useMessageSender.mjs');
     assert.ok(
-        source.includes('const { budgetedEntries, droppedEntries, wiGroups } = worldInfoStage;'),
+        source.includes('let { budgetedEntries, droppedEntries, wiGroups } = worldInfoStage;'),
         'the scan stage destructure must carry droppedEntries'
     );
     const snapshotSource = await read('../src/composables/send-pipeline/context-viewer-snapshot.mjs');

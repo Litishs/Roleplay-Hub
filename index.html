@@ -150,15 +150,37 @@
                     <conversation-list></conversation-list>
                 </div>
 
-                <!-- Chat View -->
+                <!-- Chat View. Wide screens cap at two columns (sidebar + one
+                     content pane): the conversation list is the home view, and
+                     the chat replaces it entirely instead of sitting beside it. -->
                 <div v-show="currentView === 'chat' || pageOriginHold.includes('chat')" class="chat-view-root chat-shell flex h-full relative" data-page-view="chat" :class="pageEnterFxClass('chat')">
-                    <!-- Wide screens keep the conversation list beside the chat so
-                         switching characters does not require going back first. -->
-                    <aside v-show="!isChatFullscreen"
-                        class="chat-dual-pane hidden md:flex w-72 flex-shrink-0 flex-col border-r border-gray-200">
-                        <conversation-list compact></conversation-list>
-                    </aside>
                     <div class="chat-pane flex flex-col h-full flex-1 min-w-0 relative">
+
+                    <!-- Capacity upgrade banner (plan v2 §七): one-time notice
+                         for legacy installs after the budget→capacity switch. -->
+                    <div v-if="upgradeBannerVisible"
+                        class="absolute top-14 left-3 right-3 z-20 bg-white/95 border border-primary-200 rounded-2xl shadow-lg p-3.5 pointer-events-auto"
+                        role="status">
+                        <div class="flex items-start gap-2.5">
+                            <svg class="w-5 h-5 text-primary-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-sm font-bold text-gray-800">上下文预算已升级为「上下文容量」</p>
+                                <p class="text-xs text-gray-600 mt-1 leading-relaxed">
+                                    容量 = 模型总窗口（输入 + 输出）。当前生效：<span class="font-mono text-primary-600">{{ upgradeBannerCapacityLabel }}</span>。80% 起自动收缩，不确定时请按模型规格校对。
+                                    <span v-if="upgradeBannerManualNote">你之前设置的手动预算不再生效。</span>
+                                </p>
+                                <div class="flex items-center gap-2 mt-2">
+                                    <button type="button" @click="openCapacitySettings"
+                                        class="text-xs font-bold text-white bg-primary-600 hover:bg-primary-700 rounded-lg px-3 py-1.5 transition-colors">校对容量</button>
+                                    <button type="button" @click="dismissUpgradeBanner"
+                                        class="text-xs font-medium text-gray-500 hover:text-gray-700 rounded-lg px-3 py-1.5 transition-colors">知道了</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
 
                     <character-info></character-info>
 
@@ -171,8 +193,11 @@
                         <!-- 实际内容容器 -->
                         <div class="relative h-12 flex items-center justify-between px-4 pointer-events-auto">
                             <div class="flex items-center min-w-0">
+                                <!-- Visible on every viewport: with the side list
+                                     gone, wide screens need the same way back to
+                                     the conversation list as phones. -->
                                 <button v-if="!isChatFullscreen" @click="goBack" aria-label="返回"
-                                    class="md:hidden mr-3 text-white/80 hover:text-white transition-colors flex-shrink-0 p-2.5 -m-2.5">
+                                    class="mr-3 text-white/80 hover:text-white transition-colors flex-shrink-0 p-2.5 -m-2.5">
                                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
                                     </svg>

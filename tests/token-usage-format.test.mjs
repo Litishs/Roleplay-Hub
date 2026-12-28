@@ -314,15 +314,15 @@ test('buildUsageInfo sums the open conversation and reads the latest chat reply'
         { type: 'memory', scopeId: 'char-1', timestamp: 400, inputTokens: 200, outputTokens: 0, cacheReadTokens: 0, tokensPerSecond: null },
         { type: 'chat', scopeId: 'char-2', timestamp: 500, inputTokens: 9999, outputTokens: 9999, cacheReadTokens: 9999, tokensPerSecond: 99 }
     ];
-    const info = buildUsageInfo(records, 'char-1', 8000, 'Alice');
+    const info = buildUsageInfo(records, 'char-1', 8000, 4096, 'Alice');
     assert.equal(info.requestCount, 3, 'other conversations are not counted');
     assert.equal(info.totalTokens, 2000, 'input + output across all three requests');
     assert.equal(info.cacheReadTokens, 400);
     assert.equal(info.cacheHitPercent, 23.5, '400 / 1700 input tokens');
     assert.equal(info.tokensPerSecond, 42.5, 'speed comes from the newest chat reply');
     assert.equal(info.contextTokens, 500, 'context capacity is the latest chat prompt size');
-    assert.equal(info.contextBudget, 8000);
-    assert.equal(info.contextPercent, 6, '500 / 8000 rounded to 6%');
+    assert.equal(info.contextCapacity, 8000);
+    assert.equal(info.contextPercent, 57, '(500 + 4096) / 8000 rounded to 57%');
 });
 
 test('buildUsageInfo falls back to the character name for legacy records and hides unknown figures', () => {
@@ -330,23 +330,23 @@ test('buildUsageInfo falls back to the character name for legacy records and hid
         { type: 'chat', characterName: 'Alice', timestamp: 10, inputTokens: 10, outputTokens: 5 },
         { type: 'chat', characterName: 'Bob', timestamp: 20, inputTokens: 90, outputTokens: 0 }
     ];
-    const info = buildUsageInfo(legacy, 'char-1', 0, 'Alice');
+    const info = buildUsageInfo(legacy, 'char-1', 0, 0, 'Alice');
     assert.equal(info.requestCount, 1, 'a legacy record without scopeId matches by character name');
     assert.equal(info.totalTokens, 15);
     assert.equal(info.cacheHitPercent, null, 'no cache reports');
     assert.equal(info.tokensPerSecond, null, 'no speed recorded');
-    assert.equal(info.contextPercent, null, 'unknown budget hides the context ring');
-    assert.equal(info.contextBudget, 0);
+    assert.equal(info.contextPercent, null, 'unknown capacity hides the context ring');
+    assert.equal(info.contextCapacity, 0);
     // An empty scope and no name matches nothing (no accidental cross-session sums).
-    assert.equal(buildUsageInfo(legacy, '', 8000, '').requestCount, 0);
-    assert.equal(buildUsageInfo(null, 'char-1', 8000, 'Alice').totalTokens, 0);
+    assert.equal(buildUsageInfo(legacy, '', 8000, 0, '').requestCount, 0);
+    assert.equal(buildUsageInfo(null, 'char-1', 8000, 0, 'Alice').totalTokens, 0);
 });
 
 test('buildUsageInfo caps the context ring at 100% and accepts a branch scope id', () => {
     const records = [
         { type: 'chat', scopeId: 'char-1__branch__b1', timestamp: 1, inputTokens: 12000, outputTokens: 10, cacheReadTokens: 0 }
     ];
-    const info = buildUsageInfo(records, 'char-1__branch__b1', 8000, 'Alice');
+    const info = buildUsageInfo(records, 'char-1__branch__b1', 8000, 0, 'Alice');
     assert.equal(info.contextPercent, 100);
 });
 

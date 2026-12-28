@@ -513,6 +513,10 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // minus the old flat-page spacing). styles.css 7717 → 8327.
 // 2026-12-28 用量信息 bar: speed / tokens + cache pill / context ring styles
 // for the refreshed composer bar (+31). styles.css 8327 → 8358.
+// 2026-12-28 capacity era (plan v2): the sender gained the governor gate
+// (assemble closure + WI yield + pressure-compaction wait + hard-boundary
+// refusal + provider window-error guidance + idle prediction hook). The
+// cap follows the measured size; app.mjs stayed at its low water mark.
 // 2026-12-28 用量信息 floats above the input island: absolute positioning
 // (bottom: 100%, centered, transparent) so toggling it never changes the
 // composer height (+11). styles.css 8358 → 8369.
@@ -522,7 +526,7 @@ const APPROVED_APP_MJS_BUMPS = [];
 const BUDGETS = [
     ['src/modules/app.mjs', 9019],
     ['assets/css/styles.css', 8369],
-    ['src/composables/useMessageSender.mjs', 901],
+    ['src/composables/useMessageSender.mjs', 1042],
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
     ['src/modules/request-diagnostics.mjs', 1174],
@@ -557,7 +561,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 9019],
         ['assets/css/styles.css', 8369],
-        ['src/composables/useMessageSender.mjs', 901],
+        ['src/composables/useMessageSender.mjs', 1042],
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],
         ['src/modules/request-diagnostics.mjs', 1174],

@@ -138,7 +138,10 @@ test('send path yields to the UI and defers the context-viewer snapshot', async 
     // sender (setTimeout 0) and the stage writes the two viewer refs.
     const stage = await read('src/composables/send-pipeline/context-viewer-snapshot.mjs');
     assert.match(sender, /import \{[^}]*yieldToUi[^}]*\} from '\.\.\/modules\/utils\.mjs'/);
-    assert.match(sender, /await yieldToUi\(\);\s*\n[\s\S]{0,600}buildWorldInfoScan\(\{/,
+    // 2026-12-28 (capacity era): the gap grew past 600 chars — the scan stage
+    // comment plus the postprocessed-history block now sit between the paint
+    // yield and the scan call. Window widened; the ordering itself is unchanged.
+    assert.match(sender, /await yieldToUi\(\);\s*\n[\s\S]{0,1200}buildWorldInfoScan\(\{/,
         'yieldToUi must run before the world-info scan stage');
     assert.match(sender, /const buildContextViewerSnapshot = \(\) => buildContextViewerSnapshotStage\(/);
     assert.match(sender, /setTimeout\(buildContextViewerSnapshot, 0\)/,

@@ -1,18 +1,21 @@
-// M5-D1 contract: model-window inference and the derived context budget.
+// Capacity era (plan 上下文容量与软阈值方案 v2): model-window inference and
+// the probe cache.
 //
 // Locks the field-name tables (against the four payload shapes seen in the
-// wild), the budget derivation clamp, the manual-override priority, and the
-// wiring: the fetch site records windows into settings.modelContextWindows,
-// and the budget getter resolves manual > inferred > stored.
+// wild), the cache sweep overwrite-on-refetch behavior, the raw-window
+// resolver, and the wiring: the fetch site records windows into
+// settings.modelContextWindows and the settings getter resolves the
+// capacity through context-capacity (manual > sanitized probe > default).
+// The old budget derivation (deriveContextBudget / deriveWorldInfoBudget,
+// 8K–64K clamp) is gone — pure capacity math lives in
+// tests/context-capacity.test.mjs.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-    CONTEXT_BUDGET_MAX,
     inferContextWindow,
     inferMaxOutputTokens,
-    deriveContextBudget,
     modelWindowCacheKey,
     extractWindowRecord,
     recordModelWindows,
@@ -45,20 +48,6 @@ test('inferMaxOutputTokens reads output-cap fields only (max_tokens ignored as a
     assert.equal(inferMaxOutputTokens(null), null);
 });
 
-test('deriveContextBudget clamps the remainder into the app-wide range', () => {
-    // DeepSeek-flash: 1048576 − 393216 − 2000 → far over the cap → 64000
-    assert.equal(deriveContextBudget(1048576, 393216), CONTEXT_BUDGET_MAX);
-    // mid-size model: 131072 − 8192 − 2000 = 120880 → capped
-    assert.equal(deriveContextBudget(131072, 8192), CONTEXT_BUDGET_MAX);
-    // small model: 32768 − 4096 − 2000 = 26672 (in range)
-    assert.equal(deriveContextBudget(32768), 26672);
-    // tiny window floors at the minimum
-    assert.equal(deriveContextBudget(9000, 4096), 8000);
-    // no window → null (caller falls back)
-    assert.equal(deriveContextBudget(null), null);
-    assert.equal(deriveContextBudget(undefined, undefined), null);
-});
-
 test('cache: keys, record extraction and the sweep overwrite on re-fetch', () => {
     assert.equal(modelWindowCacheKey('custom', 'deepseek-flash'), 'custom|deepseek-flash');
     assert.deepEqual(
@@ -84,13 +73,19 @@ test('cache: keys, record extraction and the sweep overwrite on re-fetch', () =>
     assert.equal(cache['custom|model-a'].contextWindow, 65536);
 });
 
-test('resolveAutoContextBudget: hit derives, miss returns 0', () => {
+test('resolveAutoContextBudget: hit returns the raw reported window, miss returns 0', () => {
+    // Capacity era: no clamping here — the sanity check lives in
+    // context-capacity (PROBE_SANITY_MAX), this resolver reports what the
+    // provider said so callers can distinguish raw probe vs default.
     const cache = { 'custom|deepseek-flash': { contextWindow: 1048576, maxOutputTokens: 393216 } };
-    assert.equal(resolveAutoContextBudget(cache, 'custom', 'deepseek-flash'), CONTEXT_BUDGET_MAX);
+    assert.equal(resolveAutoContextBudget(cache, 'custom', 'deepseek-flash'), 1048576);
     assert.equal(resolveAutoContextBudget(cache, 'other', 'deepseek-flash'), 0);
     assert.equal(resolveAutoContextBudget(cache, 'custom', 'unknown'), 0);
     assert.equal(resolveAutoContextBudget(null, 'custom', 'm'), 0);
     assert.equal(resolveAutoContextBudget(undefined, 'custom', 'm'), 0);
+    // garbage window values report 0, not a partial number
+    assert.equal(resolveAutoContextBudget({ 'custom|x': { contextWindow: 'abc' } }, 'custom', 'x'), 0);
+    assert.equal(resolveAutoContextBudget({ 'custom|x': { contextWindow: -5 } }, 'custom', 'x'), 0);
 });
 
 test('wiring: the fetch site sweeps windows into the settings cache', async () => {
@@ -100,73 +95,24 @@ test('wiring: the fetch site sweeps windows into the settings cache', async () =
     assert.match(modelSelection, /recordModelWindows\(settings\.modelContextWindows, resolvedId, data\.data \|\| \[\]\)/);
 });
 
-test('budget getter priority: manual slider > inference > stored value', async () => {
-    // Text assertions on useSettingsState: the manual flag short-circuits
-    // before the inference lookup, and a 0 derived value falls through to the
-    // stored clamp (0 stays "unlimited" for providers without metadata).
+test('settings wiring: the capacity getter reads overrides + windows; legacy budget fields are gone', async () => {
     const state = await readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8');
-    const getterAt = state.indexOf('const getContextTokenBudget');
-    const manualAt = state.indexOf('contextTokenBudgetManual !== true', getterAt);
-    const derivedAt = state.indexOf('resolveAutoContextBudget', getterAt);
-    const storedAt = state.indexOf('const budget = Number(settings.contextTokenBudget);', getterAt);
-    assert.ok(manualAt > -1 && derivedAt > manualAt && storedAt > derivedAt, 'manual → derived → stored order');
-
-    assert.match(state, /const isContextBudgetAuto = \(\) =>/);
-    // settings defaults carry the auto-mode fields
-    assert.match(state, /contextTokenBudgetManual: false/);
+    // The capacity getter resolves through the pure module with the chat
+    // provider fallback (chatProviderId || apiProviderId).
+    assert.match(state, /resolveContextCapacity\(\{/);
+    assert.match(state, /settings\.chatProviderId \|\| settings\.apiProviderId/);
+    // defaults carry the override table + probe cache, not the old sliders
+    assert.match(state, /modelContextCapacityOverrides: \{\}/);
     assert.match(state, /modelContextWindows: \{\}/);
+    assert.ok(!state.includes('contextTokenBudget:'), 'the stored legacy default must not come back');
+    assert.ok(!state.includes('getWorldInfoTokenBudget'), 'the WI budget getter is retired');
 });
 
-test('panel: the budget row shows the effective value with the auto badge; slider tracks it', async () => {
-    const panel = await readFile(new URL('../src/components/views/MemoryPanel.vue', import.meta.url), 'utf8');
-    assert.match(panel, /contextBudgetIsAuto/);
-    assert.match(panel, />自动</);
-    assert.match(panel, /v-model\.number="contextBudgetSlider"/);
-    assert.match(panel, /ctx\.markContextBudgetManual\(\)/);
-    // 2026-12-17 device pass: appContext injects raw computed refs; without
-    // toValue the slider get() reads Number(ref)=NaN → 0 and sits dead.
-    assert.match(panel, /toValue\(ctx\?\.contextBudgetIsAuto\)/);
-    assert.match(panel, /toValue\(ctx\?\.effectiveContextTokenBudget\)/);
-});
-
-// --- M5-C2: the world-info budget rides the same automation family ----------
-
-test('deriveWorldInfoBudget: 15% share clamped into its own range; unlimited context yields null', async () => {
-    const { deriveWorldInfoBudget, WORLD_INFO_BUDGET_MIN, WORLD_INFO_BUDGET_MAX } = await import('../src/modules/model-context-window.mjs');
-    // 26000 (historical default) × 15% = 3900
-    assert.equal(deriveWorldInfoBudget(26000), 3900);
-    // below the floor clamps up
-    assert.equal(deriveWorldInfoBudget(4000), WORLD_INFO_BUDGET_MIN);
-    // above the cap clamps down (large windows cap the context budget at 64000)
-    assert.equal(deriveWorldInfoBudget(CONTEXT_BUDGET_MAX), WORLD_INFO_BUDGET_MAX);
-    // 0 = the unlimited sentinel → no auto value (caller falls through)
-    assert.equal(deriveWorldInfoBudget(0), null);
-    assert.equal(deriveWorldInfoBudget(undefined), null);
-    assert.equal(deriveWorldInfoBudget('abc'), null);
-});
-
-test('WI budget getter priority: manual slider > auto derivation > stored value', async () => {
-    const state = await readFile(new URL('../src/composables/useSettingsState.mjs', import.meta.url), 'utf8');
-    const getterAt = state.indexOf('const getWorldInfoTokenBudget');
-    const manualAt = state.indexOf('worldInfoTokenBudgetManual !== true', getterAt);
-    const derivedAt = state.indexOf('deriveWorldInfoBudget', getterAt);
-    const storedAt = state.indexOf('const value = Number(settings.worldInfoTokenBudget);', getterAt);
-    assert.ok(manualAt > -1 && derivedAt > manualAt && storedAt > derivedAt, 'manual → derived → stored order');
-    assert.match(state, /const isWorldInfoBudgetAuto = \(\) =>/);
-    assert.match(state, /worldInfoTokenBudgetManual: false/);
-    assert.match(state, /isWorldInfoBudgetAuto,/);
-});
-
-test('panel: the WI budget row shows the effective value with the auto badge; slider tracks it', async () => {
-    const panel = await readFile(new URL('../src/components/views/WorldInfoPanel.vue', import.meta.url), 'utf8');
-    assert.match(panel, /worldInfoBudgetIsAuto/);
-    assert.match(panel, />自动</);
-    assert.match(panel, /v-model\.number="worldInfoBudgetSlider"/);
-    assert.match(panel, /ctx\.markWorldInfoBudgetManual\(\)/);
-    // 2026-12-17 device pass: appContext injects raw computed refs; without
-    // toValue the slider get() reads Number(ref)=NaN → 0 and sits dead.
-    assert.match(panel, /toValue\(ctx\?\.worldInfoBudgetIsAuto\)/);
-    assert.match(panel, /toValue\(ctx\?\.effectiveWorldInfoTokenBudget\)/);
-    const app = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
-    assert.match(app, /effectiveWorldInfoTokenBudget, worldInfoBudgetIsAuto, markWorldInfoBudgetManual/);
+test('panels: the budget sliders are gone from both panels', async () => {
+    const memoryPanel = await readFile(new URL('../src/components/views/MemoryPanel.vue', import.meta.url), 'utf8');
+    const worldInfoPanel = await readFile(new URL('../src/components/views/WorldInfoPanel.vue', import.meta.url), 'utf8');
+    assert.ok(!memoryPanel.includes('contextBudgetSlider'), 'MemoryPanel budget slider removed');
+    assert.ok(!memoryPanel.includes('上下文 Token 预算'), 'MemoryPanel budget row removed');
+    assert.ok(!worldInfoPanel.includes('worldInfoBudgetSlider'), 'WorldInfoPanel budget slider removed');
+    assert.ok(!worldInfoPanel.includes('世界书 Token 预算'), 'WorldInfoPanel budget row removed');
 });

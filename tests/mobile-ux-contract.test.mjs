@@ -162,9 +162,9 @@ test("all range sliders use the touch-range class with track styling in styles.c
     ["src/components/settings/AdvancedSettings.vue", 1],
     ["src/components/views/ApiConfigPage.vue", 3],
     ["src/components/settings/TtsSettings.vue", 3],
-    ["src/components/views/MemoryPanel.vue", 3],
+    ["src/components/views/MemoryPanel.vue", 2],
     ["src/components/views/UiTemplatePanel.vue", 2],
-    ["src/components/views/WorldInfoPanel.vue", 5],
+    ["src/components/views/WorldInfoPanel.vue", 4],
     ["src/components/worldinfo/ActiveToolEditorModal.vue", 1],
   ];
   let total = 0;
@@ -176,8 +176,9 @@ test("all range sliders use the touch-range class with track styling in styles.c
   }
   // M5-C1: MemoryPanel dropped the keepFloors / summaryBatchSize sliders
   // (the detail-tier selector writes through now), 22 → 20; 2026-12-27 the
-  // picker's 思考强度 and the params panel's 温度 moved to .range-pill, 20 → 18.
-  assert.strictEqual(total, 18, "all 18 touch-range sliders must be touch-friendly");
+  // picker's 思考强度 and the params panel's 温度 moved to .range-pill, 20 → 18;
+  // 2026-12-28 (capacity era) the Memory/WorldInfo budget sliders are gone, 18 → 16.
+  assert.strictEqual(total, 16, "all 16 touch-range sliders must be touch-friendly");
   // The shared pill slider keeps the touch-range guarantees: the 44px hit
   // area, a pseudo-element track and a dark-theme track override. Both
   // composer popovers bind it with a live --fill.

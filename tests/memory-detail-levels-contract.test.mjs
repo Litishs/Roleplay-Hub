@@ -142,8 +142,9 @@ test('panel: the settings area collapses into three main items with an advanced 
     // main item 1: the tier selector
     assert.match(panel, /详细程度/);
     assert.match(panel, /applyMemoryDetailTier\(tier\.id\)/);
-    // main item 2: the context budget lives in the main area
-    assert.ok(panel.indexOf('详细程度') < panel.indexOf('上下文 Token 预算'), 'budget card sits after the tier card');
+    // 2026-12-28 (capacity era): the context budget row left the panel —
+    // capacity moved to the API page's model pool; the tier card is the main item.
+    assert.ok(!panel.includes('上下文 Token 预算'), 'budget row removed from the memory panel');
     // advanced fold: provider/model stay editable (ruling 3), derived values read-only
     assert.match(panel, /showAdvancedMemorySettings/);
     assert.match(panel, /高级设置/);

@@ -22,8 +22,8 @@
                     <div v-if="settings.showLatestUsageBar"
                         class="usage-info-bar"
                         :title="usageInfo.contextPercent === null
-                            ? '上下文容量：暂无预算'
-                            : `上下文容量：${formatTokenCount(usageInfo.contextTokens)} / ${formatTokenCount(usageInfo.contextBudget)} tok`">
+                            ? '上下文容量：暂无请求记录'
+                            : `输入 ${formatTokenCount(usageInfo.contextTokens)} + 输出预留 tok / 容量 ${formatTokenCount(usageInfo.contextCapacity)} tok；80% 起收缩`">
                         <span class="usage-info-speed" :title="'最近一次主对话回复的速度'">{{ speedLabel }}</span>
                         <span class="usage-info-pill" :title="`本会话 ${usageInfo.requestCount} 次请求 · 输入与输出合计`">
                             <svg class="usage-info-db-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -37,6 +37,11 @@
                         <span class="usage-info-context" :title="'上下文容量'">
                             <svg class="usage-info-ring" viewBox="0 0 20 20" aria-hidden="true">
                                 <circle class="usage-info-ring-track" cx="10" cy="10" r="7" fill="none" stroke-width="2.5"></circle>
+                                <!-- 80% soft trigger line (plan v2 §5): a tick at the
+                                     80% mark of the pathLength-normalized circle. -->
+                                <circle v-if="usageInfo.contextPercent !== null" class="usage-info-ring-mark"
+                                    cx="10" cy="10" r="7" fill="none" stroke-width="2.5" pathLength="100"
+                                    stroke-dasharray="1.5 98.5" stroke-dashoffset="-79.25"></circle>
                                 <circle class="usage-info-ring-fill" cx="10" cy="10" r="7" fill="none" stroke-width="2.5" pathLength="100"
                                     :stroke-dasharray="usageInfo.contextPercent === null ? '0 100' : usageInfo.contextPercent + ' 100'"></circle>
                             </svg>
@@ -311,7 +316,8 @@ export default {
     };
 
     // 用量信息 bar figures: the open conversation's session totals, the
-    // latest main reply's speed and the context capacity against the budget.
+    // latest main reply's speed, and the context against the model's TOTAL
+    // capacity (input + output reserved / W — plan v2 §5).
     const usageInfo = computed(() => {
       const scopeId = typeof ctx?.getCurrentChatStorageScopeId === 'function'
         ? ctx.getCurrentChatStorageScopeId()
@@ -319,7 +325,8 @@ export default {
       return buildUsageInfo(
         toValue(ctx?.tokenUsageHistory),
         scopeId,
-        toValue(ctx?.effectiveContextTokenBudget),
+        toValue(ctx?.effectiveContextCapacity),
+        Number(ctx?.settings?.maxOutputTokens) || 0,
         toValue(ctx?.currentCharacter)?.name || ''
       );
     });

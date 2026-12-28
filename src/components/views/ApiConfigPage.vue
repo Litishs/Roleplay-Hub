@@ -166,7 +166,7 @@
                                                 </svg>
                                             </button>
                                             <div v-if="settingsHelpTopic === 'maxOutputTokens'" class="settings-help-popover">
-                                                <span class="settings-help-popover-content">单次回复的最大输出 token 数。推理型模型会先消耗一部分用于思考，设得太低可能出现「只有思考没有正文」。</span>
+                                                <span class="settings-help-popover-content">单次回复的最大输出 token 数。推理型模型会先消耗一部分用于思考，设得太低可能出现「只有思考没有正文」。输出预留会从模型容量的软触发线中扣除——调大会让收缩更早触发，容量在上方模型池的条目编辑里。</span>
                                             </div>
                                         </span>
                                         <input v-model.number="settings.maxOutputTokens" type="range" min="256" max="8192" step="256"

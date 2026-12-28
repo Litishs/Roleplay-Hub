@@ -570,8 +570,8 @@ test('the four tab roots share one title spec', async () => {
   assert.doesNotMatch(css, /\.tab-hub-view \.settings-page-header h2/);
 
   const home = await read('src/components/chat/ConversationList.vue');
-  assert.match(home, /<h2 class="flex items-center font-bold text-gray-800 truncate"\s*\n\s*:class="compact \? 'text-sm' : 'text-xl md:text-2xl'">/);
-  assert.match(home, /v-if="!compact" class="w-6 h-6 md:w-7 md:h-7 mr-2 flex-shrink-0 text-primary-600"/);
+  assert.match(home, /<h2 class="flex items-center font-bold text-gray-800 truncate text-xl md:text-2xl">/);
+  assert.match(home, /class="w-6 h-6 md:w-7 md:h-7 mr-2 flex-shrink-0 text-primary-600"/);
 
   for (const [file, title] of [['ExtensionsHubPanel', '扩展'], ['WorkshopHubPanel', '工坊']]) {
     const hub = await read(`src/components/views/${file}.vue`);

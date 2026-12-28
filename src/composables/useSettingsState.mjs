@@ -22,7 +22,7 @@
 
 import { ref, reactive, computed } from 'vue';
 import { RPHRuntimePolicy } from '../modules/runtime-policy.mjs';
-import { resolveAutoContextBudget, deriveWorldInfoBudget } from '../modules/model-context-window.mjs';
+import { resolveContextCapacity } from '../modules/context-capacity.mjs';
 
 // ApiConfig 两张设置卡（聊天参数 / 生图设置）的「恢复默认」按钮与 settings
 // 初始值共用的默认值单一来源。冻结防止意外写入污染默认值。
@@ -69,9 +69,6 @@ export function useSettingsState() {
 
     // --- Context size constants ---
     const MAX_CONTEXT_SIZE = 1000000;
-    const CONTEXT_TOKEN_BUDGET_DEFAULT = 26000;
-    const CONTEXT_TOKEN_BUDGET_MIN = 8000;
-    const CONTEXT_TOKEN_BUDGET_MAX = 64000;
 
     // --- Default API configuration (consumed by settings defaults) ---
     const DEFAULT_API_PROVIDER_ID = 'sta1n';
@@ -100,22 +97,20 @@ export function useSettingsState() {
         customApiUrl2: '',
         model: DEFAULT_API_CONFIG.model,
         contextSize: MAX_CONTEXT_SIZE,
-        contextTokenBudget: CONTEXT_TOKEN_BUDGET_DEFAULT,
-        // M5-D1: model-window auto budget. The manual flag flips on when the
-        // user drags the budget slider (exiting auto mode); the cache records
-        // what each provider's /models payload reported ("providerId|model").
-        contextTokenBudgetManual: false,
+        // Capacity era (plan 上下文容量与软阈值方案 v2): the old contextTokenBudget /
+        // worldInfoTokenBudget sliders and their manual flags are gone from the UI
+        // and the getters. Legacy values stay in storage untouched (unread) so a
+        // rollback still boots, and the upgrade banner reads the manual flags to
+        // tell those users their knob was retired.
         modelContextWindows: {},
+        // Manual capacity overrides: "providerId|model" → integer tokens. Only
+        // user-typed values land here; a /models refresh never touches it.
+        modelContextCapacityOverrides: {},
         // M5-D2: per-provider zero-hit streaks drive the auto tier downgrade
         // (ruling 4: enabled by default; providers without usage numbers
         // never trigger).
         cacheAdaptiveState: { streakByProvider: {}, lastNoticeAt: 0, enabled: true },
         maxOutputTokens: CHAT_PARAMS_CARD_DEFAULTS.maxOutputTokens,
-        worldInfoTokenBudget: 4000,     // 世界书 token 预算（0=不限）
-        // M5-C2: the WI budget rides the same auto family as the context
-        // budget — 15% of the effective context budget while the user has
-        // not dragged the slider.
-        worldInfoTokenBudgetManual: false,
         chatProviderId: '',             // 聊天供应商，空=回退设置页当前浏览的供应商
         visionModel: '',                // 识图模型：用户发送图片时调用它生成图片描述
         visionModelProvider: '',        // 识图模型绑定的供应商；'' = 旧数据，回退聊天供应商
@@ -198,51 +193,19 @@ export function useSettingsState() {
         modelPoolVersion: 0            // one-time migration flag (see useDataLoader)
     });
 
-    // --- Token budget getters (pure reads of settings) ---
-    const getContextTokenBudget = () => {
-        // M5-D1: the budget priority is manual slider > model-window
-        // inference > stored value. Auto mode (no manual override) derives
-        // from what the provider's /models payload reported; a miss or a
-        // 0-budget stored value falls through to the existing clamp (0 stays
-        // "unlimited" for providers without window metadata).
-        if (settings.contextTokenBudgetManual !== true) {
-            const chatProviderId = String(settings.chatProviderId || settings.apiProviderId || '');
-            const derived = resolveAutoContextBudget(settings.modelContextWindows, chatProviderId, settings.model);
-            if (derived > 0) return derived;
-        }
-        const budget = Number(settings.contextTokenBudget);
-        return Number.isFinite(budget) && budget > 0
-            ? Math.max(CONTEXT_TOKEN_BUDGET_MIN, Math.min(CONTEXT_TOKEN_BUDGET_MAX, Math.round(budget)))
-            : 0;
-    };
+    // --- Effective capacity getter (pure read of settings) ---
+    // Resolves the current chat model's capacity: manual override >
+    // sanitized probe > 256K default (see context-capacity.mjs). The output
+    // reservation stays separate (getMaxOutputTokens / maxOutputTokens).
+    const getContextCapacity = () => resolveContextCapacity({
+        overrides: settings.modelContextCapacityOverrides,
+        windows: settings.modelContextWindows,
+        providerId: String(settings.chatProviderId || settings.apiProviderId || ''),
+        model: settings.model
+    });
     const getMaxOutputTokens = () => {
         const value = Number(settings.maxOutputTokens);
         return Number.isFinite(value) ? Math.max(256, Math.min(8192, Math.round(value))) : 4096;
-    };
-    // M5-D1: true when the effective budget currently comes from the
-    // model-window inference rather than the manual slider (drives the UI's
-    // 「自动」 badge).
-    const isContextBudgetAuto = () => {
-        if (settings.contextTokenBudgetManual === true) return false;
-        const chatProviderId = String(settings.chatProviderId || settings.apiProviderId || '');
-        return resolveAutoContextBudget(settings.modelContextWindows, chatProviderId, settings.model) > 0;
-    };
-    const getWorldInfoTokenBudget = () => {
-        // M5-C2: manual slider > auto derivation (15% of the effective
-        // context budget, clamped) > stored value. A 0 context budget means
-        // "unlimited" and cannot seed a WI budget → stored value applies.
-        if (settings.worldInfoTokenBudgetManual !== true) {
-            const derived = deriveWorldInfoBudget(getContextTokenBudget());
-            if (derived > 0) return derived;
-        }
-        const value = Number(settings.worldInfoTokenBudget);
-        return Number.isFinite(value) ? Math.max(0, Math.min(16000, Math.round(value))) : 0;
-    };
-    // M5-C2: true when the effective WI budget currently comes from the auto
-    // derivation (drives the panel's 「自动」 badge).
-    const isWorldInfoBudgetAuto = () => {
-        if (settings.worldInfoTokenBudgetManual === true) return false;
-        return (deriveWorldInfoBudget(getContextTokenBudget()) ?? 0) > 0;
     };
 
     // --- Font family normalization (pure; DOM application stays in app.mjs) ---
@@ -315,17 +278,11 @@ export function useSettingsState() {
         activeProfileId,
         showProfileDropdown,
         MAX_CONTEXT_SIZE,
-        CONTEXT_TOKEN_BUDGET_DEFAULT,
-        CONTEXT_TOKEN_BUDGET_MIN,
-        CONTEXT_TOKEN_BUDGET_MAX,
         DEFAULT_API_PROVIDER_ID,
         DEFAULT_API_CONFIG,
         settings,
-        getContextTokenBudget,
-        isContextBudgetAuto,
+        getContextCapacity,
         getMaxOutputTokens,
-        getWorldInfoTokenBudget,
-        isWorldInfoBudgetAuto,
         normalizeFontFamily,
         THEME_MODES,
         normalizeThemeMode,

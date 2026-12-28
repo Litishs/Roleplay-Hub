@@ -1,9 +1,8 @@
 <template>
-    <!-- Conversation list. Rendered twice: as the home screen (default entry
-         point, replaces the old "chat is the app root" model) and as the
-         wide-screen side column next to the open chat. -->
+    <!-- Conversation list. The home screen (default entry point, replaces the
+         old "chat is the app root" model); the chat is a detail view on top. -->
     <div class="conversation-list flex flex-col h-full min-h-0 bg-gray-50"
-        :class="[compact ? 'conversation-list--compact' : '', privacyOn ? 'is-private' : '']">
+        :class="privacyOn ? 'is-private' : ''">
         <div class="conversation-list__scroll min-h-0 flex-1 overflow-y-auto custom-scrollbar"
             @scroll.passive="onListScroll">
         <!-- The title bar and the search field form one band that scrolls with
@@ -12,19 +11,15 @@
              header sat outside the scroll container and never had content behind
              it. .rph-glass is the opt-in marker the mobile backdrop-filter
              whitelist keys on; the recipe owns the fill. -->
-        <div class="conversation-list__head rph-glass rph-acrylic"
-            :class="compact ? 'is-compact' : ''">
+        <div class="conversation-list__head rph-glass rph-acrylic">
             <!-- bg-white/90, not /85: the dark-theme override in styles.css covers
                  the 10-step opacity scale (40/50/60/70/80/90/95) only, so a stray
                  /85 stayed white in dark mode and lit up this whole bar. -->
-            <header class="flex items-center gap-2 border-b border-gray-200 bg-white/90 px-4"
-                :class="compact ? 'h-12' : 'h-14'">
+            <header class="flex items-center gap-2 border-b border-gray-200 bg-white/90 px-4 h-14">
             <!-- Same title spec as the other tab roots (2026-11-24): 20px/24px on
-                 phones, 24px/28 on wide screens, 24px primary glyph. The compact
-                 side column stays icon-free and text-sm to keep its density. -->
-            <h2 class="flex items-center font-bold text-gray-800 truncate"
-                :class="compact ? 'text-sm' : 'text-xl md:text-2xl'">
-                <svg v-if="!compact" class="w-6 h-6 md:w-7 md:h-7 mr-2 flex-shrink-0 text-primary-600"
+                 phones, 24px/28 on wide screens, 24px primary glyph. -->
+            <h2 class="flex items-center font-bold text-gray-800 truncate text-xl md:text-2xl">
+                <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 flex-shrink-0 text-primary-600"
                     fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                         d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path>
@@ -35,7 +30,7 @@
                 <!-- The three actions use the shared secondary icon-button block
                      (2026-11-24), so header buttons read the same on every page. -->
                 <button type="button" @click="currentView = 'characters'" class="settings-icon-button"
-                    :title="compact ? '角色卡管理' : '管理角色卡'" aria-label="角色卡管理">
+                    title="管理角色卡" aria-label="角色卡管理">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                             d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
@@ -84,7 +79,7 @@
             </div>
         </header>
 
-        <div v-if="!compact" class="flex-shrink-0 px-4 pt-3 pb-2">
+        <div class="flex-shrink-0 px-4 pt-3 pb-2">
             <div class="relative">
                 <input v-model="query" type="text" inputmode="search" placeholder="搜索角色卡..."
                     class="w-full rounded-xl border border-gray-200 bg-white py-2 pl-9 pr-3 text-sm text-gray-700 placeholder:text-gray-400 focus:border-primary-400 focus:outline-none focus:ring-2 focus:ring-primary-500/20" />
@@ -102,7 +97,7 @@
              ones out in place; clearing the query fades rows back in. The
              first-mount stagger binding rides the same wrapper untouched. -->
         <transition-group tag="div" name="conv-filter"
-            :class="[compact ? 'pb-1.5 pt-1.5' : 'pb-2', { 'stagger-batch': staggerOpen }]"
+            :class="['pb-2', { 'stagger-batch': staggerOpen }]"
             @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart"
             @before-leave="onRowBeforeLeave">
             <div v-for="(item, i) in visibleConversations" :key="rowKey(item)"
@@ -158,17 +153,15 @@
                 @contextmenu="onRowContextMenu"
                 @touchmove="onRowTouchMove"
                 :class="['conversation-row w-full flex items-center text-left transition-colors bg-gray-50',
-                    compact ? 'gap-2 px-1.5 py-1.5' : 'gap-3 px-2.5 py-2.5',
+                    'gap-3 px-2.5 py-2.5',
                     item.index === currentCharacterIndex ? 'is-active' : '',
                     isRedacted(item) ? 'is-redacted' : '',
                     flashKey === rowKey(item) ? 'conversation-row--flash' : '']">
-                <span class="conversation-row__avatar relative flex-shrink-0 rounded-full overflow-hidden border border-gray-200 bg-gray-100"
-                    :class="compact ? 'w-8 h-8' : 'w-11 h-11'">
+                <span class="conversation-row__avatar relative flex-shrink-0 rounded-full overflow-hidden border border-gray-200 bg-gray-100 w-11 h-11">
                     <img v-if="item.char.avatar && !avatarFailed(item) && !isDefaultAvatar(item.char.avatar)" :src="item.char.avatar" alt=""
                         class="conversation-row__avatar-media h-full w-full object-cover" @error="markAvatarFailed(item)" />
                     <span v-else
-                        class="conversation-row__avatar-media flex h-full w-full items-center justify-center bg-gradient-to-br from-primary-500 to-primary-600 font-bold text-white"
-                        :class="compact ? 'text-[11px]' : 'text-sm'">
+                        class="conversation-row__avatar-media flex h-full w-full items-center justify-center bg-gradient-to-br from-primary-500 to-primary-600 font-bold text-white text-sm">
                         {{ (item.char.name || '?').charAt(0).toUpperCase() }}
                     </span>
                     <span v-if="isUnread(item) && !isGeneratingHere(item)"
@@ -178,14 +171,14 @@
 
                 <span class="min-w-0 flex-1">
                     <span class="flex items-baseline gap-2">
-                        <span class="conversation-row__name truncate font-bold text-gray-800" :class="compact ? 'text-[13px]' : 'text-sm'">
+                        <span class="conversation-row__name truncate font-bold text-gray-800 text-sm">
                             {{ item.char.name || '未命名角色' }}
                         </span>
                         <span class="conversation-row__time ml-auto flex-shrink-0 text-[10px] text-gray-500 tabular-nums">
                             {{ formatConversationTime(item.summary && item.summary.at) }}
                         </span>
                     </span>
-                    <span class="mt-0.5 flex items-center gap-1.5 text-gray-600" :class="compact ? 'text-[11px]' : 'text-xs'">
+                    <span class="mt-0.5 flex items-center gap-1.5 text-gray-600 text-xs">
                         <span v-if="isGeneratingHere(item)"
                             class="conversation-row__status flex-shrink-0 rounded bg-primary-100 px-1 text-[9px] font-bold text-primary-700">生成中</span>
                         <span class="conversation-row__preview truncate">{{ previewFor(item) }}</span>
@@ -236,11 +229,7 @@ const formatConversationTime = (value) => {
 };
 
 export default {
-  props: {
-    // Side column next to the chat on wide screens: tighter rows, no search.
-    compact: { type: Boolean, default: false }
-  },
-  setup(props) {
+  setup() {
     const ctx = inject("appContext");
     const query = ref('');
     // Hidden card-import input opened by the header button; importCharacter
@@ -369,8 +358,7 @@ export default {
     // reveals 编辑/删除 on the right. One row is revealed at a time; the
     // gesture coexists with the privacy long-press peek (peek needs a
     // stationary hold, swipe needs movement — the intent lock below decides
-    // which one a gesture belongs to within the first ~10px). The compact
-    // wide-screen side column is mouse-first and stays gesture-free.
+    // which one a gesture belongs to within the first ~10px).
     const SWIPE_SLOP = 10;          // px before the horizontal intent locks in
     const SWIPE_ROW_ACTION = 64;    // one action button
     const SWIPE_OPEN_END = -(SWIPE_ROW_ACTION * 2);   // 编辑/删除 behind the right edge
@@ -398,7 +386,6 @@ export default {
 
     const onRowPointerDown = (item, event) => {
       startPeek(item, event);
-      if (props.compact) return;
       swipeDrag.key = rowKey(item);
       swipeDrag.intent = null;
       swipeDrag.moved = false;
@@ -412,7 +399,7 @@ export default {
 
     const onRowPointerMove = (item, event) => {
       movePeek(event);
-      if (props.compact || swipeDrag.key !== rowKey(item)) return;
+      if (swipeDrag.key !== rowKey(item)) return;
       const dx = event.clientX - swipeDrag.startX;
       const dy = event.clientY - swipeDrag.startY;
       if (!swipeDrag.intent) {

@@ -54,7 +54,7 @@ test('the eye button sits after the import action and reflects the state', async
 
 test('rows are blurred only while the mode is on and not peeked', async () => {
   const list = await read('src/components/chat/ConversationList.vue');
-  assert.match(list, /:class="\[compact \? 'conversation-list--compact' : '', privacyOn \? 'is-private' : ''\]"/);
+  assert.match(list, /:class="privacyOn \? 'is-private' : ''"/);
   assert.match(list, /isRedacted\(item\) \? 'is-redacted' : ''/);
   assert.match(list, /const isRedacted = \(item\) => privacyOn\.value && revealedKey\.value !== rowKey\(item\);/);
   // Every visible piece of a row carries a hook for the blur rules; the unread
