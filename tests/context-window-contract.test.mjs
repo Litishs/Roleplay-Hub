@@ -114,7 +114,14 @@ test('contract: memory model calls land in the usage journal (A3)', async () => 
     assert.match(app, /压实 L\$\{Number\(group\?\.level\) \|\| 1\}/);
 });
 
-test('contract: the usage summary card wraps instead of overlapping (A4)', async () => {
+test('contract: the usage summary values wrap instead of overlapping (A4)', async () => {
     const panel = await readFile(new URL('../src/components/views/UsageStatsPanel.vue', import.meta.url), 'utf8');
-    assert.match(panel, /mt-2 flex flex-wrap items-end gap-x-1 gap-y-0\.5 font-mono leading-none/);
+    const css = await readFile(new URL('../assets/css/styles.css', import.meta.url), 'utf8');
+    // 2026-12-28 dashboard: the KPI values and their sub lines wrap inside the
+    // grid cell (the card is a fixed-width tile on phones), so a long model
+    // name or token count can never overflow its cell.
+    assert.match(panel, /class="usage-kpi-value"/, 'the KPI value uses the wrapping tile value');
+    assert.match(panel, /usage-kpi-sub usage-kpi-sub--wrap/);
+    assert.match(css, /\.usage-kpi-value \{[\s\S]{0,400}overflow-wrap: anywhere;/);
+    assert.match(css, /\.usage-kpi-sub--wrap \{\s*overflow-wrap: anywhere;/);
 });

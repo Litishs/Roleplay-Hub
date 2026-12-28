@@ -1,17 +1,7 @@
 <template>
     <div class="settings-panel-content">
-        <!-- 存储空间入口（存储管理线 B1）：settings 详情页，与关于页同构。
-             独立入口行放在备份按钮之前，本面板其余内容不动。 -->
-        <button type="button" @click="currentView = 'storage'"
-            class="mb-3 w-full min-h-[52px] inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-200 text-left transition-colors">
-            <span class="min-w-0 flex-1">
-                <span class="block text-sm font-bold text-gray-700">存储空间</span>
-                <span class="block text-[11px] text-gray-400">占用统计 · 清理 · 回收站</span>
-            </span>
-            <svg class="w-4 h-4 text-gray-400 flex-none" fill="none" stroke="currentColor" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 18l6-6-6-6"></path>
-            </svg>
-        </button>
+        <!-- The 存储管理 entry is a peer row of 本机数据 in SettingsPanel (it
+             used to live here as a bordered row, which boxed the panel in). -->
         <div class="grid grid-cols-2 gap-3">
             <!-- 导出在左、导入在右，两个按钮等宽一排。强调色用主色蓝（AGENTS §2.7：
                  操作按钮一律 bg-primary-600，不用绿色）。 -->

@@ -19,8 +19,9 @@ test('every view belongs to exactly one of the four tabs', () => {
   const expected = {
     home: ['home', 'chat', 'characters'],
     workshop: ['workshop', 'generator', 'square', 'novel'],
-    ext: ['ext', 'memory', 'presets', 'worldinfo', 'regex', 'uitemplates', 'tools', 'plugins'],
-    settings: ['settings', 'usage', 'apiconfig']
+    // 2026-12-28: 用量统计 joined 扩展, so Back from it pops to that hub.
+    ext: ['ext', 'memory', 'presets', 'worldinfo', 'regex', 'uitemplates', 'tools', 'plugins', 'usage'],
+    settings: ['settings', 'apiconfig']
   };
   for (const [tab, views] of Object.entries(expected)) {
     for (const view of views) assert.equal(tabOfView(view), tab, `${view} belongs to ${tab}`);
@@ -215,7 +216,7 @@ test('the tab bar shows the four tabs in order, only on tab roots', async () => 
 
 const entryOrder = (source) => [...source.matchAll(/view: '([a-z]+)', label: '([^']+)'/g)].map((match) => match[1]);
 
-test('the 扩展 tab lists the six destinations in the chosen order', async () => {
+test('the 扩展 tab lists the seven destinations in the chosen order', async () => {
   const hub = await read('src/components/views/ExtensionsHubPanel.vue');
   assert.match(hub, /v-show="currentView === 'ext'" class="management-view tab-hub-view"/);
   assert.match(hub, /<settings-page-header title="扩展" :back="false">[\s\S]{0,700}<template #icon>[\s\S]{0,700}<\/settings-page-header>/);
@@ -226,14 +227,16 @@ test('the 扩展 tab lists the six destinations in the chosen order', async () =
   assert.doesNotMatch(hub, /settings-group-card/, '扩展 no longer shares one card');
   assert.match(hub, /@click="currentView = entry\.view"/);
   const list = hub.slice(hub.indexOf('const ENTRIES = ['), hub.indexOf('];', hub.indexOf('const ENTRIES = [')));
-  assert.deepEqual(entryOrder(list), ['memory', 'presets', 'worldinfo', 'regex', 'uitemplates', 'tools']);
+  // 2026-12-28: 用量统计 moved here from the settings data group and closes
+  // the list, so the maintainer's order of the six original rows is intact.
+  assert.deepEqual(entryOrder(list), ['memory', 'presets', 'worldinfo', 'regex', 'uitemplates', 'tools', 'usage']);
   // The drawer's status cues move with their entries.
   assert.match(hub, /entry\.view === 'memory' && memoryMigrationBadge/);
   assert.match(hub, /entry\.view === 'uitemplates' && uiTemplateUpdateStatus\.state === 'running'/);
   // Every other row reports live state instead of a placeholder: the count or
   // name comes from the same state the detail page renders.
   for (const source of ['ctx.memoryTocEntries', 'ctx.presetGroups', 'ctx.worldInfo',
-    'ctx.regexScripts', 'ctx.currentUiTemplates', 'ctx.activeTools']) {
+    'ctx.regexScripts', 'ctx.currentUiTemplates', 'ctx.activeTools', 'ctx.tokenUsageHistory']) {
     assert.ok(hub.includes(source), `the hub status reads ${source}`);
   }
   assert.match(hub, /v-else class="tab-hub-status__text">\{\{ statusFor\(entry\.view\) \}\}<\/span>/);
@@ -479,29 +482,85 @@ test('nothing of the drawer is left in the app sources', async () => {
   }
 });
 
-test('settings: 用量统计 is a link row in the data group, hidden on wide screens', async () => {
+test('用量统计 lives in the 扩展 hub; the data group pairs 本机数据 with a flat 存储管理 row', async () => {
   const settings = await read('src/components/views/SettingsPanel.vue');
   // The settings footer UpdateChecker retired (2026-12-02); the group now
   // runs until the 关于 group that closes the settings stack.
   const dataGroup = settings.slice(settings.indexOf('aria-labelledby="settings-group-data"'), settings.indexOf('aria-labelledby="settings-group-about"'));
   assert.ok(dataGroup.length > 0, 'the data group must exist');
-  const triggerAt = dataGroup.indexOf('aria-controls="local-data-panel"');
-  const usageAt = dataGroup.indexOf('@click="currentView = \'usage\'"');
-  assert.ok(triggerAt > 0, 'the local-data accordion is in the data group');
-  assert.ok(usageAt > triggerAt, 'the usage row follows the local-data accordion');
-  const usageRow = dataGroup.slice(usageAt, dataGroup.indexOf('</button>', usageAt));
-  assert.match(usageRow, /settings-accordion-trigger settings-link-row settings-link-row--narrow/);
-  assert.match(usageRow, /settings-accordion-title">用量统计</);
-  assert.match(usageRow, /d="M9 5l7 7-7 7"/, 'a right chevron marks it as a link, not an accordion');
-  // Exactly one way in on narrow screens; the sidebar keeps its own on wide ones.
-  assert.equal(settings.split(`currentView = 'usage'`).length - 1, 1);
+  // 2026-12-28: the usage row left the settings list for the 扩展 hub
+  // (VIEW_TAB maps usage to ext). The sidebar keeps its entry on wide screens.
+  assert.ok(!settings.includes(`currentView = 'usage'`), 'settings no longer links to 用量统计');
   assert.match(await read('src/components/common/SideNav.vue'), /currentView = 'usage'/, 'wide screens keep the sidebar entry');
+
+  // 存储管理 is a peer of the 本机数据 accordion (it used to be a row inside
+  // that panel): a plain link row after the accordion, shown on every width
+  // because the sidebar has no twin for it.
+  const triggerAt = dataGroup.indexOf('aria-controls="local-data-panel"');
+  const storageAt = dataGroup.indexOf('@click="currentView = \'storage\'"');
+  assert.ok(triggerAt > 0, 'the local-data accordion is in the data group');
+  assert.ok(storageAt > dataGroup.indexOf('id="local-data-panel"'), 'the storage row follows the local-data accordion');
+  const storageRow = dataGroup.slice(storageAt, dataGroup.indexOf('</button>', storageAt));
+  assert.match(storageRow, /settings-accordion-trigger settings-link-row"/);
+  assert.match(storageRow, /settings-accordion-title">存储管理</);
+  assert.match(storageRow, /settings-accordion-value settings-accordion-value--wide">占用 · 清理 · 回收站</, 'the value names the page contents for phones, uncapped (styles.css --wide)');
+  assert.match(await read('assets/css/styles.css'), /\.settings-accordion-trigger \.settings-accordion-value--wide \{\s*max-width: none;/);
+  assert.match(storageRow, /d="M9 5l7 7-7 7"/, 'a right chevron marks it as a link, not an accordion');
+  assert.equal(settings.split(`currentView = 'storage'`).length - 1, 1);
+  const dataManager = await read('src/components/settings/DataManager.vue');
+  assert.ok(!dataManager.includes(`currentView = 'storage'`), 'the panel no longer carries the storage row itself');
+
+  // The panel is flat: the run log is a bare section after the backup actions
+  // (spacing separates them) — no bordered card, no tinted box around the list.
+  const panel = dataGroup.slice(dataGroup.indexOf('id="local-data-panel"'), dataGroup.indexOf('</section>', dataGroup.indexOf('id="local-data-panel"')));
+  assert.match(panel, /<DataManager \/>\s*<section class="mt-6">/, 'the run log follows DataManager as a flat section');
+  assert.ok(!panel.includes('rounded-xl border border-gray-200 bg-white p-3'), 'no bordered card inside the 本机数据 panel');
+  assert.ok(!panel.includes('rounded-lg bg-gray-50 p-2.5'), 'no tinted box inside the 本机数据 panel');
 
   // The hide rule lives in styles.css (see the cascade note there), not as a utility.
   const css = await read('assets/css/styles.css');
   assert.match(css, /@media \(min-width: 768px\) \{[\s\S]{0,600}\.settings-link-row--narrow \{\s*display: none;/);
   assert.match(css, /\.settings-accordion \+ \.settings-link-row \{/);
   assert.match(css, /\[data-theme='dark'\] \.settings-accordion \+ \.settings-link-row \{/);
+});
+
+test('the 用量统计 page is a dashboard: time switch, KPI strip, trend chart, model breakdown, request log', async () => {
+  const page = await read('src/components/views/UsageStatsPanel.vue');
+  const css = await read('assets/css/styles.css');
+  // 2026-12-28: the flat column of numbers became a dashboard — the shared
+  // segmented switch now owns the time range (今天 / 7天 / 30天 / 全部), then a
+  // four-cell KPI strip (Token / 请求 / 缓存命中率 / 平均每次), a stacked bar
+  // chart over time buckets, a per-model share breakdown and the request log
+  // with proportional bars. The request-type switch is hidden for now. Cards
+  // come from one .usage-card recipe fed by the theme tokens, so dark mode
+  // follows automatically.
+  assert.match(page, /class="segmented-switch segmented-switch--compact segmented-switch--four usage-time-switch"/, 'the shared segmented switch drives the time range');
+  assert.match(page, /v-for="option in tokenUsageTimeFilterOptions"/, 'the switch options read the shared time filter table');
+  assert.match(page, /@click="tokenUsageTimeFilter = option\.value"/, 'the switch writes the time filter');
+  assert.ok(!page.includes('usage-type-switch'), 'the request-type switch is gone from the page');
+  assert.ok(!page.includes('主对话</button>') && !page.includes('变量分析</button>'), 'the hidden type options are not rendered');
+  assert.match(page, /<section class="usage-card usage-kpi-card"/, 'the summary lives in a KPI card');
+  assert.match(page, /class="usage-kpi-grid"/, 'the KPI strip is a grid');
+  for (const label of ['Token', '请求', '缓存命中率', '平均每次']) {
+    assert.ok(page.includes(`>${label}<`), `KPI cell ${label} exists`);
+  }
+  assert.match(page, /buildTokenUsageBuckets\(filteredRecords\.value, activeTimeFilter\.value\)/, 'the trend chart buckets the filtered records');
+  assert.match(page, /usage-chart-bar--input/, 'stacked bars separate input');
+  assert.match(page, /usage-chart-bar--output/, 'stacked bars separate output');
+  assert.match(page, /buildTokenUsageModelBreakdown\(filteredRecords\.value, MODEL_LIMIT\)/, 'model breakdown aggregates by model');
+  assert.match(page, /usage-breakdown-track/, 'model rows draw a share bar');
+  assert.match(page, /class="usage-log-track"/, 'request rows draw an in/out bar');
+  assert.match(page, /usageSummary/, 'headline figures come from the summary helper');
+  // Cards draw from the token variables (light/dark follow the theme), never
+  // from fixed light-only utility fills.
+  assert.match(css, /\.usage-card \{[\s\S]{0,300}background: rgb\(var\(--bg-surface\)\);/);
+  assert.match(css, /\.usage-kpi-grid \{[\s\S]{0,200}background: rgb\(var\(--border-gray-200\)\);/);
+  assert.match(css, /\.usage-chart-grid i \{[\s\S]{0,120}border-top: 1px dashed rgb\(var\(--border-gray-200\)\);/);
+  // Dark mode segmented switches are global, not scoped to settings accordions:
+  // the standalone type switch (and the metric toggle) sat white on charcoal.
+  assert.match(css, /\[data-theme='dark'\] \.segmented-switch \{\s*background: var\(--d-well\);/);
+  assert.match(css, /\[data-theme='dark'\] \.segmented-switch__indicator \{\s*background: var\(--d-surface-3\);/);
+  assert.ok(!css.includes("[data-theme='dark'] .settings-accordion .segmented-switch"), 'the accordion-scoped dark switch rules are gone');
 });
 
 test('the four tab roots share one title spec', async () => {

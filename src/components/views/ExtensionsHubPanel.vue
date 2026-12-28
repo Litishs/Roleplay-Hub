@@ -1,6 +1,7 @@
 <template>
-    <!-- Narrow-screen "扩展" tab (2026-11-23): one flat list of the six
-         destinations the drawer used to carry, in the maintainer's order. Each
+    <!-- Narrow-screen "扩展" tab (2026-11-23): one flat list of the
+         destinations the drawer used to carry, in the maintainer's order
+         (用量统计 joined as the seventh row on 2026-12-28, after 工具). Each
          entry is its own card (2026-11-24 follow-up: separate cards, not one
          shared panel), so the hub reads the same way as 工坊. Rows reuse the
          settings row classes for typography and hover; each row's right side
@@ -73,7 +74,8 @@ const ENTRIES = [
     { view: 'worldinfo', label: '世界书', description: '关键词触发的设定条目', symbol: '#icon-book' },
     { view: 'regex', label: '正则', description: '收发文本的查找替换脚本', icon: ['M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4'] },
     { view: 'uitemplates', label: 'UI模板', description: '消息内的可交互界面', icon: ['M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm4 3h8M8 12h8M8 16h5'] },
-    { view: 'tools', label: '工具', description: '允许模型调用的功能', icon: ['M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94L14.7 6.3z'] }
+    { view: 'tools', label: '工具', description: '允许模型调用的功能', icon: ['M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94L14.7 6.3z'] },
+    { view: 'usage', label: '用量统计', description: 'Token 与请求次数', icon: ['M4 19V9m5 10V5m5 14v-7m5 7V3M3 21h18'] }
 ];
 
 // The plugin marketplace stays hidden behind the same flag as the sidebar's
@@ -144,7 +146,10 @@ export default {
           asList(ctx.activeTools).forEach(tool => {
             if (tool && tool.enabled !== false && tool.callName) callNames.add(tool.callName);
           });
-          return `启用 ${callNames.size} 个`;
+            return `启用 ${callNames.size} 个`;
+        }
+        case 'usage': {
+          return `${asList(ctx.tokenUsageHistory).length} 条`;
         }
         default:
           return '';

@@ -56,8 +56,8 @@
                     <!-- API 连接与服务 moved to the standalone apiconfig detail
                          page (2026-12-01): this row is the narrow-screen entry,
                          keeping the live connection badge; wide screens enter
-                         from the sidebar. Same link-row pattern as 用量统计
-                         below (settings-link-row--narrow hides it on md+). -->
+                         from the sidebar. settings-link-row--narrow hides the row
+                         on md+ (the sidebar duplicate stays). -->
                     <section class="settings-group" :style="{ '--stagger-i': 1 }" aria-labelledby="settings-group-connection">
                         <h3 id="settings-group-connection" class="settings-group-caption">连接与模型</h3>
                         <div class="settings-group-card">
@@ -151,7 +151,12 @@
                         </div>
                     </section>
 
-                    <!-- 数据 -->
+                    <!-- 数据 (2026-12-28 tidy): 本机数据 (backup + run log) and
+                         存储管理 are peers in one card. The storage entry used to
+                         sit inside the 本机数据 panel, which made the group read
+                         as boxes within boxes; that panel is flat now — no bordered
+                         card around the run log, sections are told apart by spacing.
+                         用量统计 moved to the 扩展 hub (VIEW_TAB maps it to ext). -->
                     <section class="settings-group" :style="{ '--stagger-i': 3 }" aria-labelledby="settings-group-data">
                         <h3 id="settings-group-data" class="settings-group-caption">数据</h3>
                         <div class="settings-group-card" :class="{ 'is-open': settingsSectionsOpen.localData }">
@@ -180,7 +185,7 @@
                                     <div class="settings-collapse__inner">
                                         <div class="settings-collapse__content settings-panel-body">
                                             <DataManager />
-                                            <div class="mt-4 rounded-xl border border-gray-200 bg-white p-3">
+                                            <section class="mt-6">
                                                 <!-- Mobile: title block stacks above a 3-col button grid; sm+: side-by-side
                                                      (three inline buttons otherwise squeeze the min-w-0 title into vertical text). -->
                                                 <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
@@ -230,7 +235,7 @@
                                                         </button>
                                                     </div>
                                                 </div>
-                                                <div v-if="diagnosticsFailureRecords.length" class="mt-2 rounded-lg bg-gray-50 p-2.5">
+                                                <div v-if="diagnosticsFailureRecords.length" class="mt-4">
                                                     <div class="flex items-center justify-between">
                                                         <span class="text-[11px] font-medium text-gray-500">最近异常 ({{ diagnosticsFailureRecords.length }})</span>
                                                         <button type="button" @click="diagnosticsShowAll = !diagnosticsShowAll"
@@ -238,7 +243,7 @@
                                                             {{ diagnosticsShowAll ? '收起' : '展开' }}
                                                         </button>
                                                     </div>
-                                                    <div class="mt-1.5 space-y-1.5">
+                                                    <div class="mt-2 space-y-2">
                                                         <div v-for="record in (diagnosticsShowAll ? diagnosticsFailureRecords.slice(0, 10) : diagnosticsFailureRecords.slice(0, 4))"
                                                             :key="record.id" class="min-w-0">
                                                             <div class="flex items-center gap-1.5">
@@ -251,32 +256,30 @@
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <div v-if="diagnosticsHelpOpen" class="mt-2 rounded-lg bg-gray-50 p-2.5 text-[11px] leading-5 text-gray-500">
+                                                <div v-if="diagnosticsHelpOpen" class="mt-3 text-[11px] leading-5 text-gray-500">
                                                     仅记录「行为摘要」（功能类型、耗时、字符数、哈希、短错误提示），不含聊天明文、思考过程或设定正文，可安全导出用于定位问题。
                                                 </div>
-                                            </div>
+                                            </section>
                                         </div>
                                     </div>
                                 </div>
                             </div>
-                            <!-- 用量统计 lives here on narrow screens, where the tab bar
-                                 replaced the drawer (2026-11-23). Wide screens keep the
-                                 sidebar entry, so this row is hidden there
-                                 (.settings-link-row--narrow in styles.css: this file loads
-                                 after tailwind.css, so `md:hidden` would not win against
-                                 the trigger's `display: grid`). -->
-                            <button type="button" @click="currentView = 'usage'"
-                                class="settings-accordion-trigger settings-link-row settings-link-row--narrow">
+                            <!-- 存储管理: a settings detail page with no sidebar twin, so the
+                                 row shows on every width (same as 关于 below). Its value names
+                                 what the page holds — phones hide descriptions, and this is
+                                 how they learn the recycle bin lives here. -->
+                            <button type="button" @click="currentView = 'storage'"
+                                class="settings-accordion-trigger settings-link-row">
                                 <span class="settings-accordion-icon">
                                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 19V9m5 10V5m5 14v-7m5 7V3M3 21h18"></path>
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M22 12H2M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11zM6 16h.01M10 16h.01"></path>
                                     </svg>
                                 </span>
                                 <span class="settings-accordion-copy">
-                                    <span class="settings-accordion-title">用量统计</span>
-                                    <span class="settings-accordion-description">Token 与请求次数</span>
+                                    <span class="settings-accordion-title">存储管理</span>
                                 </span>
-                                <span class="settings-link-tail"></span>
+                                <span class="settings-accordion-value settings-accordion-value--wide">占用 · 清理 · 回收站</span>
                                 <svg class="settings-collapse-chevron settings-accordion-chevron" fill="none"
                                     stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>

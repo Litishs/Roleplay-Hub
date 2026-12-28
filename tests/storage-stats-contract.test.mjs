@@ -55,8 +55,12 @@ test('the storage page is wired: tab mapping, async panel, mount point, entry ro
     const index = await read('index.html');
     assert.ok(index.includes('data-page-view="storage"'), 'the panel mounts with a page view hook');
 
-    const dataManager = await read('src/components/settings/DataManager.vue');
-    assert.ok(dataManager.includes("currentView = 'storage'"), 'the 本机数据 group carries the entry row');
+    // 2026-12-28: the entry is a peer row of the 本机数据 accordion in the
+    // settings list (renamed 存储管理), no longer a row inside DataManager.
+    const settingsPanel = await read('src/components/views/SettingsPanel.vue');
+    assert.ok(settingsPanel.includes("@click=\"currentView = 'storage'\""), 'the settings data group carries the entry row');
+    assert.ok(settingsPanel.includes('settings-accordion-title">存储管理</span>'), 'the row is named 存储管理');
+    assert.ok(!/currentView = 'storage'/.test(await read('src/components/settings/DataManager.vue')), 'DataManager no longer nests the entry');
 });
 
 test('B2: storage-page deletions route through the authoritative batch flow', async () => {

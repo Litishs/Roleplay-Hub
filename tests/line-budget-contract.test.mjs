@@ -476,6 +476,9 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // app.mjs into utils.mjs (typed island module): utils.mjs 1002 → 1015 (+13,
 // JSDoc included); app.mjs measures 9041 against the 9045 cap, which stays
 // at the water mark because the composer's picker wiring lands next.
+// 2026-12-28 (flat usage page): utils.mjs 1015 → 1029 (+14) — formatTokenAggregate
+// keeps grouped digits below one million (it printed "0M" for 376) and
+// formatTokenUsageTime drops to month-day hour-minute within the current year.
 // ApiConfigPage.vue 1133 → 685 (−448): the wizard template and its chip /
 // rename / stagger script moved into components/api/ApiProviderPane.vue (408),
 // ApiProviderDetail.vue (172) and composables/useProviderPane.mjs (351); the
@@ -501,19 +504,26 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // deleteRegex / deleteWorldInfo) moved verbatim into src/modules/content-deletes.mjs
 // (snapshot-before-delete wiring), so the measured line count dropped
 // 9045 → 9019 and the cap + low water mark ratchet down with it.
+// 2026-12-28 settings data tidy: .settings-accordion-value--wide lets the
+// 存储管理 row's value past the phone value caps (+8). styles.css 7709 → 7717.
+// 2026-12-28 usage dashboard: the flat usage page became a dashboard (time
+// pills, KPI strip, trend chart, model breakdown, log bars) and the dark
+// segmented-switch rules lost their .settings-accordion scope so standalone
+// switches follow dark mode (+610: .usage-* block, the global switch rules,
+// minus the old flat-page spacing). styles.css 7717 → 8327.
 const APP_MJS_LOW_WATER_MARK = 9019;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
     ['src/modules/app.mjs', 9019],
-    ['assets/css/styles.css', 7709],
+    ['assets/css/styles.css', 8327],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
     ['src/modules/request-diagnostics.mjs', 1174],
     ['src/modules/memory-ledger.mjs', 1133],
     ['src/components/views/ApiConfigPage.vue', 685],
-    ['src/modules/utils.mjs', 1015],
+    ['src/modules/utils.mjs', 1029],
     ['src/components/views/MemoryPanel.vue', 975],
     ['src/modules/card-utils.mjs', 874],
     ['src/components/chat/MessageList.vue', 889],
@@ -541,14 +551,14 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 9019],
-        ['assets/css/styles.css', 7709],
+        ['assets/css/styles.css', 8327],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],
         ['src/modules/request-diagnostics.mjs', 1174],
         ['src/modules/memory-ledger.mjs', 1133],
         ['src/components/views/ApiConfigPage.vue', 685],
-        ['src/modules/utils.mjs', 1015],
+        ['src/modules/utils.mjs', 1029],
         ['src/components/views/MemoryPanel.vue', 975],
         ['src/modules/card-utils.mjs', 874],
         ['src/components/chat/MessageList.vue', 889],

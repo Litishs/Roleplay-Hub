@@ -2,11 +2,12 @@
     <!-- Single root: data-page-view / page transition classes fall through
          from index.html (the panel-flash contract test pins single roots). -->
     <div class="management-view storage-page">
-        <settings-page-header title="存储空间" @back="goBack">
+        <settings-page-header title="存储管理" @back="goBack">
             <template #icon>
+                <!-- Same drive glyph as the settings entry row. -->
                 <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                        d="M4 7v10a2 2 0 002 2h12a2 2 0 002-2V9.5L14.5 4H6a2 2 0 00-2 2v1zm4 12v-6h8v6M8 4v5h6V4"></path>
+                        d="M22 12H2M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11zM6 16h.01M10 16h.01"></path>
                 </svg>
             </template>
         </settings-page-header>

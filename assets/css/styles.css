@@ -1118,7 +1118,7 @@
             45% { transform: scaleX(1.14) scaleY(0.85); }
         }
 
-        /* Link rows (the hub pages, 用量统计 in the settings data group) sit
+        /* Link rows (the hub pages, 存储管理 in the settings data group) sit
            directly in a settings card, outside the .settings-accordion wrappers
            that draw the dividers, so they carry their own hairlines. */
         .settings-link-row + .settings-link-row,
@@ -1437,6 +1437,14 @@
             line-height: 1rem;
             text-overflow: ellipsis;
             white-space: nowrap;
+        }
+
+        /* A row whose value names several things (存储管理) opts out of the
+           value caps (10rem here, 8rem / 5.5rem in the phone blocks below): its
+           title is short and leaves the room. The trigger prefix keeps this
+           ahead of those later, equal-specificity cap rules. */
+        .settings-accordion-trigger .settings-accordion-value--wide {
+            max-width: none;
         }
 
         /* State badge: small tinted pill, so "连接失败" reads as a problem at a
@@ -2926,7 +2934,7 @@
                 display: none;
             }
 
-            /* Narrow-screen-only link rows (用量统计). Hidden through this file
+            /* Narrow-screen-only link rows (API 连接与服务). Hidden through this file
                rather than `md:hidden`: it loads after tailwind.css, and the
                trigger's `display: grid` would win at equal specificity. */
             .settings-link-row--narrow {
@@ -4941,20 +4949,24 @@ opacity: 0;
             box-shadow: 0 0 0 3px rgba(86, 134, 189, 0.16);
         }
 
-        [data-theme='dark'] .settings-accordion .segmented-switch {
+        /* Segmented switches are shared by settings accordions, standalone
+           views (用量统计) and modals — the dark track/indicator cannot be
+           scoped to .settings-accordion or the standalone switches keep their
+           light track and white pill on a charcoal page (2026-12-28). */
+        [data-theme='dark'] .segmented-switch {
             background: var(--d-well);
         }
 
-        [data-theme='dark'] .settings-accordion .segmented-switch__indicator {
+        [data-theme='dark'] .segmented-switch__indicator {
             background: var(--d-surface-3);
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--d-border-strong);
         }
 
-        [data-theme='dark'] .settings-accordion .segmented-switch__option {
+        [data-theme='dark'] .segmented-switch__option {
             color: var(--d-text-label);
         }
 
-        [data-theme='dark'] .settings-accordion .segmented-switch__option.is-active {
+        [data-theme='dark'] .segmented-switch__option.is-active {
             color: #8abcf5;
         }
 
@@ -7310,6 +7322,563 @@ opacity: 0;
 @media (min-width: 768px) {
     .input-area-mobile {
         padding: 0.625rem 1rem 0.5rem;
+    }
+}
+
+/* ---- 用量统计 dashboard (2026-12-28) ------------------------------------
+   Cards, KPI strip, trend bars, model breakdown and log rows all draw from the
+   design tokens so light/dark follow automatically. The fixed blue/amber
+   chart palette is mid-tone enough for both themes. */
+.usage-page {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+}
+
+.usage-time-switch {
+    width: 100%;
+}
+
+.usage-note {
+    margin: 0;
+    color: rgb(var(--text-gray-400));
+    font-size: 0.6875rem;
+    line-height: 1.5;
+}
+
+.usage-card {
+    min-width: 0;
+    border: 1px solid rgb(var(--border-gray-200));
+    border-radius: var(--surface-card-radius);
+    background: rgb(var(--bg-surface));
+    box-shadow: var(--surface-card-shadow);
+}
+
+.usage-card--pad {
+    padding: 1rem;
+}
+
+.usage-kpi-card {
+    overflow: hidden;
+}
+
+.usage-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    background: rgb(var(--border-gray-200));
+}
+
+.usage-kpi {
+    position: relative;
+    min-width: 0;
+    padding: 0.75rem 0.875rem 0.875rem;
+    background: rgb(var(--bg-surface));
+}
+
+.usage-kpi-label-row {
+    display: flex;
+    align-items: center;
+    gap: 0.125rem;
+}
+
+.usage-kpi-label {
+    color: rgb(var(--text-gray-500));
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    line-height: 1;
+}
+
+.usage-kpi-value {
+    margin-top: 0.4375rem;
+    color: rgb(var(--text-gray-800));
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.usage-kpi-value--ok {
+    color: #059669;
+}
+
+[data-theme='dark'] .usage-kpi-value--ok {
+    color: #6ee7b7;
+}
+
+.usage-kpi-sub {
+    margin-top: 0.375rem;
+    color: rgb(var(--text-gray-400));
+    font-size: 0.6875rem;
+    line-height: 1.4;
+}
+
+.usage-kpi-sub--wrap {
+    overflow-wrap: anywhere;
+}
+
+.usage-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.usage-card-head-copy {
+    min-width: 0;
+}
+
+.usage-card-title {
+    margin: 0;
+    color: rgb(var(--text-gray-800));
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.usage-card-desc {
+    margin: 0.25rem 0 0;
+    color: rgb(var(--text-gray-400));
+    font-size: 0.6875rem;
+    line-height: 1.4;
+}
+
+.usage-card-head-value {
+    flex: none;
+    color: rgb(var(--text-gray-800));
+    font-size: 0.875rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.usage-chart-metric {
+    flex: none;
+    width: 6.75rem;
+}
+
+.usage-chart {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+
+.usage-chart-yaxis {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: flex-end;
+    height: 9.5rem;
+    color: rgb(var(--text-gray-400));
+    font-size: 0.625rem;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+.usage-chart-plot {
+    position: relative;
+    min-width: 0;
+}
+
+.usage-chart-grid {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 1.5rem;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    pointer-events: none;
+}
+
+.usage-chart-grid i {
+    display: block;
+    border-top: 1px dashed rgb(var(--border-gray-200));
+}
+
+.usage-chart-grid i:last-child {
+    border-top-style: solid;
+}
+
+.usage-chart-bars {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    gap: 0.25rem;
+    height: 9.5rem;
+    padding: 0 0.125rem;
+}
+
+.usage-chart-col {
+    display: flex;
+    flex: 1 1 0;
+    align-items: flex-end;
+    justify-content: center;
+    min-width: 0;
+    height: 100%;
+}
+
+.usage-chart-bar-stack {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    width: 100%;
+    max-width: 1.75rem;
+    overflow: hidden;
+    border-radius: 0.25rem 0.25rem 0.0625rem 0.0625rem;
+    transition: height 0.25s var(--motion-standard);
+}
+
+.usage-chart-bar {
+    display: block;
+    width: 100%;
+}
+
+.usage-chart-bar--input {
+    background-color: #3b82f6;
+}
+
+.usage-chart-bar--output {
+    background-color: #f59e0b;
+}
+
+.usage-chart-bar--requests {
+    height: 100%;
+    background-color: #3b82f6;
+}
+
+.usage-chart-xaxis {
+    display: flex;
+    gap: 0.25rem;
+    height: 1.5rem;
+    padding: 0.375rem 0.125rem 0;
+    color: rgb(var(--text-gray-400));
+    font-size: 0.625rem;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+.usage-chart-xaxis span {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.usage-chart-xaxis span.is-hidden {
+    visibility: hidden;
+}
+
+.usage-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.875rem;
+    margin-top: 0.75rem;
+    color: rgb(var(--text-gray-500));
+    font-size: 0.6875rem;
+    line-height: 1;
+}
+
+.usage-chart-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.usage-chart-legend-total {
+    margin-left: auto;
+    color: rgb(var(--text-gray-400));
+    font-variant-numeric: tabular-nums;
+}
+
+.usage-dot {
+    display: inline-block;
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 9999px;
+    background-color: currentColor;
+}
+
+.usage-dot--input,
+.usage-dot--requests {
+    background-color: #3b82f6;
+}
+
+.usage-dot--output {
+    background-color: #f59e0b;
+}
+
+.usage-tone-0 {
+    background-color: #3b82f6;
+}
+
+.usage-tone-1 {
+    background-color: #14b8a6;
+}
+
+.usage-tone-2 {
+    background-color: #f59e0b;
+}
+
+.usage-tone-3 {
+    background-color: #8b5cf6;
+}
+
+.usage-tone-4 {
+    background-color: #94a3b8;
+}
+
+.usage-breakdown {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9375rem;
+    margin-top: 1rem;
+}
+
+.usage-breakdown-row {
+    min-width: 0;
+}
+
+.usage-breakdown-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.usage-breakdown-name {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    color: rgb(var(--text-gray-700));
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.usage-breakdown-model {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.usage-breakdown-value {
+    flex: none;
+    color: rgb(var(--text-gray-800));
+    font-size: 0.875rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.usage-breakdown-track {
+    height: 0.375rem;
+    margin-top: 0.4375rem;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: rgb(var(--bg-gray-100));
+}
+
+.usage-breakdown-track i {
+    display: block;
+    height: 100%;
+    border-radius: 9999px;
+    transition: width 0.3s var(--motion-standard);
+}
+
+.usage-breakdown-sub {
+    display: block;
+    margin-top: 0.3125rem;
+    color: rgb(var(--text-gray-400));
+    font-size: 0.6875rem;
+    line-height: 1.4;
+}
+
+.usage-empty-inline {
+    margin-top: 0.875rem;
+    color: rgb(var(--text-gray-400));
+    font-size: 0.75rem;
+    line-height: 1.5;
+}
+
+.usage-empty {
+    padding: 2.5rem 1rem;
+    text-align: center;
+}
+
+.usage-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.usage-section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0 0.125rem;
+}
+
+.usage-section-meta {
+    color: rgb(var(--text-gray-400));
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.usage-log-card {
+    overflow: hidden;
+}
+
+.usage-log-row {
+    padding: 0.875rem 1rem;
+}
+
+.usage-log-row + .usage-log-row {
+    border-top: 1px solid rgb(var(--border-gray-100));
+}
+
+.usage-log-top {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.usage-log-type {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.375rem;
+    color: rgb(var(--text-gray-700));
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.usage-log-model {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: rgb(var(--text-gray-600));
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.usage-log-time {
+    flex: none;
+    color: rgb(var(--text-gray-400));
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.usage-log-sub {
+    margin-top: 0.25rem;
+    overflow: hidden;
+    color: rgb(var(--text-gray-400));
+    font-size: 0.6875rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.usage-log-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.75rem;
+    margin-top: 0.5rem;
+    color: rgb(var(--text-gray-500));
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.usage-log-stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    white-space: nowrap;
+}
+
+.usage-log-stat b {
+    color: rgb(var(--text-gray-800));
+    font-weight: 700;
+}
+
+.usage-log-stat--total {
+    margin-left: auto;
+}
+
+.usage-log-cache {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    color: rgb(var(--text-gray-400));
+}
+
+.usage-log-track {
+    display: flex;
+    height: 0.3125rem;
+    margin-top: 0.5rem;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: rgb(var(--bg-gray-100));
+}
+
+.usage-log-track-input {
+    display: block;
+    height: 100%;
+    background-color: #3b82f6;
+}
+
+.usage-log-track-output {
+    display: block;
+    height: 100%;
+    background-color: #f59e0b;
+}
+
+.usage-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid rgb(var(--border-gray-100));
+}
+
+@media (min-width: 768px) {
+    .usage-kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .usage-kpi-value {
+        font-size: 1.75rem;
+    }
+}
+
+@media (max-width: 640px) {
+    .usage-card--pad {
+        padding: 0.875rem;
+    }
+
+    .usage-log-row {
+        padding: 0.8125rem 0.875rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .usage-chart-bar-stack,
+    .usage-breakdown-track i,
+    .usage-log-track-input,
+    .usage-log-track-output {
+        transition-duration: 0.01ms !important;
     }
 }
 

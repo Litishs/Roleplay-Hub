@@ -50,6 +50,7 @@ export const extractApiUsageFromText = (rawText) => {
 
 /**
  * Time windows (in ms) behind the usage history time filter values.
+ * @type {Record<string, number>}
  */
 export const tokenUsageTimeRanges = {
     '24h': 24 * 60 * 60 * 1000,
@@ -71,11 +72,258 @@ export const getTokenUsageTypeLabel = (type) => ({
 })[getTokenUsageCategory(type)];
 
 /**
- * Options behind the usage history time filter dropdown.
+ * Options behind the usage history time filter pills.
+ * Order: 今天 / 7天 / 30天 / 全部 (2026-12-28 maintainer request: the widest
+ * window closes the row, and the 24h window reads as 今天).
  */
 export const tokenUsageTimeFilterOptions = [
-    { value: 'all', label: '全部' },
-    { value: '24h', label: '24小时' },
+    { value: '24h', label: '今天' },
     { value: '7d', label: '7天' },
-    { value: '30d', label: '30天' }
+    { value: '30d', label: '30天' },
+    { value: 'all', label: '全部' }
 ];
+
+/**
+ * A usage history record, as the panel's chart and breakdown helpers read it.
+ *
+ * @typedef {Object} TokenUsageRecordLike
+ * @property {number | null} [timestamp]
+ * @property {number | null} [inputTokens]
+ * @property {number | null} [outputTokens]
+ * @property {number | null} [cacheReadTokens]
+ * @property {string | null} [model]
+ */
+
+/**
+ * One time bucket of the usage trend chart.
+ *
+ * @typedef {Object} TokenUsageBucket
+ * @property {string} key Stable key for v-for.
+ * @property {string} label Short axis label ("HH:00" or "MM/DD").
+ * @property {number} inputTokens Sum of input tokens in the bucket.
+ * @property {number} outputTokens Sum of output tokens in the bucket.
+ * @property {number} totalTokens Sum of input + output tokens.
+ * @property {number} requests Number of records in the bucket.
+ */
+
+/**
+ * One model row of the usage breakdown card.
+ *
+ * @typedef {Object} TokenUsageModelRow
+ * @property {string} model Model name, or 未知模型 / 其他.
+ * @property {number} inputTokens
+ * @property {number} outputTokens
+ * @property {number} totalTokens
+ * @property {number} requests
+ * @property {number} percent Share of the total token count (0-100).
+ * @property {number} requestPercent Share of the request count (0-100).
+ */
+
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Coerces a token count to a finite number, treating anything else as 0.
+ *
+ * @param {unknown} value
+ * @returns {number}
+ */
+const finiteToken = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+
+/**
+ * @param {number} value
+ * @returns {string}
+ */
+const pad2 = (value) => String(value).padStart(2, '0');
+
+/**
+ * Picks the bucket count, step and axis label unit for a window. Only the
+ * 今天 window (24h) uses hour buckets so its axis shows times of day; every
+ * other window (7天 / 30天 / 全部) buckets by day so its axis shows dates.
+ * "all" snaps to a small number of readable day buckets so a year of history
+ * never turns into 365 hairline bars.
+ *
+ * @param {number} spanMs
+ * @param {string} timeFilter
+ * @returns {{ count: number, stepMs: number, unit: 'hour' | 'day' }}
+ */
+const pickTokenUsageBucketPlan = (spanMs, timeFilter) => {
+    if (timeFilter === '24h') return { count: 8, stepMs: 3 * HOUR_MS, unit: 'hour' };
+    if (timeFilter === '7d') return { count: 7, stepMs: DAY_MS, unit: 'day' };
+    if (timeFilter === '30d') return { count: 10, stepMs: 3 * DAY_MS, unit: 'day' };
+    if (spanMs <= 7 * DAY_MS) return { count: 7, stepMs: DAY_MS, unit: 'day' };
+    if (spanMs <= 30 * DAY_MS) return { count: 10, stepMs: 3 * DAY_MS, unit: 'day' };
+    const days = Math.ceil(spanMs / DAY_MS);
+    const stepDays = Math.max(1, Math.ceil(days / 12));
+    return { count: 12, stepMs: stepDays * DAY_MS, unit: 'day' };
+};
+
+/**
+ * Buckets the (already type/time filtered) usage records into the bars of the
+ * trend chart. Hour buckets label their start ("14:00"); day buckets label
+ * the day they end on, so a rolling 7-day window always ends on today.
+ *
+ * @param {Array<TokenUsageRecordLike> | null | undefined} records
+ * @param {string} timeFilter
+ * @param {number} [now]
+ * @returns {TokenUsageBucket[]}
+ */
+export const buildTokenUsageBuckets = (records, timeFilter, now = Date.now()) => {
+    const list = Array.isArray(records) ? records : [];
+    if (list.length === 0) return [];
+    const timestamps = list
+        .map(record => Number(record?.timestamp))
+        .filter(timestamp => Number.isFinite(timestamp));
+    const fixedSpan = tokenUsageTimeRanges[timeFilter];
+    let spanMs = fixedSpan || 0;
+    if (!spanMs) {
+        if (timestamps.length === 0) return [];
+        spanMs = Math.max(DAY_MS, now - Math.min(...timestamps));
+    }
+    const plan = pickTokenUsageBucketPlan(spanMs, timeFilter);
+    const start = now - plan.count * plan.stepMs;
+    const buckets = Array.from({ length: plan.count }, (_, index) => {
+        const bucketStart = start + index * plan.stepMs;
+        const labelTime = plan.unit === 'hour' ? bucketStart : bucketStart + plan.stepMs - 1;
+        const date = new Date(labelTime);
+        return {
+            key: `${plan.unit}-${Math.round(bucketStart)}`,
+            label: plan.unit === 'hour'
+                ? `${pad2(date.getHours())}:00`
+                : `${pad2(date.getMonth() + 1)}/${pad2(date.getDate())}`,
+            inputTokens: 0,
+            outputTokens: 0,
+            totalTokens: 0,
+            requests: 0
+        };
+    });
+    for (const record of list) {
+        const timestamp = Number(record?.timestamp);
+        if (!Number.isFinite(timestamp) || timestamp < start || timestamp > now) continue;
+        const index = Math.min(plan.count - 1, Math.max(0, Math.floor((timestamp - start) / plan.stepMs)));
+        const bucket = buckets[index];
+        const input = finiteToken(record?.inputTokens);
+        const output = finiteToken(record?.outputTokens);
+        bucket.inputTokens += input;
+        bucket.outputTokens += output;
+        bucket.totalTokens += input + output;
+        bucket.requests += 1;
+    }
+    return buckets;
+};
+
+/**
+ * Aggregates the records by model for the breakdown card, sorted by total
+ * tokens (ties: requests, then name). Rows past the limit collapse into one
+ * 其他 row so the bar list stays short on a phone.
+ *
+ * @param {Array<TokenUsageRecordLike> | null | undefined} records
+ * @param {number} [limit]
+ * @returns {TokenUsageModelRow[]}
+ */
+export const buildTokenUsageModelBreakdown = (records, limit = 4) => {
+    const list = Array.isArray(records) ? records : [];
+    /** @type {Map<string, { model: string, inputTokens: number, outputTokens: number, totalTokens: number, requests: number }>} */
+    const byModel = new Map();
+    for (const record of list) {
+        const model = String(record?.model || '').trim() || '未知模型';
+        const row = byModel.get(model) || { model, inputTokens: 0, outputTokens: 0, totalTokens: 0, requests: 0 };
+        const input = finiteToken(record?.inputTokens);
+        const output = finiteToken(record?.outputTokens);
+        row.inputTokens += input;
+        row.outputTokens += output;
+        row.totalTokens += input + output;
+        row.requests += 1;
+        byModel.set(model, row);
+    }
+    const sorted = [...byModel.values()].sort((a, b) => (
+        b.totalTokens - a.totalTokens
+        || b.requests - a.requests
+        || a.model.localeCompare(b.model)
+    ));
+    const totalTokens = sorted.reduce((sum, row) => sum + row.totalTokens, 0);
+    const totalRequests = sorted.reduce((sum, row) => sum + row.requests, 0);
+    const safeLimit = Math.max(1, Math.floor(Number(limit) || 1));
+    const rows = sorted.slice(0, safeLimit);
+    if (sorted.length > safeLimit) {
+        const rest = sorted.slice(safeLimit);
+        rows.push({
+            model: '其他',
+            inputTokens: rest.reduce((sum, row) => sum + row.inputTokens, 0),
+            outputTokens: rest.reduce((sum, row) => sum + row.outputTokens, 0),
+            totalTokens: rest.reduce((sum, row) => sum + row.totalTokens, 0),
+            requests: rest.reduce((sum, row) => sum + row.requests, 0)
+        });
+    }
+    return rows.map(row => ({
+        ...row,
+        percent: totalTokens > 0 ? row.totalTokens / totalTokens * 100 : 0,
+        requestPercent: totalRequests > 0 ? row.requests / totalRequests * 100 : 0
+    }));
+};
+
+/**
+ * The headline numbers of the usage page, derived from the filtered totals.
+ * cacheHitPercent is null until at least one record reported cache reads and
+ * the input total is positive — the panel shows a dash instead of a fake 0%.
+ *
+ * @param {{ inputTokens?: number, outputTokens?: number, cacheReadTokens?: number, cacheReadTokensReports?: number } | null | undefined} stats
+ * @param {number} requestCount
+ * @returns {{ inputTokens: number, outputTokens: number, totalTokens: number, cacheReadTokens: number, cacheReadReports: number, requestCount: number, cacheHitPercent: number | null, averageTokens: number }}
+ */
+export const summarizeTokenUsage = (stats, requestCount) => {
+    const source = stats && typeof stats === 'object' ? stats : {};
+    const inputTokens = finiteToken(source.inputTokens);
+    const outputTokens = finiteToken(source.outputTokens);
+    const cacheReadTokens = finiteToken(source.cacheReadTokens);
+    const cacheReadReports = finiteToken(source.cacheReadTokensReports);
+    const count = typeof requestCount === 'number' && Number.isFinite(requestCount)
+        ? Math.max(0, requestCount)
+        : 0;
+    const totalTokens = inputTokens + outputTokens;
+    const cacheHitPercent = inputTokens > 0 && cacheReadReports > 0
+        ? Math.round((cacheReadTokens / inputTokens) * 1000) / 10
+        : null;
+    return {
+        inputTokens,
+        outputTokens,
+        totalTokens,
+        cacheReadTokens,
+        cacheReadReports,
+        requestCount: count,
+        cacheHitPercent,
+        averageTokens: count > 0 ? Math.round(totalTokens / count) : 0
+    };
+};
+
+/**
+ * Compact count for chart axis labels: 376 stays 376, 5350 becomes 5.4k,
+ * 1.5M stays 1.5M (shares the aggregate formatter's million threshold).
+ *
+ * @param {number} value
+ * @returns {string}
+ */
+export const formatTokenAxisCount = (value) => {
+    const count = Number(value);
+    if (!Number.isFinite(count) || count <= 0) return '0';
+    if (count >= 1000000) return `${Number((count / 1000000).toFixed(1))}M`;
+    if (count >= 1000) return `${Number((count / 1000).toFixed(1))}k`;
+    return String(Math.round(count));
+};
+
+/**
+ * Rounds a chart maximum up to a clean tick (30k for 26.5k, 80k for 67.6k) so
+ * the top axis label and its halfway mark read as round numbers.
+ *
+ * @param {number} max
+ * @returns {number}
+ */
+export const niceTokenAxisMax = (max) => {
+    const value = Number(max);
+    if (!Number.isFinite(value) || value <= 0) return 0;
+    const unit = 10 ** Math.floor(Math.log10(value));
+    const scaled = value / unit;
+    const steps = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+    const step = steps.find((candidate) => scaled <= candidate) || 10;
+    return step * unit;
+};

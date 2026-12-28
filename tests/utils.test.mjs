@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-    generateUUID, parseCot, formatTokenCount, formatTokenAggregate, getTokenUsageCategory,
+    generateUUID, parseCot, formatTokenCount, formatTokenAggregate, formatTokenUsageTime, getTokenUsageCategory,
     escapeRegexText, normalizeTavilyExtractUrl, stripCodeBlocksForToolDetection,
     removeActiveToolCallRawsFromText, stripUiTemplateContextInjection,
     runWithConcurrency, collapseNativeReasoning, throwApiError, stringifyErrorDetail,
@@ -90,6 +90,13 @@ test('token formatters handle nullish and aggregate input', () => {
     assert.equal(formatTokenCount(1234), '1,234');
     assert.equal(formatTokenAggregate(0, 3), '0');
     assert.equal(formatTokenAggregate(1500000, 2), '1.5M');
+    // 2026-12-28: below one million the total keeps its grouped digits, the
+    // way the per-request rows show them — it used to print "0M" for 376.
+    assert.equal(formatTokenAggregate(376, 1), '376');
+    assert.equal(formatTokenAggregate(5350, 2), '5,350');
+    assert.equal(formatTokenAggregate(999999, 1), '999,999');
+    assert.equal(formatTokenAggregate(2500000, 4), '2.5M');
+    assert.equal(formatTokenAggregate(12000, 0), '0', 'no reports with usage reads as zero');
     assert.equal(getTokenUsageCategory('summary'), 'memory');
     assert.equal(getTokenUsageCategory('embedding'), 'memory');
     // The record types the memory system writes today, and the retired one.
@@ -100,6 +107,15 @@ test('token formatters handle nullish and aggregate input', () => {
     assert.equal(getTokenUsageCategory('chat'), 'chat');
     assert.equal(getTokenUsageCategory('tool_continuation'), 'chat');
     assert.equal(getTokenUsageCategory('generation'), 'chat');
+});
+
+test('formatTokenUsageTime stays compact within the current year and leads with the year otherwise', () => {
+    // Built from the test run's own year so the case never ages out.
+    const year = new Date().getFullYear();
+    assert.equal(formatTokenUsageTime(new Date(year, 11, 28, 15, 4)), '12/28 15:04');
+    // Midnight must not print as 24:xx (hour12: false means h24 on some ICU builds).
+    assert.equal(formatTokenUsageTime(new Date(year, 0, 5, 0, 5)), '01/05 00:05');
+    assert.equal(formatTokenUsageTime(new Date(year - 1, 0, 5, 9, 7)), `${year - 1}/01/05 09:07`);
 });
 
 test('regex escaping and code block stripping', () => {

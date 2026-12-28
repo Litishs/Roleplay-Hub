@@ -7,7 +7,12 @@ import {
     extractApiUsageFromText,
     tokenUsageTimeRanges,
     getTokenUsageTypeLabel,
-    tokenUsageTimeFilterOptions
+    tokenUsageTimeFilterOptions,
+    buildTokenUsageBuckets,
+    buildTokenUsageModelBreakdown,
+    summarizeTokenUsage,
+    formatTokenAxisCount,
+    niceTokenAxisMax
 } from '../src/modules/token-usage-format.mjs';
 
 const data = (payload) => `data: ${JSON.stringify(payload)}`;
@@ -143,12 +148,12 @@ test('getTokenUsageTypeLabel reads unknown types as the chat category', () => {
 
 // --- tokenUsageTimeFilterOptions ---
 
-test('tokenUsageTimeFilterOptions lists all and the three day windows with Chinese labels', () => {
+test('tokenUsageTimeFilterOptions lists 今天 / 7天 / 30天 / 全部 in order', () => {
     assert.deepEqual(tokenUsageTimeFilterOptions, [
-        { value: 'all', label: '全部' },
-        { value: '24h', label: '24小时' },
+        { value: '24h', label: '今天' },
         { value: '7d', label: '7天' },
-        { value: '30d', label: '30天' }
+        { value: '30d', label: '30天' },
+        { value: 'all', label: '全部' }
     ]);
 });
 
@@ -157,4 +162,142 @@ test('every windowed filter option has a matching time range', () => {
         tokenUsageTimeFilterOptions.map(option => option.value).filter(value => value !== 'all'),
         Object.keys(tokenUsageTimeRanges)
     );
+});
+
+// --- buildTokenUsageBuckets ---
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+test('buildTokenUsageBuckets returns [] for an empty or unreadable history', () => {
+    assert.deepEqual(buildTokenUsageBuckets([], 'all'), []);
+    assert.deepEqual(buildTokenUsageBuckets(null, 'all'), []);
+    assert.deepEqual(buildTokenUsageBuckets([{ timestamp: 'nope' }], 'all'), []);
+});
+
+test('buildTokenUsageBuckets buckets a fixed window relative to now and labels the days', () => {
+    const now = new Date(2026, 11, 28, 12, 0, 0).getTime();
+    const buckets = buildTokenUsageBuckets([
+        { timestamp: now - HOUR, inputTokens: 100, outputTokens: 20 },
+        { timestamp: now - 2 * DAY, inputTokens: 50, outputTokens: 5 }
+    ], '7d', now);
+    assert.equal(buckets.length, 7);
+    const total = buckets.reduce((sum, bucket) => sum + bucket.totalTokens, 0);
+    assert.equal(total, 175, 'every in-window record lands in some bucket');
+    const requests = buckets.reduce((sum, bucket) => sum + bucket.requests, 0);
+    assert.equal(requests, 2);
+    // The last bucket is today's label; labels are month/day for day buckets.
+    assert.equal(buckets[buckets.length - 1].label, '12/28');
+    assert.match(buckets[0].label, /^\d{2}\/\d{2}$/);
+    // Out-of-window records do not create a bucket entry.
+    const empty = buildTokenUsageBuckets([{ timestamp: now - 20 * DAY }], '24h', now);
+    assert.equal(empty.reduce((sum, bucket) => sum + bucket.requests, 0), 0);
+});
+
+test('buildTokenUsageBuckets uses hour labels only for 今天; all other windows label dates', () => {
+    const now = new Date(2026, 11, 28, 12, 0, 0).getTime();
+    const hourly = buildTokenUsageBuckets([{ timestamp: now - HOUR, inputTokens: 10 }], '24h', now);
+    assert.equal(hourly.length, 8);
+    for (const bucket of hourly) assert.match(bucket.label, /^\d{2}:00$/);
+    assert.equal(hourly.reduce((sum, bucket) => sum + bucket.inputTokens, 0), 10);
+    // 7天 / 30天 / 全部 keep date labels, even when the history only spans one day.
+    for (const filter of ['7d', '30d', 'all']) {
+        const daily = buildTokenUsageBuckets([{ timestamp: now - HOUR, inputTokens: 10 }], filter, now);
+        for (const bucket of daily) assert.match(bucket.label, /^\d{2}\/\d{2}$/, `${filter} buckets label dates`);
+        assert.equal(daily.reduce((sum, bucket) => sum + bucket.inputTokens, 0), 10);
+    }
+});
+
+test('buildTokenUsageBuckets snaps the all-time window to a bounded bucket count', () => {
+    const now = new Date(2026, 11, 28, 12, 0, 0).getTime();
+    const buckets = buildTokenUsageBuckets([
+        { timestamp: now - HOUR, inputTokens: 10 },
+        { timestamp: now - 400 * DAY, inputTokens: 5 }
+    ], 'all', now);
+    assert.ok(buckets.length >= 7 && buckets.length <= 12, `bounded bucket count, got ${buckets.length}`);
+    assert.equal(buckets.reduce((sum, bucket) => sum + bucket.requests, 0), 2, 'the 400-day-old record sits inside the 12-bucket span');
+});
+
+// --- buildTokenUsageModelBreakdown ---
+
+test('buildTokenUsageModelBreakdown sorts by total tokens and collapses the tail', () => {
+    const records = [
+        { model: 'a', inputTokens: 10, outputTokens: 0 },
+        { model: 'b', inputTokens: 100, outputTokens: 50 },
+        { model: 'c', inputTokens: 30, outputTokens: 20 },
+        { model: 'd', inputTokens: 5, outputTokens: 5 },
+        { model: 'e', inputTokens: 1, outputTokens: 0 },
+        { model: '', inputTokens: 40, outputTokens: 0 }
+    ];
+    const rows = buildTokenUsageModelBreakdown(records, 2);
+    assert.deepEqual(rows.map(row => row.model), ['b', 'c', '其他']);
+    assert.equal(rows[0].totalTokens, 150);
+    assert.equal(rows[0].requests, 1);
+    assert.equal(rows[1].totalTokens, 50);
+    assert.equal(rows[2].totalTokens, 40 + 10 + 10 + 1, 'the rest collapses into one 其他 row');
+    assert.equal(rows[2].requests, 4);
+    // Shares of the total token count add up to 100.
+    const percentSum = rows.reduce((sum, row) => sum + row.percent, 0);
+    assert.ok(Math.abs(percentSum - 100) < 1e-9, `percents sum to 100, got ${percentSum}`);
+});
+
+test('buildTokenUsageModelBreakdown returns [] for an empty history and handles zero totals', () => {
+    assert.deepEqual(buildTokenUsageModelBreakdown([]), []);
+    const rows = buildTokenUsageModelBreakdown([{ model: 'x', inputTokens: null, outputTokens: null }]);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].totalTokens, 0);
+    assert.equal(rows[0].percent, 0);
+    assert.equal(rows[0].requestPercent, 100, 'a zero-token request still owns 100% of requests');
+});
+
+// --- summarizeTokenUsage ---
+
+test('summarizeTokenUsage computes totals, cache hit rate and average per request', () => {
+    const summary = summarizeTokenUsage({
+        inputTokens: 5350,
+        outputTokens: 376,
+        cacheReadTokens: 2000,
+        cacheReadTokensReports: 1
+    }, 2);
+    assert.deepEqual(summary, {
+        inputTokens: 5350,
+        outputTokens: 376,
+        totalTokens: 5726,
+        cacheReadTokens: 2000,
+        cacheReadReports: 1,
+        requestCount: 2,
+        cacheHitPercent: 37.4,
+        averageTokens: 2863
+    });
+});
+
+test('summarizeTokenUsage hides the cache hit rate when no cache was reported', () => {
+    const noCache = summarizeTokenUsage({ inputTokens: 100, outputTokens: 10, cacheReadTokens: 0, cacheReadTokensReports: 0 }, 1);
+    assert.equal(noCache.cacheHitPercent, null);
+    const noInput = summarizeTokenUsage({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 5, cacheReadTokensReports: 1 }, 0);
+    assert.equal(noInput.cacheHitPercent, null, 'a zero input total has no meaningful hit rate');
+    assert.equal(noInput.averageTokens, 0);
+    assert.equal(summarizeTokenUsage(null, 0).totalTokens, 0);
+});
+
+// --- formatTokenAxisCount ---
+
+test('formatTokenAxisCount stays plain below 1k, compact in k and M above', () => {
+    assert.equal(formatTokenAxisCount(0), '0');
+    assert.equal(formatTokenAxisCount(376), '376');
+    assert.equal(formatTokenAxisCount(5400), '5.4k');
+    assert.equal(formatTokenAxisCount(1500000), '1.5M');
+    assert.equal(formatTokenAxisCount(-5), '0');
+    assert.equal(formatTokenAxisCount('nope'), '0');
+});
+
+test('niceTokenAxisMax rounds a chart maximum up to a clean tick', () => {
+    assert.equal(niceTokenAxisMax(0), 0);
+    assert.equal(niceTokenAxisMax(-3), 0);
+    assert.equal(niceTokenAxisMax('nope'), 0);
+    assert.equal(niceTokenAxisMax(26500), 30000);
+    assert.equal(niceTokenAxisMax(67600), 80000);
+    assert.equal(niceTokenAxisMax(376), 400);
+    assert.equal(niceTokenAxisMax(2), 2);
+    assert.equal(niceTokenAxisMax(1000000), 1000000);
 });

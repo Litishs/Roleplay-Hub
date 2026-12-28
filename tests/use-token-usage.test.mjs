@@ -298,7 +298,7 @@ test('tokenUsageTimeFilterLabel names the selected window and falls back to 全�
     const { usage } = createHarness();
     assert.equal(usage.tokenUsageTimeFilterLabel.value, '全部');
     usage.tokenUsageTimeFilter.value = '24h';
-    assert.equal(usage.tokenUsageTimeFilterLabel.value, '24小时');
+    assert.equal(usage.tokenUsageTimeFilterLabel.value, '今天');
     usage.tokenUsageTimeFilter.value = '7d';
     assert.equal(usage.tokenUsageTimeFilterLabel.value, '7天');
     usage.tokenUsageTimeFilter.value = '30d';

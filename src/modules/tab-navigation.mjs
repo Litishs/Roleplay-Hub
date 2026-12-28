@@ -12,12 +12,14 @@
 // 扩展 sits left of 工坊 (maintainer request 2026-11-24).
 const TAB_ORDER = Object.freeze(['home', 'ext', 'workshop', 'settings']);
 
+// 用量统计 belongs to 扩展 (2026-12-28): its entry row lives in the 扩展 hub,
+// so Back from the page pops to that hub instead of the settings root.
 const VIEW_TAB = Object.freeze({
     home: 'home', chat: 'home', characters: 'home',
     workshop: 'workshop', generator: 'workshop', square: 'workshop', novel: 'workshop',
     ext: 'ext', memory: 'ext', presets: 'ext', worldinfo: 'ext',
-    regex: 'ext', uitemplates: 'ext', tools: 'ext', plugins: 'ext',
-    settings: 'settings', usage: 'settings', apiconfig: 'settings', about: 'settings',
+    regex: 'ext', uitemplates: 'ext', tools: 'ext', plugins: 'ext', usage: 'ext',
+    settings: 'settings', apiconfig: 'settings', about: 'settings',
     // Storage page (storage-management line): a settings detail view, so Back
     // pops to the settings tab root.
     storage: 'settings'

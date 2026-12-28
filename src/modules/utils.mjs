@@ -108,21 +108,35 @@ globalThis.parseCot = parseCot;
 
 // ---- Extracted from app.mjs setup() (Phase 2.3 utility extraction) ----
 /**
+ * Compact list time: month-day and hour-minute within the current year, the
+ * year leading when it differs (the usage log rows used to carry full
+ * `2026/12/28 14:58:02` stamps that crowded the model name).
+ *
  * @param {number | string | Date} timestamp
  * @returns {string}
  */
-export const formatTokenUsageTime = (timestamp) => new Date(timestamp).toLocaleString('zh-CN', { hour12: false });
+export const formatTokenUsageTime = (timestamp) => {
+    const date = new Date(timestamp);
+    const sameYear = date.getFullYear() === new Date().getFullYear();
+    // hourCycle h23, not hour12: false — the latter means h24 on some ICU
+    // builds and prints midnight as "24:05".
+    return date.toLocaleString('zh-CN', sameYear
+        ? { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+        : { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+};
 
 /**
- * Shows a token total in millions; a zero total or zero report count shows as "0".
+ * Shows a token total the way the per-request rows do — grouped digits below
+ * one million, millions above — so 376 never reads as "0M"; a zero total or
+ * zero report count shows as "0".
  *
  * @param {number} value
  * @param {number} reports
  * @returns {string}
  */
-export const formatTokenAggregate = (value, reports) => reports > 0 && value > 0
+export const formatTokenAggregate = (value, reports) => reports > 0 && value >= 1000000
             ? `${Number((value / 1000000).toFixed(2))}M`
-            : '0';
+            : formatTokenCount(reports > 0 ? value : 0);
 
 /**
  * @param {number} value

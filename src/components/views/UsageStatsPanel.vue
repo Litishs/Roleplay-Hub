@@ -16,189 +16,243 @@
                     </button>
                 </settings-page-header>
 
-                <div class="mb-4 flex items-center gap-2">
-                    <div class="segmented-switch segmented-switch--compact segmented-switch--four min-w-0 flex-1">
+                <!-- Dashboard (2026-12-28): the page reads as a usage dashboard
+                     instead of a column of loose numbers — the shared segmented
+                     switch now owns the time range (今天 / 7天 / 30天 / 全部),
+                     then a four-cell KPI strip, a bar chart of the selected
+                     window and a model breakdown, then the request log with its
+                     own in/out bars. The request-type switch (全部 / 主对话 /
+                     记忆系统 / 变量分析) is hidden for now. All card surfaces
+                     share .usage-card so light/dark values come from the
+                     surface tokens. -->
+                <div class="usage-page">
+                    <div class="segmented-switch segmented-switch--compact segmented-switch--four usage-time-switch" role="group" aria-label="时间范围筛选">
                         <div class="segmented-switch__indicator" :class="{
-                            'is-position-2': tokenUsageFilter === 'chat',
-                            'is-position-3': tokenUsageFilter === 'memory',
-                            'is-position-4': tokenUsageFilter === 'variables'
+                            'is-position-2': tokenUsageTimeFilter === '7d',
+                            'is-position-3': tokenUsageTimeFilter === '30d',
+                            'is-position-4': tokenUsageTimeFilter === 'all'
                         }"></div>
-                        <button type="button" @click="tokenUsageFilter = 'all'"
-                            class="segmented-switch__option" :class="{ 'is-active': tokenUsageFilter === 'all' }">
-                            全部
-                        </button>
-                        <button type="button" @click="tokenUsageFilter = 'chat'"
-                            class="segmented-switch__option" :class="{ 'is-active': tokenUsageFilter === 'chat' }">
-                            主对话
-                        </button>
-                        <button type="button" @click="tokenUsageFilter = 'memory'"
-                            class="segmented-switch__option" :class="{ 'is-active': tokenUsageFilter === 'memory' }">
-                            记忆系统
-                        </button>
-                        <button type="button" @click="tokenUsageFilter = 'variables'"
-                            class="segmented-switch__option" :class="{ 'is-active': tokenUsageFilter === 'variables' }">
-                            变量分析
+                        <button v-for="option in tokenUsageTimeFilterOptions" :key="option.value" type="button"
+                            @click="tokenUsageTimeFilter = option.value"
+                            class="segmented-switch__option"
+                            :class="{ 'is-active': tokenUsageTimeFilter === option.value }">
+                            {{ option.label }}
                         </button>
                     </div>
-                    <div class="token-usage-time-filter-container relative flex-none">
-                        <button type="button" @click="showTokenUsageTimeFilter = !showTokenUsageTimeFilter"
-                            class="flex h-10 w-10 items-center justify-center rounded-xl border shadow-sm transition-all active:scale-95 hit-expand [--hit-out:-2px]"
-                            :class="tokenUsageTimeFilter === 'all' ? 'border-gray-200 bg-white text-gray-500 hover:bg-gray-50 hover:text-gray-700' : 'border-primary-200 bg-primary-50 text-primary-600'"
-                            :title="'时间范围：' + tokenUsageTimeFilterLabel" aria-label="筛选 Token 记录时间范围"
-                            :aria-expanded="showTokenUsageTimeFilter">
-                            <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M4 5h16l-6 7v5l-4 2v-7L4 5z"></path>
-                            </svg>
-                        </button>
-                        <transition enter-active-class="transition duration-150 ease-out"
-                            enter-from-class="opacity-0 translate-y-1 scale-95"
-                            enter-to-class="opacity-100 translate-y-0 scale-100"
-                            leave-active-class="transition duration-100 ease-in"
-                            leave-from-class="opacity-100 translate-y-0 scale-100"
-                            leave-to-class="opacity-0 translate-y-1 scale-95">
-                            <div v-if="showTokenUsageTimeFilter"
-                                class="absolute right-0 top-full z-30 mt-2 w-36 origin-top-right rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl ring-1 ring-black/5">
-                                <button v-for="option in tokenUsageTimeFilterOptions" :key="option.value" type="button"
-                                    @click="tokenUsageTimeFilter = option.value; showTokenUsageTimeFilter = false"
-                                    class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors hit-expand [--hit-out:-4px]"
-                                    :class="tokenUsageTimeFilter === option.value ? 'bg-primary-50 text-primary-700' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-800'">
-                                    <span>{{ option.label }}</span>
-                                    <svg v-if="tokenUsageTimeFilter === option.value" class="h-4 w-4" fill="none"
-                                        stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+
+                    <p class="usage-note">统计当前时间筛选范围内的 API 请求（共 {{ filteredTokenUsageHistory.length }} 条）；接口未返回用量的请求按 0 计，缓存读取已包含在输入内。</p>
+
+                    <!-- KPI strip: four cells separated by hairlines, mirroring
+                         the dashboard's summary row. -->
+                    <section class="usage-card usage-kpi-card" aria-label="用量总览">
+                        <div class="usage-kpi-grid">
+                            <div class="usage-kpi">
+                                <div class="usage-kpi-label-row">
+                                    <span class="usage-kpi-label">Token</span>
+                                    <button type="button"
+                                        @click.stop="settingsHelpTopic = settingsHelpTopic === 'usageTotals' ? '' : 'usageTotals'"
+                                        class="settings-help-trigger"
+                                        :class="{ 'is-open': settingsHelpTopic === 'usageTotals' }"
+                                        :aria-expanded="settingsHelpTopic === 'usageTotals'"
+                                        aria-label="查看 Token 总量说明">
+                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                d="M9.1 9a3 3 0 115.8 1.1c-.6 1.1-1.9 1.3-2.5 2.2-.3.4-.4.8-.4 1.2M12 17h.01"></path>
+                                        </svg>
+                                    </button>
+                                </div>
+                                <div class="usage-kpi-value">{{ formatTokenAggregate(usageSummary.totalTokens, usageSummary.requestCount) }}</div>
+                                <div class="usage-kpi-sub usage-kpi-sub--wrap">
+                                    输入 {{ formatTokenAggregate(usageSummary.inputTokens, tokenUsageStats.inputTokensReports) }}
+                                    · 输出 {{ formatTokenAggregate(usageSummary.outputTokens, tokenUsageStats.outputTokensReports) }}
+                                </div>
+                                <div v-if="settingsHelpTopic === 'usageTotals'" class="settings-help-popover token-usage-help-popover">
+                                    <span class="settings-help-popover-content">汇总当前类型和时间筛选范围内，API 实际返回的输入与输出 Token。输入中的缓存读取已经包含在输入总量内；接口未提供时按 0 统计。</span>
+                                </div>
+                            </div>
+                            <div class="usage-kpi">
+                                <div class="usage-kpi-label-row">
+                                    <span class="usage-kpi-label">请求</span>
+                                </div>
+                                <div class="usage-kpi-value">{{ usageSummary.requestCount }}</div>
+                                <div class="usage-kpi-sub usage-kpi-sub--wrap">
+                                    主对话 {{ usageCategoryCounts.chat }} · 记忆 {{ usageCategoryCounts.memory }} · 变量 {{ usageCategoryCounts.variables }}
+                                </div>
+                            </div>
+                            <div class="usage-kpi">
+                                <div class="usage-kpi-label-row">
+                                    <span class="usage-kpi-label">缓存命中率</span>
+                                </div>
+                                <div class="usage-kpi-value" :class="{ 'usage-kpi-value--ok': usageSummary.cacheHitPercent !== null }">
+                                    {{ usageSummary.cacheHitPercent === null ? '—' : usageSummary.cacheHitPercent + '%' }}
+                                </div>
+                                <div class="usage-kpi-sub">
+                                    {{ usageSummary.cacheHitPercent === null
+                                        ? '暂无缓存上报'
+                                        : '缓存读取 ' + formatTokenAggregate(usageSummary.cacheReadTokens, usageSummary.cacheReadReports) }}
+                                </div>
+                            </div>
+                            <div class="usage-kpi">
+                                <div class="usage-kpi-label-row">
+                                    <span class="usage-kpi-label">平均每次</span>
+                                </div>
+                                <div class="usage-kpi-value">{{ formatTokenAggregate(usageSummary.averageTokens, usageSummary.requestCount) }}</div>
+                                <div class="usage-kpi-sub">Token / 请求</div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Trend chart: stacked input (blue) / output (amber) bars,
+                         one stack per time bucket; the metric toggle swaps the
+                         bars to request counts. -->
+                    <section class="usage-card usage-card--pad" aria-label="用量趋势">
+                        <div class="usage-card-head">
+                            <div class="usage-card-head-copy">
+                                <h3 class="usage-card-title">用量趋势</h3>
+                                <p class="usage-card-desc">按时间分桶，输入与输出堆叠显示</p>
+                            </div>
+                            <div class="segmented-switch segmented-switch--compact segmented-switch--slim usage-chart-metric" role="group" aria-label="图表指标">
+                                <div class="segmented-switch__indicator" :class="{ 'is-right': usageChartMetric === 'requests' }"></div>
+                                <button type="button" class="segmented-switch__option"
+                                    :class="{ 'is-active': usageChartMetric === 'tokens' }"
+                                    @click="usageChartMetric = 'tokens'">Token</button>
+                                <button type="button" class="segmented-switch__option"
+                                    :class="{ 'is-active': usageChartMetric === 'requests' }"
+                                    @click="usageChartMetric = 'requests'">请求</button>
+                            </div>
+                        </div>
+                        <div v-if="usageChartBuckets.length > 0 && usageChartScale.max > 0" class="usage-chart">
+                            <div class="usage-chart-yaxis" aria-hidden="true">
+                                <span>{{ usageChartScale.maxLabel }}</span>
+                                <span>{{ usageChartScale.midLabel }}</span>
+                                <span>0</span>
+                            </div>
+                            <div class="usage-chart-plot">
+                                <div class="usage-chart-grid" aria-hidden="true">
+                                    <i></i><i></i><i></i>
+                                </div>
+                                <div class="usage-chart-bars" aria-hidden="true">
+                                    <div v-for="bucket in usageChartBuckets" :key="bucket.key" class="usage-chart-col">
+                                        <div class="usage-chart-bar-stack" :style="{ height: bucket.heightPercent + '%' }" :title="bucket.tooltip">
+                                            <template v-if="usageChartMetric === 'tokens'">
+                                                <i class="usage-chart-bar usage-chart-bar--output" :style="{ height: bucket.outputSharePercent + '%' }"></i>
+                                                <i class="usage-chart-bar usage-chart-bar--input" :style="{ height: bucket.inputSharePercent + '%' }"></i>
+                                            </template>
+                                            <i v-else class="usage-chart-bar usage-chart-bar--requests"></i>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="usage-chart-xaxis">
+                                    <span v-for="bucket in usageChartBuckets" :key="bucket.key"
+                                        :class="{ 'is-hidden': !bucket.showLabel }">{{ bucket.label }}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div v-else class="usage-empty-inline">当前筛选范围内没有可绘制的用量</div>
+                        <div class="usage-chart-legend">
+                            <template v-if="usageChartMetric === 'tokens'">
+                                <span><i class="usage-dot usage-dot--input"></i>输入</span>
+                                <span><i class="usage-dot usage-dot--output"></i>输出</span>
+                            </template>
+                            <span v-else><i class="usage-dot usage-dot--requests"></i>请求次数</span>
+                            <span class="usage-chart-legend-total">
+                                {{ usageChartMetric === 'requests'
+                                    ? `共 ${usageSummary.requestCount} 次`
+                                    : `合计 ${formatTokenAggregate(usageSummary.totalTokens, usageSummary.requestCount)}` }}
+                            </span>
+                        </div>
+                    </section>
+
+                    <!-- Model breakdown: one row per model with a share bar. -->
+                    <section class="usage-card usage-card--pad" aria-label="模型用量">
+                        <div class="usage-card-head">
+                            <div class="usage-card-head-copy">
+                                <h3 class="usage-card-title">模型用量</h3>
+                                <p class="usage-card-desc">按 Token 总量排序</p>
+                            </div>
+                            <span class="usage-card-head-value">{{ formatTokenAggregate(usageSummary.totalTokens, usageSummary.requestCount) }}</span>
+                        </div>
+                        <div v-if="usageModelRows.length > 0" class="usage-breakdown">
+                            <div v-for="row in usageModelRows" :key="row.model" class="usage-breakdown-row">
+                                <div class="usage-breakdown-head">
+                                    <span class="usage-breakdown-name">
+                                        <i class="usage-dot" :class="row.toneClass"></i>
+                                        <span class="usage-breakdown-model" :title="row.model">{{ row.model }}</span>
+                                    </span>
+                                    <span class="usage-breakdown-value">{{ formatTokenAggregate(row.totalTokens, row.requests) }}</span>
+                                </div>
+                                <div class="usage-breakdown-track" aria-hidden="true">
+                                    <i :class="row.toneClass" :style="{ width: row.barPercent + '%' }"></i>
+                                </div>
+                                <span class="usage-breakdown-sub">{{ row.detail }}</span>
+                            </div>
+                        </div>
+                        <div v-else class="usage-empty-inline">当前筛选范围内没有模型数据</div>
+                    </section>
+
+                    <!-- Request log: compact rows with in/out figures and a
+                         proportional bar instead of another column of numbers. -->
+                    <section class="usage-section" aria-label="请求日志">
+                        <div class="usage-section-head">
+                            <h3 class="usage-card-title">请求日志</h3>
+                            <span class="usage-section-meta">共 {{ filteredTokenUsageHistory.length }} 条</span>
+                        </div>
+                        <div v-if="usageLogRows.length > 0" class="usage-card usage-log-card">
+                            <article v-for="row in usageLogRows" :key="row.id" class="usage-log-row">
+                                <div class="usage-log-top">
+                                    <span class="usage-log-type">
+                                        <i class="usage-dot" :class="row.categoryToneClass"></i>
+                                        {{ row.typeLabel }}
+                                    </span>
+                                    <span class="usage-log-model" :title="row.model">{{ row.model || '未知模型' }}</span>
+                                    <time class="usage-log-time">{{ formatTokenUsageTime(row.timestamp) }}</time>
+                                </div>
+                                <div v-if="row.detailLine" class="usage-log-sub">{{ row.detailLine }}</div>
+                                <div class="usage-log-stats">
+                                    <span class="usage-log-stat">
+                                        <i class="usage-dot usage-dot--input"></i>输入
+                                        <b>{{ formatTokenCount(row.inputTokensValue) }}</b>
+                                        <span v-if="row.cacheReadValue > 0" class="usage-log-cache">
+                                            <svg class="h-3.5 w-3.5 flex-none" fill="none" stroke="currentColor" aria-hidden="true"><use href="#icon-arrow-down"></use></svg>
+                                            {{ formatTokenCount(row.cacheReadValue) }}
+                                        </span>
+                                    </span>
+                                    <span class="usage-log-stat">
+                                        <i class="usage-dot usage-dot--output"></i>输出
+                                        <b>{{ formatTokenCount(row.outputTokensValue) }}</b>
+                                    </span>
+                                    <span class="usage-log-stat usage-log-stat--total">
+                                        合计 <b>{{ formatTokenCount(row.totalTokensValue) }}</b>
+                                    </span>
+                                </div>
+                                <div v-if="row.totalTokensValue > 0" class="usage-log-track" aria-hidden="true">
+                                    <i class="usage-log-track-input" :style="{ width: row.inputSharePercent + '%' }"></i>
+                                    <i class="usage-log-track-output" :style="{ width: row.outputSharePercent + '%' }"></i>
+                                </div>
+                            </article>
+                            <nav v-if="tokenUsagePageCount > 1" class="usage-pagination" aria-label="Token 记录分页">
+                                <button type="button" @click="tokenUsagePage--" :disabled="tokenUsagePage === 1"
+                                    class="pagination-button">
+                                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+                                    </svg>
+                                    上一页
+                                </button>
+                                <span class="min-w-[58px] text-center text-xs font-mono text-gray-500">{{ tokenUsagePage }} / {{ tokenUsagePageCount }}</span>
+                                <button type="button" @click="tokenUsagePage++" :disabled="tokenUsagePage === tokenUsagePageCount"
+                                    class="pagination-button">
+                                    下一页
+                                    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                                     </svg>
                                 </button>
-                            </div>
-                        </transition>
-                    </div>
-                </div>
-
-                <div class="mb-6 rounded-2xl border border-gray-200 bg-white shadow-sm">
-                    <div class="grid grid-cols-2">
-                        <div class="relative border-r border-gray-100 p-4 md:p-5">
-                            <div class="flex items-center gap-2 text-[11px] font-medium text-gray-400">
-                                <span class="h-1.5 w-1.5 rounded-full bg-primary-500"></span>
-                                <div class="flex items-center">
-                                    <span>输入</span>
-                                    <button type="button"
-                                        @click.stop="settingsHelpTopic = settingsHelpTopic === 'totalInputTokens' ? '' : 'totalInputTokens'"
-                                        class="settings-help-trigger"
-                                        :class="{ 'is-open': settingsHelpTopic === 'totalInputTokens' }"
-                                        :aria-expanded="settingsHelpTopic === 'totalInputTokens'"
-                                        aria-label="查看总输入 Token 说明">
-                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                d="M9.1 9a3 3 0 115.8 1.1c-.6 1.1-1.9 1.3-2.5 2.2-.3.4-.4.8-.4 1.2M12 17h.01"></path>
-                                        </svg>
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="mt-2 flex flex-wrap items-end gap-x-1 gap-y-0.5 font-mono leading-none">
-                                <span class="text-lg font-bold text-gray-800">{{ formatTokenAggregate(tokenUsageStats.inputTokens, tokenUsageStats.inputTokensReports) }}</span>
-                                <span class="inline-flex items-center gap-0.5 whitespace-nowrap text-base font-normal text-gray-400">
-                                    <svg class="h-4 w-4 flex-none" fill="none" stroke="currentColor" aria-hidden="true"><use href="#icon-arrow-down"></use></svg>
-                                    {{ formatTokenAggregate(tokenUsageStats.cacheReadTokens, tokenUsageStats.cacheReadTokensReports) }}
-                                </span>
-                            </div>
-                            <div v-if="settingsHelpTopic === 'totalInputTokens'" class="settings-help-popover token-usage-help-popover">
-                                <span class="settings-help-popover-content">汇总当前类型和时间筛选范围内，API 实际返回的输入 Token。右侧灰色数字表示其中的缓存读取 Token，已经包含在输入总量内；接口未提供时按 0 统计。</span>
-                            </div>
+                            </nav>
                         </div>
-                        <div class="relative p-4 md:p-5">
-                            <div class="flex items-center gap-2 text-[11px] font-medium text-gray-400">
-                                <span class="h-1.5 w-1.5 rounded-full bg-yellow-400"></span>
-                                <div class="flex items-center">
-                                    <span>输出</span>
-                                    <button type="button"
-                                        @click.stop="settingsHelpTopic = settingsHelpTopic === 'totalOutputTokens' ? '' : 'totalOutputTokens'"
-                                        class="settings-help-trigger"
-                                        :class="{ 'is-open': settingsHelpTopic === 'totalOutputTokens' }"
-                                        :aria-expanded="settingsHelpTopic === 'totalOutputTokens'"
-                                        aria-label="查看总输出 Token 说明">
-                                        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                d="M9.1 9a3 3 0 115.8 1.1c-.6 1.1-1.9 1.3-2.5 2.2-.3.4-.4.8-.4 1.2M12 17h.01"></path>
-                                        </svg>
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="mt-2 flex items-end gap-1 font-mono leading-none">
-                                <span class="text-lg font-bold text-gray-800">{{ formatTokenAggregate(tokenUsageStats.outputTokens, tokenUsageStats.outputTokensReports) }}</span>
-                            </div>
-                            <div v-if="settingsHelpTopic === 'totalOutputTokens'" class="settings-help-popover token-usage-help-popover is-right">
-                                <span class="settings-help-popover-content">汇总当前类型和时间筛选范围内，API 实际返回的输出 Token。没有返回用量的字段按 0 统计。</span>
-                            </div>
+                        <div v-else class="usage-card usage-empty">
+                            <div class="text-sm font-medium text-gray-500">{{ tokenUsageHistory.length > 0 ? '当前分类还没有记录' : '还没有 Token 用量记录' }}</div>
+                            <div class="mt-1 text-xs text-gray-400">{{ tokenUsageHistory.length > 0 ? '可以切换其他分类查看' : '完成一次 API 请求后会显示在这里' }}</div>
                         </div>
-                    </div>
-                </div>
-
-                <div class="flex items-center justify-between mb-3">
-                    <h3 class="text-sm font-bold text-gray-700">请求日志</h3>
-                    <span class="text-[11px] text-gray-400">共 {{ filteredTokenUsageHistory.length }} 条</span>
-                </div>
-                <div v-if="displayedTokenUsageHistory.length > 0" class="space-y-3">
-                    <article v-for="record in displayedTokenUsageHistory" :key="record.id"
-                        class="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition-colors hover:border-gray-300">
-                        <div class="mb-3 flex items-start gap-3">
-                            <div class="min-w-0 flex-1">
-                                <div class="flex min-w-0 items-center gap-2">
-                                    <span class="flex flex-shrink-0 items-center gap-1.5 text-sm font-semibold text-gray-600">
-                                        <span class="h-1.5 w-1.5 rounded-full bg-primary-400"></span>
-                                        {{ getTokenUsageTypeLabel(record.type) }}
-                                    </span>
-                                    <span class="min-w-0 flex-1 truncate text-sm text-gray-600" :title="record.model">{{ record.model || '未知模型' }}</span>
-                                </div>
-                                <div v-if="record.characterName || record.detail" class="mt-1.5 min-w-0 truncate text-xs text-gray-400">
-                                    {{ [record.characterName, record.detail].filter(Boolean).join(' · ') }}
-                                </div>
-                            </div>
-                            <time class="flex-shrink-0 text-xs text-gray-400">{{ formatTokenUsageTime(record.timestamp) }}</time>
-                        </div>
-                        <div class="grid grid-cols-2 gap-2">
-                            <div class="rounded-xl border border-gray-100 bg-gray-50/70 px-3 py-3">
-                                <div class="flex items-center gap-1.5 text-xs font-medium text-gray-500">
-                                    <span class="h-1.5 w-1.5 rounded-full bg-primary-500"></span>输入
-                                </div>
-                                <div class="mt-1.5 flex items-end gap-1 font-mono leading-none">
-                                    <span class="text-base font-bold text-gray-800">{{ formatTokenCount(record.inputTokens) }}</span>
-                                    <span class="inline-flex items-center gap-0.5 text-sm font-normal text-gray-400">
-                                        <svg class="h-3.5 w-3.5 flex-none" fill="none" stroke="currentColor" aria-hidden="true"><use href="#icon-arrow-down"></use></svg>
-                                        {{ formatTokenCount(record.cacheReadTokens) }}
-                                    </span>
-                                </div>
-                            </div>
-                            <div class="rounded-xl border border-gray-100 bg-gray-50/70 px-3 py-3">
-                                <div class="flex items-center gap-1.5 text-xs font-medium text-gray-500">
-                                    <span class="h-1.5 w-1.5 rounded-full bg-yellow-400"></span>输出
-                                </div>
-                                <div class="mt-1.5 flex items-end gap-1 font-mono leading-none">
-                                    <span class="text-base font-bold text-gray-800">{{ formatTokenCount(record.outputTokens) }}</span>
-                                </div>
-                            </div>
-                        </div>
-                    </article>
-                    <nav v-if="tokenUsagePageCount > 1" class="flex items-center justify-center gap-2 pt-1" aria-label="Token 记录分页">
-                        <button type="button" @click="tokenUsagePage--" :disabled="tokenUsagePage === 1"
-                            class="pagination-button">
-                            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
-                            </svg>
-                            上一页
-                        </button>
-                        <span class="min-w-[58px] text-center text-xs font-mono text-gray-500">{{ tokenUsagePage }} / {{ tokenUsagePageCount }}</span>
-                        <button type="button" @click="tokenUsagePage++" :disabled="tokenUsagePage === tokenUsagePageCount"
-                            class="pagination-button">
-                            下一页
-                            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
-                            </svg>
-                        </button>
-                    </nav>
-                </div>
-                <div v-else class="rounded-2xl border border-dashed border-gray-200 bg-white/60 py-12 text-center">
-                    <div class="text-sm font-medium text-gray-500">{{ tokenUsageHistory.length > 0 ? '当前分类还没有记录' : '还没有 Token 用量记录' }}</div>
-                    <div class="mt-1 text-xs text-gray-400">{{ tokenUsageHistory.length > 0 ? '可以切换其他分类查看' : '完成一次 API 请求后会显示在这里' }}</div>
+                    </section>
                 </div>
             </div>
 
@@ -206,15 +260,130 @@
 </template>
 
 <script>
-import { inject } from "vue";
+import { computed, inject, ref, toValue } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
-// 2026-08-28 Phase 1.6: shared components are declared locally now that the
-// app-level global registration workaround has been removed.
+import { formatTokenAggregate, formatTokenCount, getTokenUsageCategory } from "../../modules/utils.mjs";
+import {
+    buildTokenUsageBuckets,
+    buildTokenUsageModelBreakdown,
+    formatTokenAxisCount,
+    getTokenUsageTypeLabel,
+    niceTokenAxisMax,
+    summarizeTokenUsage
+} from "../../modules/token-usage-format.mjs";
+
+// The model breakdown shows four models before collapsing the tail into 其他.
+const MODEL_LIMIT = 4;
+const CATEGORY_TONES = { chat: 0, memory: 3, variables: 1 };
+
 export default {
   components: { SettingsPageHeader },
   setup() {
     const ctx = inject("appContext");
-    return ctx || {};
+    const usageChartMetric = ref("tokens");
+
+    // The provided appContext carries raw refs (templates unwrap, script code
+    // does not), so every derived read goes through toValue first.
+    const filteredRecords = computed(() => {
+      const value = toValue(ctx?.filteredTokenUsageHistory);
+      return Array.isArray(value) ? value : [];
+    });
+    const usageTotals = computed(() => {
+      const value = toValue(ctx?.tokenUsageStats);
+      return value && typeof value === "object" ? value : {};
+    });
+    const activeTimeFilter = computed(() => toValue(ctx?.tokenUsageTimeFilter) || "all");
+
+    const usageSummary = computed(() => summarizeTokenUsage(usageTotals.value, filteredRecords.value.length));
+
+    const usageCategoryCounts = computed(() => {
+      const counts = { chat: 0, memory: 0, variables: 0 };
+      for (const record of filteredRecords.value) {
+        const category = getTokenUsageCategory(record?.type);
+        counts[category] = (counts[category] || 0) + 1;
+      }
+      return counts;
+    });
+
+    const usageChartBuckets = computed(() => {
+      const metric = usageChartMetric.value;
+      const buckets = buildTokenUsageBuckets(filteredRecords.value, activeTimeFilter.value);
+      const valueOf = (bucket) => (metric === "requests" ? bucket.requests : bucket.totalTokens);
+      const axisMax = niceTokenAxisMax(buckets.reduce((max, bucket) => Math.max(max, valueOf(bucket)), 0));
+      const showEveryLabel = buckets.length <= 8;
+      const lastIndex = buckets.length - 1;
+      return buckets.map((bucket, index) => {
+        const value = valueOf(bucket);
+        const inputShare = bucket.totalTokens > 0 ? bucket.inputTokens / bucket.totalTokens * 100 : 0;
+        return {
+          ...bucket,
+          value,
+          heightPercent: axisMax > 0 && value > 0 ? Math.max(2, value / axisMax * 100) : 0,
+          inputSharePercent: inputShare,
+          outputSharePercent: 100 - inputShare,
+          showLabel: showEveryLabel || index % 2 === 0 || index === lastIndex,
+          tooltip: metric === "requests"
+            ? `${bucket.label} · ${bucket.requests} 次请求`
+            : `${bucket.label} · 输入 ${formatTokenCount(bucket.inputTokens)} · 输出 ${formatTokenCount(bucket.outputTokens)}`
+        };
+      });
+    });
+
+    const usageChartScale = computed(() => {
+      const max = niceTokenAxisMax(usageChartBuckets.value.reduce((top, bucket) => Math.max(top, bucket.value), 0));
+      return {
+        max,
+        maxLabel: formatTokenAxisCount(max),
+        midLabel: formatTokenAxisCount(max / 2)
+      };
+    });
+
+    const usageModelRows = computed(() => buildTokenUsageModelBreakdown(filteredRecords.value, MODEL_LIMIT).map((row, index) => {
+      const percent = row.percent > 0 ? row.percent : row.requestPercent;
+      return {
+        ...row,
+        toneClass: row.model === "其他" ? "usage-tone-4" : `usage-tone-${index % 4}`,
+        barPercent: row.totalTokens > 0 || row.requests > 0 ? Math.max(2, percent) : 0,
+        detail: `${row.requests} 次请求 · 输入 ${formatTokenCount(row.inputTokens)} · 输出 ${formatTokenCount(row.outputTokens)}`
+      };
+    }));
+
+    const usageLogRows = computed(() => {
+      const value = toValue(ctx?.displayedTokenUsageHistory);
+      const list = Array.isArray(value) ? value : [];
+      return list.map((record) => {
+        const input = Number.isFinite(record?.inputTokens) ? record.inputTokens : 0;
+        const output = Number.isFinite(record?.outputTokens) ? record.outputTokens : 0;
+        const cache = Number.isFinite(record?.cacheReadTokens) ? record.cacheReadTokens : 0;
+        const total = input + output;
+        const share = total > 0 ? input / total * 100 : 0;
+        return {
+          ...record,
+          typeLabel: getTokenUsageTypeLabel(record?.type),
+          categoryToneClass: `usage-tone-${CATEGORY_TONES[getTokenUsageCategory(record?.type)] ?? 0}`,
+          detailLine: [record?.characterName, record?.detail].filter(Boolean).join(" · "),
+          inputTokensValue: input,
+          outputTokensValue: output,
+          cacheReadValue: cache,
+          totalTokensValue: total,
+          inputSharePercent: share,
+          outputSharePercent: 100 - share
+        };
+      });
+    });
+
+    return {
+      ...(ctx || {}),
+      formatTokenAggregate,
+      formatTokenCount,
+      usageChartMetric,
+      usageSummary,
+      usageCategoryCounts,
+      usageChartBuckets,
+      usageChartScale,
+      usageModelRows,
+      usageLogRows
+    };
   }
 };
 </script>
