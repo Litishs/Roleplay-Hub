@@ -51,8 +51,6 @@ export function buildWorldInfoScan({
     // Steward M3: the RAW chat history array (not the postprocessed copy) —
     // its identity keys the sticky registry across generations of one chat.
     stickyHistory,
-    getWorldInfoTokenBudget,
-    estimateTokens,
     requestDiagnostic
 }) {
     // One cache per generation: the history snapshot is fixed here, so
@@ -234,16 +232,13 @@ export function buildWorldInfoScan({
         return (b.order || 0) - (a.order || 0);
     });
 
-    // P4 世界书预算治理：先与角色卡去重，再按 token 预算裁剪。
-    // 2026-12-11 (context audit P0-2, maintainer ruling): triggered entries
-    // now outrank constants — a keyword entry the user just invoked is the
-    // scene the model must see, while constants are background that can fill
-    // the leftover budget. Guarantee stays: the top constant and the top
-    // triggered entry always survive, so a tight budget can never drop every
-    // entry of either kind. Entries cut by the budget are returned as
-    // droppedEntries so the context viewer can show the cut instead of
-    // letting lorebook content vanish silently.
-    const worldInfoBudgetTokens = getWorldInfoTokenBudget();
+    // Capacity era (plan v2 D1): the standalone world-info token budget is
+    // gone. Every surviving entry is injected as-is; when the whole request
+    // enters the 80% pressure band the context governor (context-governor.mjs)
+    // yields entries by the same priority reading — triggered outrank
+    // constants, the top entry of each kind always survives. Entries cut by
+    // the governor land in the scan's droppedEntries report downstream so the
+    // context viewer still shows the cut instead of silent loss.
     const dedupedEntries = [];
     finalEntries.forEach(entry => {
         const text = String(entry.content || '').trim();
@@ -251,34 +246,8 @@ export function buildWorldInfoScan({
         dedupedEntries.push(entry);
     });
 
-    let budgetedEntries = dedupedEntries;
-    let droppedEntries = [];
-    if (worldInfoBudgetTokens > 0 && dedupedEntries.length > 0) {
-        // finalEntries is sorted constants-first then order-desc, so each
-        // filter below keeps its own order-desc priority.
-        const constantPool = dedupedEntries.filter(e => e.constant);
-        const triggeredPool = dedupedEntries.filter(e => !e.constant);
-        const forced = [];
-        [triggeredPool[0], constantPool[0]].forEach(entry => {
-            if (entry && !forced.includes(entry)) forced.push(entry);
-        });
-        const selected = [];
-        let used = 0;
-        forced.forEach(entry => {
-            selected.push(entry);
-            used += estimateTokens(entry.content || '');
-        });
-        [...triggeredPool, ...constantPool].forEach(entry => {
-            if (selected.includes(entry)) return;
-            const tokens = estimateTokens(entry.content || '');
-            if (used + tokens <= worldInfoBudgetTokens) {
-                selected.push(entry);
-                used += tokens;
-            }
-        });
-        budgetedEntries = selected;
-        droppedEntries = dedupedEntries.filter(entry => !selected.includes(entry));
-    }
+    const budgetedEntries = dedupedEntries;
+    const droppedEntries = [];
 
     // --- Output trigger summary (activity journal, zero plaintext) ---
     // Batch A3 (2026-12-05): the old console trigger log (entry names,

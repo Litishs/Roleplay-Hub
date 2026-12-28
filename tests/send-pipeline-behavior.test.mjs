@@ -199,13 +199,12 @@ function createHarness(options = {}) {
         normalizePreset: (p) => p,
         estimateTokens: (text) => Math.ceil(String(text || '').length / 4),
         estimateMessagesTokens: (messages) => (messages || []).reduce((sum, m) => sum + Math.ceil(String(m?.content || '').length / 4), 0),
-        getMaxOutputTokens: () => 1024,
+        getMaxOutputTokens: () => options.maxOutputTokens || 1024,
         // world info / context assembly (worldInfoSettings is a reactive
         // object, NOT a ref — the pipeline reads its properties directly)
         worldInfo: state.worldInfo,
         worldInfoSettings: state.worldInfoSettings,
-        getWorldInfoTokenBudget: () => 0,
-        getContextTokenBudget: () => 0,
+        getContextCapacity: () => ({ tokens: options.capacityTokens || 262144, source: options.capacitySource || "default" }),
         MIN_CONTEXT_FLOORS: 2,
         buildConversationTurnSnapshot: (messages) => ({ turns: messages ? [] : (options.finalTurns || []) }),
         postprocessContextMessages: (messages) => messages,
@@ -1205,5 +1204,52 @@ test('tool continuations are journaled as tool_continuation requests', async () 
         assert.equal(record.action, 'tool_continuation');
         assert.equal(record.requestType, 'tool_continuation');
         assert.equal(record.result, 'ok');
+    });
+});
+
+// --- Capacity gate (plan 上下文容量与软阈值方案 v2 §4.2) ---------------------
+
+test('pressure: yieldable world-info entries leave the re-assembled request', async () => {
+    await withFastTimers(async () => {
+        // Capacity 20000 / O 64: soft line 16000, hard cap 19536 — the entry
+        // pushes used past the soft line while staying under the hard cap,
+        // so the gate yields it and the request flies without it.
+        const bigEntry = 'x'.repeat(66000);
+        const harness = createHarness({
+            capacityTokens: 20000,
+            maxOutputTokens: 64,
+            chatHistory: [
+                assistantMsg(CHARACTER.first_mes, 'greet-1'),
+                userMsg('魔剑在哪里？', 'u-1')
+            ],
+            worldInfo: [
+                // The big entry is the lowest-priority triggered one; the small
+                // high-order entry is the forced survivor (保底一条).
+                { keys: ['魔剑'], content: bigEntry, position: 'at_depth', depth: 2, order: 0, enabled: true, comment: '巨条目' },
+                { keys: ['魔剑'], content: '剑柄刻着旧王朝的纹章。', position: 'at_depth', depth: 2, order: 9, enabled: true, comment: '保底条目' }
+            ],
+            fetchResponses: [OK_STREAM()]
+        });
+        const { calls } = await harness.run();
+        const payload = requestPayload(calls);
+        assert.ok(!JSON.stringify(payload.messages).includes(bigEntry.slice(0, 100)),
+            'the yieldable entry was planned away before the request flew');
+        assert.ok(calls.fetches.length >= 1, 'the request still flew (fail-open send)');
+    });
+});
+
+test('hard boundary: an oversized current input refuses to send with a readable error', async () => {
+    await withFastTimers(async () => {
+        const harness = createHarness({
+            capacityTokens: 150,
+            chatHistory: [assistantMsg(CHARACTER.first_mes, 'greet-1'), userMsg('u'.repeat(2000), 'u-1')],
+            fetchResponses: [OK_STREAM()]
+        });
+        const { calls, state } = await harness.run();
+        assert.equal(calls.fetches.length, 0, 'nothing is sent past the hard boundary');
+        const history = state.chatHistory.value;
+        const errorBubble = history[history.length - 1];
+        assert.ok(errorBubble.content.includes('上下文容量不足'), `readable refusal, got: ${errorBubble.content.slice(0, 80)}`);
+        assert.ok(errorBubble.content.includes('模型池'), 'the error points at the capacity knob');
     });
 });

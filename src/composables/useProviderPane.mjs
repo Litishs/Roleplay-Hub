@@ -11,6 +11,7 @@
 import { computed, ref } from 'vue';
 import { formatBalance, isBalanceStale } from '../modules/provider-balance.mjs';
 import { modelWindowCacheKey } from '../modules/model-context-window.mjs';
+import { resolveContextCapacity, validateCapacityK, tokensToK } from '../modules/context-capacity.mjs';
 import { useModelPool } from './useModelPool.mjs';
 
 // Tailwind's md breakpoint, the same line isDesktopSidebarViewport draws.
@@ -204,13 +205,76 @@ export function useProviderPane({
     };
 
     const editingModel = computed(() => modelRows.value.find(row => row.id === editModelId.value) || null);
+    // Capacity editor (plan v2 §3.1): the pool entry editor is the SINGLE
+    // place a per-model capacity override can be written. The draft holds K
+    // (empty = no override); 恢复自动 deletes the override entry.
+    const capacityDraft = ref('');
+    const capacityError = ref('');
+    const editingCapacityKey = computed(() => modelWindowCacheKey(selectedApiProviderId.value, editModelId.value));
+    const editingCapacity = computed(() => resolveContextCapacity({
+        overrides: settings.modelContextCapacityOverrides,
+        windows: settings.modelContextWindows,
+        providerId: selectedApiProviderId.value,
+        model: editModelId.value
+    }));
+    const editingHasOverride = computed(() => {
+        const overrides = /** @type {Record<string, unknown> | undefined} */ (settings.modelContextCapacityOverrides);
+        const manual = Number(overrides?.[editingCapacityKey.value]);
+        return Number.isFinite(manual) && manual > 0;
+    });
+    const CAPACITY_SOURCE_LABELS = { manual: '手动', auto: '自动探测', default: '默认 256K' };
+    const editingCapacityLabel = computed(() =>
+        `${tokensToK(editingCapacity.value.tokens)}K · ${CAPACITY_SOURCE_LABELS[editingCapacity.value.source] || editingCapacity.value.source}`);
     const openEdit = (modelId) => {
         const row = modelRows.value.find(item => item.id === modelId);
         if (!row) return;
         editModelId.value = modelId;
         aliasDraft.value = row.alias || '';
+        const overrides = /** @type {Record<string, unknown> | undefined} */ (settings.modelContextCapacityOverrides);
+        const manual = Number(overrides?.[modelWindowCacheKey(selectedApiProviderId.value, modelId)]);
+        capacityDraft.value = Number.isFinite(manual) && manual > 0 ? String(tokensToK(manual)) : '';
+        capacityError.value = '';
         openSheet('editModel');
     };
+    const saveCapacity = () => {
+        const draft = capacityDraft.value.trim();
+        if (!settings.modelContextCapacityOverrides || typeof settings.modelContextCapacityOverrides !== 'object') {
+            settings.modelContextCapacityOverrides = {};
+        }
+        if (!draft) {
+            delete settings.modelContextCapacityOverrides[editingCapacityKey.value];
+            capacityError.value = '';
+            closeSheet();
+            return;
+        }
+        const verdict = validateCapacityK(draft);
+        if (!verdict.ok) {
+            capacityError.value = verdict.error;
+            return;
+        }
+        settings.modelContextCapacityOverrides[editingCapacityKey.value] = verdict.tokens;
+        capacityError.value = '';
+        closeSheet();
+    };
+    const clearCapacityOverride = () => {
+        if (settings.modelContextCapacityOverrides && typeof settings.modelContextCapacityOverrides === 'object') {
+            delete settings.modelContextCapacityOverrides[editingCapacityKey.value];
+        }
+        capacityDraft.value = '';
+        capacityError.value = '';
+    };
+    // Read-only effective capacity of the CURRENT chat model (plan v2 §3.1:
+    // the current-model area displays it, editing stays in the pool entry).
+    const currentChatCapacityLabel = computed(() => {
+        const capacity = resolveContextCapacity({
+            overrides: settings.modelContextCapacityOverrides,
+            windows: settings.modelContextWindows,
+            providerId: String(settings.chatProviderId || settings.apiProviderId || ''),
+            model: settings.model
+        });
+        const sourceLabel = CAPACITY_SOURCE_LABELS[capacity.source] || capacity.source;
+        return settings.model ? `${tokensToK(capacity.tokens)}K · ${sourceLabel}` : '—';
+    });
     const saveAlias = () => {
         if (setPoolAlias(selectedApiProviderId.value, editModelId.value, aliasDraft.value)) closeSheet();
     };
@@ -318,6 +382,13 @@ export function useProviderPane({
         editModelId,
         editingModel,
         aliasDraft,
+        capacityDraft,
+        capacityError,
+        editingCapacityLabel,
+        editingHasOverride,
+        saveCapacity,
+        clearCapacityOverride,
+        currentChatCapacityLabel,
         renameTarget,
         renameDraft,
         visionBindingLabel,

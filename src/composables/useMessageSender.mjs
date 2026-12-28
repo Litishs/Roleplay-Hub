@@ -40,6 +40,8 @@ import { filterBlockedStyleText } from '../modules/style-filter.mjs';
 import { stripMemoryCitations } from '../modules/memory-citation.mjs';
 import { buildWorldInfoScan } from './send-pipeline/world-info-scan.mjs';
 import { buildBaseMessages, applyMessageInjections, buildApiMessages } from './send-pipeline/message-assembly.mjs';
+import { planContextTrim, describeHardBoundary } from '../modules/context-governor.mjs';
+import { PRESSURE_COMPACTION_TIMEOUT_MS } from '../modules/context-capacity.mjs';
 import { buildContextViewerSnapshot as buildContextViewerSnapshotStage } from './send-pipeline/context-viewer-snapshot.mjs';
 import { createAssistantStreamSink } from './send-pipeline/assistant-stream-sink.mjs';
 import { readChatResponse } from './send-pipeline/chat-response-reader.mjs';
@@ -75,8 +77,7 @@ export function useMessageSender(deps) {
         // world info / context assembly
         worldInfo,
         worldInfoSettings,
-        getWorldInfoTokenBudget,
-        getContextTokenBudget,
+        getContextCapacity,
         MIN_CONTEXT_FLOORS,
         buildConversationTurnSnapshot,
         postprocessContextMessages,
@@ -93,6 +94,11 @@ export function useMessageSender(deps) {
         getLastMemoryRecallStats,
         // Steward A2: completed-digest coverage for covered-first eviction
         getCoveredTurnRanges,
+        // Capacity gate hooks (plan v2 §4.4): the pressure compaction runner
+        // (useRollingSummary) and its fire-and-forget idle variant. Optional —
+        // absent hooks simply disable the compaction wait (fail-open only).
+        requestPressureCompaction = null,
+        maybeIdlePressureCompaction = null,
         // UI template pipeline
         updateUiTemplatesFromChat,
         stripUiTemplateContextInjection,
@@ -314,49 +320,66 @@ export function useMessageSender(deps) {
             // can be shared by every entry that uses the same scan depth.
             const postprocessedChatContents = postprocessedChatHistory.map(m => m.content);
 
-            // World info scan stage: trigger matching, probability rolls, budget
-            // selection, position grouping and the zero-plaintext trigger summary.
+            // World info scan stage: trigger matching, probability rolls,
+            // position grouping and the zero-plaintext trigger summary. The
+            // standalone WI budget is gone (plan v2 D1): every surviving entry
+            // is injected; the capacity gate yields entries under pressure.
             const worldInfoStage = buildWorldInfoScan({
                 entries: worldInfo.value.filter(e => e.enabled !== false),
                 worldInfoSettings,
                 postprocessedChatContents,
                 stickyHistory: chatHistory.value,
-                getWorldInfoTokenBudget,
-                estimateTokens,
                 requestDiagnostic
             });
-            const { budgetedEntries, droppedEntries, wiGroups } = worldInfoStage;
+            let { budgetedEntries, droppedEntries, wiGroups } = worldInfoStage;
 
             // Construct Prompt Parts
             // Message assembly stage: prompt parts + base message list.
-            const { messages: baseMessages, safeTargetLimit } = buildBaseMessages({
-                wiGroups,
-                presets,
-                presetGroups,
-                normalizePreset,
-                currentCharacter,
-                chatHistory,
-                user,
-                buildUserInfoPrompt,
-                getCurrentCharacterPrompt,
-                buildActiveToolSystemPrompt,
-                buildUiTemplateContextSystemPrompt,
-                memorySettings,
-                memorySummaries,
-            buildMemoryContextForPrompt,
-            buildConversationTurnSnapshot,
-            getCoveredTurnRanges,
-                getContextTokenBudget,
-                estimateMessagesTokens,
-                estimateTokens,
-                MIN_CONTEXT_FLOORS,
-                postprocessedChatHistory,
-                stripUiTemplateContextInjection,
-                stripUiTemplateUpdateBlock,
-                stripDisabledImageGenContext,
-                stripMemoryCitations
-            });
-            let messages = baseMessages;
+            // Wrapped so the capacity gate can re-assemble with trimmed
+            // world-info groups (and post-compaction coverage) without
+            // duplicating the dependency list. applyMessageInjections
+            // consumes pendingActiveToolContext — the stash/restore keeps a
+            // re-assembly byte-identical to a first pass.
+            const pendingToolContextStash = pendingActiveToolContext.value;
+            const assembleMessages = (groups) => {
+                pendingActiveToolContext.value = pendingToolContextStash;
+                const { messages: baseMessages, safeTargetLimit: limit } = buildBaseMessages({
+                    wiGroups: groups,
+                    presets,
+                    presetGroups,
+                    normalizePreset,
+                    currentCharacter,
+                    chatHistory,
+                    user,
+                    buildUserInfoPrompt,
+                    getCurrentCharacterPrompt,
+                    buildActiveToolSystemPrompt,
+                    buildUiTemplateContextSystemPrompt,
+                    memorySettings,
+                    memorySummaries,
+                    buildMemoryContextForPrompt,
+                    buildConversationTurnSnapshot,
+                    getCoveredTurnRanges,
+                    postprocessedChatHistory,
+                    stripUiTemplateContextInjection,
+                    stripUiTemplateUpdateBlock,
+                    stripDisabledImageGenContext,
+                    stripMemoryCitations
+                });
+                return applyMessageInjections({
+                    messages: baseMessages,
+                    wiGroups: groups,
+                    safeTargetLimit: limit,
+                    buildMainModelUiTemplateUpdatePrompt,
+                    appendActiveToolReminderToLatestUserMessage,
+                    pendingActiveToolContext,
+                    activeToolDepth,
+                    buildActiveToolResultPayload,
+                    postprocessContextMessages,
+                    processRegex
+                });
+            };
+            let messages = assembleMessages(wiGroups);
 
             // v6 L3: lexical auto-recall happens inside
             // buildMemoryContextForPrompt (memory-view.buildMemoryRecall);
@@ -374,20 +397,108 @@ export function useMessageSender(deps) {
                 }
             }
 
-            // Message injection stage: @D / user_top / assistant_top /
-            // UI-template instruction / active-tool payload, then regex pass.
-            messages = applyMessageInjections({
-                messages,
-                wiGroups,
-                safeTargetLimit,
-                buildMainModelUiTemplateUpdatePrompt,
-                appendActiveToolReminderToLatestUserMessage,
-                pendingActiveToolContext,
-                activeToolDepth,
-                buildActiveToolResultPayload,
-                postprocessContextMessages,
-                processRegex
-            });
+            // --- Capacity gate (plan 上下文容量与软阈值方案 v2 §4.2/§4.3) ---
+            // One gate on the FINAL assembled list, per actual API request —
+            // tool continuations re-run this whole core, so each continuation
+            // passes through here again. Normal zone: untouched send. Pressure
+            // zone: yield world-info entries (re-assemble), then wait (≤30s,
+            // cancelable) for a pressure compaction of held floors and
+            // re-assemble with the refreshed coverage/digest. Hard zone: a
+            // readable refusal — never a silent cut of protected blocks.
+            const capacity = getContextCapacity();
+            const outputReserved = getMaxOutputTokens();
+            const governorContext = {
+                outputReserved,
+                estimateTokens,
+                estimateMessagesTokens,
+                minProtectedFloors: MIN_CONTEXT_FLOORS,
+                compactionAvailable: memorySettings.enabled && typeof requestPressureCompaction === 'function'
+            };
+            let gatePlan = planContextTrim({ messages, capacityTokens: capacity.tokens, ...governorContext });
+            if (gatePlan.zone !== 'normal') {
+                const capacityK = Math.round(capacity.tokens / 1024);
+                const sourceLabel = capacity.source === 'manual' ? '手动' : (capacity.source === 'auto' ? '自动' : '默认');
+                requestDiagnostic?.behavior?.({
+                    name: 'context_pressure',
+                    result: 'ok',
+                    meta: {
+                        zone: gatePlan.zone,
+                        used: gatePlan.used,
+                        capacity: capacity.tokens,
+                        source: capacity.source,
+                        outputReserved
+                    }
+                });
+                // Yield 1: world-info entries — filter groups by entry
+                // identity, re-assemble, re-plan (D1 priority reading).
+                if (gatePlan.wiDrop.length > 0) {
+                    const droppedSet = new Set(gatePlan.wiDrop.map(item => item.entry));
+                    wiGroups = Object.fromEntries(Object.entries(wiGroups).map(([key, groupEntries]) => [
+                        key,
+                        groupEntries.filter(entry => !droppedSet.has(entry))
+                    ]));
+                    gatePlan.wiDrop.forEach(item => droppedEntries.push(item.entry));
+                    messages = assembleMessages(wiGroups);
+                    gatePlan = planContextTrim({ messages, capacityTokens: capacity.tokens, ...governorContext });
+                }
+                // Yield 2: pressure compaction for held floors (D4: floors
+                // only leave once a digest covers them — the re-assemble below
+                // picks up both the new coverage and the refreshed digest).
+                if (gatePlan.needsCompaction) {
+                    if (waitHint) waitHint.value = '记忆整理中…';
+                    let compactionOutcome = 'timeout';
+                    try {
+                        const outcome = await Promise.race([
+                            Promise.resolve(requestPressureCompaction({ reason: 'pressure' })),
+                            new Promise(resolve => setTimeout(() => resolve({ timedOut: true }), PRESSURE_COMPACTION_TIMEOUT_MS))
+                        ]);
+                        compactionOutcome = outcome && outcome.timedOut === true ? 'timeout' : 'done';
+                    } catch (compactionError) {
+                        // Journal-only: the rolling-summary adapter already
+                        // toasts/journals the reconcile failure; nothing here
+                        // may print request content.
+                        compactionOutcome = 'failed';
+                    }
+                    if (waitHint) waitHint.value = '';
+                    requestDiagnostic?.behavior?.({
+                        name: 'pressure_compaction',
+                        result: compactionOutcome === 'done' ? 'ok' : 'skipped',
+                        meta: { outcome: compactionOutcome, heldFloors: gatePlan.heldFloors.length }
+                    });
+                    messages = assembleMessages(wiGroups);
+                    gatePlan = planContextTrim({ messages, capacityTokens: capacity.tokens, ...governorContext });
+                }
+                // Hard boundary: refuse with a readable, actionable message.
+                if (gatePlan.zone === 'hard') {
+                    const detail = describeHardBoundary(messages);
+                    const protectedParts = [
+                        detail.hasFixedSettings ? '固定设定（预设/角色卡/世界书保底）' : '',
+                        detail.hasMemoryProducts ? '记忆摘要块' : '',
+                        detail.hasLiveWindow ? `最近 ${MIN_CONTEXT_FLOORS} 楼现场窗口` : '',
+                        '当前输入'
+                    ].filter(Boolean);
+                    throw new Error(
+                        `上下文容量不足且无法再收缩（估算 ${gatePlan.used} tok > 硬上限 ${gatePlan.hardInputCap} tok）：`
+                        + `${protectedParts.join('、')}不可裁剪。请精简输入，或到 设置 → API 连接与服务 → 模型池 校对上下文容量`
+                        + `（当前 ${capacityK}K，来源：${sourceLabel}）。`
+                    );
+                }
+                // Pressure fail-open: still above the soft line (held floors
+                // uncompacted or compaction unavailable) sends as-is, visible.
+                if (gatePlan.used > gatePlan.softLimit) {
+                    requestDiagnostic?.behavior?.({
+                        name: 'context_pressure',
+                        result: 'skipped',
+                        meta: {
+                            phase: 'send_with_pressure',
+                            used: gatePlan.used,
+                            softLimit: gatePlan.softLimit,
+                            heldFloors: gatePlan.heldFloors.length
+                        }
+                    });
+                }
+            }
+            const gateInputTokens = Math.max(0, gatePlan.used - outputReserved);
 
             // Pre-calculate trigger keyword floors via the scan stage
             const floorInfo = worldInfoStage.buildFloorInfo({ postprocessedChatHistory });
@@ -582,6 +693,20 @@ export function useMessageSender(deps) {
                                 // or showing the raw English provider error helps nobody.
                                 if (status === 402 || /insufficient|余额不足|quota exceeded|credit/i.test(String(detailText || ''))) {
                                     throw new Error('当前供应商余额不足，请充值后重试' + (detailText ? `（${detailText}）` : ''));
+                                }
+                                // Capacity guidance (plan v2 §4.2): a window/length
+                                // class rejection usually means the capacity setting
+                                // (or the 256K default) is bigger than the real
+                                // window. Point the user at the knob; unmatched
+                                // errors keep the plain passthrough.
+                                if (/context length|maximum context|context_length|too many tokens|token limit|prompt is too long|reduce the length/i.test(String(detailText || ''))) {
+                                    const capacity = getContextCapacity();
+                                    const sourceLabel = capacity.source === 'manual' ? '手动' : (capacity.source === 'auto' ? '自动' : '默认');
+                                    throw new Error(
+                                        `供应商拒绝了请求：${detailText}\n\n这通常是上下文容量超过模型真实窗口。当前容量 `
+                                        + `${Math.round(capacity.tokens / 1024)}K（来源：${sourceLabel}），`
+                                        + `请到 设置 → API 连接与服务 → 模型池 编辑该模型并校对「上下文容量」。`
+                                    );
                                 }
                                 throw new Error(detailText);
                             } catch (error) {
@@ -845,6 +970,22 @@ export function useMessageSender(deps) {
                     });
                     nextTick(() => {
                         extractMemoryFromChat();
+                    });
+                }
+
+                // Idle pressure prediction (plan v2 §4.4): if this turn's input
+                // plus the fresh output crosses the soft line, compact in the
+                // background now so the NEXT send doesn't stall on the pre-send
+                // wait. Fire-and-forget; failures land in the journal via the
+                // rolling-summary adapter.
+                if (!wasCancelled && typeof maybeIdlePressureCompaction === 'function') {
+                    const outputTokens = Number(normalizeApiUsage(responseUsage)?.outputTokens) || 0;
+                    nextTick(() => {
+                        maybeIdlePressureCompaction({
+                            inputTokens: gateInputTokens,
+                            outputTokens,
+                            reason: 'idle'
+                        });
                     });
                 }
 

@@ -71,11 +71,6 @@ export function buildBaseMessages({
     // same source the reconcile schedules against (ledger projected over the
     // live turn index), so injection and scheduling can never disagree.
     getCoveredTurnRanges,
-    // history budget
-    getContextTokenBudget,
-    estimateMessagesTokens,
-    estimateTokens,
-    MIN_CONTEXT_FLOORS,
     postprocessedChatHistory,
     // history cleaning helpers
     stripUiTemplateContextInjection,
@@ -214,7 +209,11 @@ export function buildBaseMessages({
     if (timelineDigestText) {
         messages.push({
             role: 'user',
-            content: timelineDigestText
+            content: timelineDigestText,
+            // Governor marker: the rolling-memory digest block is a memory
+            // product — protected (plan v2 §4.3) and re-readable when the
+            // gate re-assembles after a pressure compaction lands.
+            _memoryDigest: true
         });
         safeTargetLimit += 1;
     }
@@ -321,24 +320,9 @@ export function buildBaseMessages({
         safeTargetLimit += 1;
     }
 
-    // 添加聊天记录（按 token 预算保留最近楼层，至少保留现场窗口下限）
-    const contextBudget = getContextTokenBudget();
-    let budgetedChatHistory = chatHistoryForContext;
-    if (contextBudget > 0 && chatHistoryForContext.length > MIN_CONTEXT_FLOORS) {
-        const prefixTokens = estimateMessagesTokens(messages) + estimateTokens(timelineDigestText);
-        const historyBudget = Math.max(0, contextBudget - prefixTokens);
-        let used = 0;
-        let keepCount = 0;
-        for (let i = chatHistoryForContext.length - 1; i >= 0; i--) {
-            const est = estimateTokens(chatHistoryForContext[i].content || '');
-            if (keepCount >= MIN_CONTEXT_FLOORS && used + est > historyBudget) break;
-            used += est;
-            keepCount++;
-        }
-        if (keepCount < chatHistoryForContext.length) {
-            budgetedChatHistory = chatHistoryForContext.slice(-Math.max(MIN_CONTEXT_FLOORS, keepCount));
-        }
-    }
+    // 添加聊天记录（保留逐字窗口内的全部楼层；容量闸门在最终消息列表上执行，
+    // 装配层不再做 token 预算切片——上下文容量与软阈值方案 v2 §4.1）
+    const budgetedChatHistory = chatHistoryForContext;
     messages = messages.concat(budgetedChatHistory
         .map((m, _index) => {
             const sourceIndexes = Array.isArray(m._sourceIndexes) ? m._sourceIndexes : [];

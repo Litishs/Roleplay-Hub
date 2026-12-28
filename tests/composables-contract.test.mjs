@@ -418,10 +418,7 @@ test('useSettingsState returns live reactive state (runtime)', async () => {
     assert.ok(isReactive(state.user), 'user is reactive');
     assert.equal(state.user.person, 'second');
     assert.equal(state.settings.themeMode, 'system');
-    assert.equal(state.settings.contextTokenBudget, 26000);
     assert.equal(state.MAX_CONTEXT_SIZE, 1000000);
-    assert.equal(state.CONTEXT_TOKEN_BUDGET_MIN, 8000);
-    assert.equal(state.CONTEXT_TOKEN_BUDGET_MAX, 64000);
     assert.equal(state.DEFAULT_API_PROVIDER_ID, 'sta1n');
     assert.equal(state.DEFAULT_API_CONFIG.apiUrl, 'https://cdn.sta1n.cn/v1');
     assert.equal(state.settings.imageGenProviderId, 'sta1n', 'image-gen defaults to the STA1N provider');
@@ -430,15 +427,30 @@ test('useSettingsState returns live reactive state (runtime)', async () => {
     assert.ok(isReactive(state.settingsSectionsOpen), 'settingsSectionsOpen is reactive');
     assert.equal(state.settingsSectionsOpen.user, false);
 
-    // budget getters clamp to the locked ranges
-    state.settings.contextTokenBudget = 1;
-    assert.equal(state.getContextTokenBudget(), state.CONTEXT_TOKEN_BUDGET_MIN);
-    state.settings.contextTokenBudget = 0;
-    assert.equal(state.getContextTokenBudget(), 0);
+    // Capacity era (plan v2): the old budget fields are gone from the
+    // defaults; the capacity getter resolves manual > probe > 256K default.
+    assert.equal(state.settings.contextTokenBudget, undefined, 'legacy budget default removed');
+    assert.deepEqual(state.settings.modelContextCapacityOverrides, {});
+    assert.equal(state.getContextCapacity().tokens, 262144);
+    assert.equal(state.getContextCapacity().source, 'default');
+    // sanitized probe: a reported window becomes the auto value; garbage
+    // above 2M is ignored and falls back to the default
+    state.settings.chatProviderId = 'p1';
+    state.settings.model = 'm1';
+    state.settings.modelContextWindows = { 'p1|m1': { contextWindow: 131072, maxOutputTokens: null } };
+    assert.equal(state.getContextCapacity().tokens, 131072);
+    assert.equal(state.getContextCapacity().source, 'auto');
+    state.settings.modelContextWindows = { 'p1|m1': { contextWindow: 9999999, maxOutputTokens: null } };
+    assert.equal(state.getContextCapacity().tokens, 262144, 'probe above PROBE_SANITY_MAX is treated as garbage');
+    assert.equal(state.getContextCapacity().source, 'default');
+    // manual override wins over the probe and survives probe refreshes
+    state.settings.modelContextWindows = { 'p1|m1': { contextWindow: 131072, maxOutputTokens: null } };
+    state.settings.modelContextCapacityOverrides = { 'p1|m1': 32768 };
+    assert.equal(state.getContextCapacity().tokens, 32768);
+    assert.equal(state.getContextCapacity().source, 'manual');
+    state.settings.modelContextCapacityOverrides = {};
     state.settings.maxOutputTokens = 999999;
     assert.equal(state.getMaxOutputTokens(), 8192);
-    state.settings.worldInfoTokenBudget = 999999;
-    assert.equal(state.getWorldInfoTokenBudget(), 16000);
 
     // theme resolution follows the mode
     assert.equal(state.normalizeThemeMode('bogus'), 'system');

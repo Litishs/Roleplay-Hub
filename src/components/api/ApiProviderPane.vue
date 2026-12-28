@@ -69,6 +69,15 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                         </svg>
                     </button>
+                    <!-- 当前聊天模型容量（容量时代，方案 v2 §3.1）：只读展示，
+                         编辑入口在模型池条目。 -->
+                    <div class="mp-row" aria-label="当前聊天模型容量">
+                        <span class="mp-meta">
+                            <span class="mp-name">当前聊天模型容量</span>
+                            <span class="mp-sub">总窗口（输入 + 输出），80% 起收缩</span>
+                        </span>
+                        <span class="mp-val">{{ pane.currentChatCapacityLabel }}</span>
+                    </div>
                 </div>
             </aside>
 
@@ -236,6 +245,21 @@
                                             aria-label="视觉模型" @change="pane.toggleEditingVision()">
                                         <span class="relative inline-flex flex-none items-center"><span class="settings-toggle settings-toggle--compact settings-toggle--solid"></span></span>
                                     </label>
+                                </div>
+                                <!-- 上下文容量（容量时代，方案 v2 §3.1）：模型池条目
+                                     是唯一编辑入口；K 单位整数，留空恢复自动/默认。 -->
+                                <div class="mt-3">
+                                    <label class="mp-flabel" for="mp-capacity">上下文容量（K）</label>
+                                    <input id="mp-capacity" v-model="pane.capacityDraft" type="text" class="mp-input" inputmode="numeric"
+                                        placeholder="留空则自动（探测或默认 256K）" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
+                                        aria-label="上下文容量，单位 K" @keydown="onSheetKey($event, pane.saveCapacity)">
+                                    <p v-if="pane.capacityError" class="mp-help text-red-600">{{ pane.capacityError }}</p>
+                                    <p v-else class="mp-help">模型的总上下文窗口（输入 + 输出），不确定时按模型规格填写；80% 起自动收缩。</p>
+                                </div>
+                                <div class="mp-frow">
+                                    <span class="mp-cmeta"><b>生效容量</b><small>{{ pane.editingCapacityLabel }}</small></span>
+                                    <button v-if="pane.editingHasOverride" type="button"
+                                        class="mp-btn border border-gray-200 bg-white text-gray-700" @click="pane.clearCapacityOverride()">恢复自动</button>
                                 </div>
                                 <div class="mp-frow">
                                     <span class="mp-cmeta"><b>上下文窗口</b><small>{{ pane.editingModel.contextWindow ? '接口提供' : '接口未提供' }}</small></span>

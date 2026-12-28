@@ -344,22 +344,26 @@ export const niceTokenAxisMax = (max) => {
  * @property {number | null} cacheHitPercent Cache reads / input tokens (0-100, one decimal), null without cache reports.
  * @property {number | null} tokensPerSecond Generation speed of the latest main-chat reply, null when unreported.
  * @property {number} contextTokens Prompt tokens of the latest main-chat request.
- * @property {number} contextBudget Effective context budget (0 when unknown).
- * @property {number | null} contextPercent contextTokens / context budget (0-100), null when the budget is unknown.
+ * @property {number} contextCapacity Effective model context capacity (0 when unknown).
+ * @property {number | null} contextPercent (contextTokens + outputReserved) / capacity (0-100), null when the capacity is unknown.
  */
 
 /**
  * Builds the composer's 用量信息 figures for the open conversation. Records
  * carry the conversation scopeId; legacy records (recorded before scopeId
  * existed) fall back to the character name so old history keeps counting.
+ * Capacity era (plan v2 §5): the ring's denominator is the model's TOTAL
+ * capacity and the numerator adds the output reservation that every request
+ * carves out of it — percent = (latest input + O) / W.
  *
  * @param {Array<TokenUsageRecordLike> | null | undefined} records
  * @param {string} scopeId Current conversation scope id (character uuid, or character__branch__x).
- * @param {unknown} contextBudget Effective context token budget; 0 or missing means unknown.
+ * @param {unknown} contextCapacity Effective context capacity in tokens; 0 or missing means unknown.
+ * @param {unknown} outputReserved The output reservation (maxOutputTokens) each request carries.
  * @param {string} [characterName] Current character name for the legacy fallback.
  * @returns {UsageInfoView}
  */
-export const buildUsageInfo = (records, scopeId, contextBudget, characterName = '') => {
+export const buildUsageInfo = (records, scopeId, contextCapacity, outputReserved, characterName = '') => {
     const list = Array.isArray(records) ? records : [];
     const scope = String(scopeId || '');
     const name = String(characterName || '').trim();
@@ -397,13 +401,16 @@ export const buildUsageInfo = (records, scopeId, contextBudget, characterName = 
     const speedValue = Number(latestChat?.tokensPerSecond);
     const tokensPerSecond = Number.isFinite(speedValue) && speedValue > 0 ? speedValue : null;
     const contextTokens = latestChat ? finiteToken(latestChat.inputTokens) : 0;
-    const budget = Number(contextBudget);
-    const contextPercent = Number.isFinite(budget) && budget > 0
-        ? Math.min(100, Math.max(0, Math.round((contextTokens / budget) * 100)))
+    const capacity = Number(contextCapacity);
+    const reserved = Number(outputReserved);
+    const denominator = Number.isFinite(capacity) && capacity > 0 ? capacity : 0;
+    const numerator = contextTokens + (Number.isFinite(reserved) && reserved > 0 ? reserved : 0);
+    const contextPercent = denominator > 0
+        ? Math.min(100, Math.max(0, Math.round((numerator / denominator) * 100)))
         : null;
     return {
         totalTokens, requestCount, cacheReadTokens, cacheHitPercent,
-        tokensPerSecond, contextTokens, contextBudget: Number.isFinite(budget) && budget > 0 ? budget : 0, contextPercent
+        tokensPerSecond, contextTokens, contextCapacity: denominator, contextPercent
     };
 };
 

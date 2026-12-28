@@ -7958,6 +7958,13 @@ opacity: 0;
     stroke: rgb(var(--border-gray-200));
 }
 
+/* 80% soft trigger line (capacity era, plan v2 §5): a faint tick on the
+   ring; the fill passes it once the request enters the pressure band. */
+.usage-info-ring-mark {
+    stroke: rgb(var(--border-gray-400));
+    stroke-linecap: butt;
+}
+
 .usage-info-ring-fill {
     stroke: rgb(var(--text-primary-600));
     stroke-linecap: round;

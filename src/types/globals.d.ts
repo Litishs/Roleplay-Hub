@@ -13,7 +13,9 @@ type RPHRuntimePolicyModule = typeof import('../modules/runtime-policy.mjs').RPH
 type RPHMemoryDetailLevelsModule = Pick<typeof import('../modules/memory-detail-levels.mjs'),
     'DETAIL_TIERS' | 'DETAIL_TIER_IDS' | 'snapDetailLevel' | 'applyDetailTier' | 'migrateDetailLevel'>;
 type RPHModelContextWindowModule = Pick<typeof import('../modules/model-context-window.mjs'),
-    'inferContextWindow' | 'inferMaxOutputTokens' | 'deriveContextBudget' | 'resolveAutoContextBudget'>;
+    'inferContextWindow' | 'inferMaxOutputTokens' | 'resolveAutoContextBudget'>;
+type RPHContextCapacityModule = Pick<typeof import('../modules/context-capacity.mjs'),
+    'resolveContextCapacity' | 'classifyUsage' | 'validateCapacityK' | 'DEFAULT_CONTEXT_CAPACITY'>;
 type RPHCacheAdaptiveTierModule = Pick<typeof import('../modules/cache-adaptive-tier.mjs'),
     'CACHE_DOWNGRADE_STREAK' | 'recordCacheOutcome' | 'streakFor' | 'shouldDowngrade' | 'ensureCacheAdaptiveState'>;
 
@@ -22,6 +24,7 @@ declare global {
         RPHRuntimePolicy: RPHRuntimePolicyModule;
         RPHMemoryDetailLevels: RPHMemoryDetailLevelsModule;
         RPHModelContextWindow: RPHModelContextWindowModule;
+        RPHContextCapacity: RPHContextCapacityModule;
         RPHCacheAdaptiveTier: RPHCacheAdaptiveTierModule;
         RPHRequestDiagnostics: RPHRequestDiagnosticsGlobal | undefined;
         RPHStorage: RPHStorageGlobal | undefined;
@@ -74,6 +77,7 @@ declare global {
     var RPHRuntimePolicy: RPHRuntimePolicyModule;
     var RPHMemoryDetailLevels: RPHMemoryDetailLevelsModule;
     var RPHModelContextWindow: RPHModelContextWindowModule;
+    var RPHContextCapacity: RPHContextCapacityModule;
     var RPHCacheAdaptiveTier: RPHCacheAdaptiveTierModule;
     var RPHMotionPreference: typeof import('../modules/motion-preference.mjs').default;
     var RPHRequestDiagnostics: RPHRequestDiagnosticsGlobal | undefined;

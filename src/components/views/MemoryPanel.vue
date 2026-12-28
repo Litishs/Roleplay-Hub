@@ -140,42 +140,6 @@
                                 </div>
                                 <div class="text-[10px] text-gray-400 mt-2">{{ currentDetailTierDescription }}</div>
                             </div>
-                            <!-- C1 main: the context token budget. D1: the value
-                                 shows the EFFECTIVE budget (inferred from the
-                                 provider's window metadata when available)
-                                 with an 「自动」 badge; dragging the slider
-                                 flips the manual flag and exits auto mode. -->
-                            <div class="relative bg-gray-50/60 p-3 rounded-xl border border-gray-100">
-                                <div class="flex justify-between items-center mb-2">
-                                    <div class="relative flex items-center">
-                                        <label class="text-xs font-medium text-gray-500">上下文 Token 预算</label>
-                                        <button type="button"
-                                            @click.stop="settingsHelpTopic = settingsHelpTopic === 'contextBudget' ? '' : 'contextBudget'"
-                                            class="settings-help-trigger"
-                                            :class="{ 'is-open': settingsHelpTopic === 'contextBudget' }"
-                                            :aria-expanded="settingsHelpTopic === 'contextBudget'"
-                                            aria-label="查看上下文预算说明">
-                                            <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                    d="M9.1 9a3 3 0 115.8 1.1c-.6 1.1-1.9 1.3-2.5 2.2-.3.4-.4.8-.4 1.2M12 17h.01"></path>
-                                            </svg>
-                                        </button>
-                                        <span v-if="contextBudgetIsAuto"
-                                            class="text-[10px] font-bold text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-100 ml-1.5">自动</span>
-                                        <div v-if="settingsHelpTopic === 'contextBudget'" class="settings-help-popover is-above">
-                                            <span class="settings-help-popover-content">给每轮注入模型的上下文设一个 token 上限（不含输出）。供应商报告了模型窗口时按窗口自动推导（「自动」徽章）；拖动滑块即改为手动，数值以手动为准。超预算时按顺序收缩：先减自动召回条目，再压缩历史楼层（至少保留 6 楼现场窗口）。</span>
-                                        </div>
-                                    </div>
-                                    <span
-                                        class="text-xs font-mono text-primary-600 bg-primary-50 px-1.5 py-0.5 rounded border border-primary-100">{{
-                                        contextBudgetIsAuto
-                                            ? (effectiveContextTokenBudget > 0 ? Number(effectiveContextTokenBudget).toLocaleString() + ' tok' : '不限')
-                                            : (settings.contextTokenBudget > 0 ? Number(settings.contextTokenBudget).toLocaleString() + ' tok' : '不限')
-                                        }}</span>
-                                </div>
-                                <input type="range" v-model.number="contextBudgetSlider" min="0" max="64000" step="1000"
-                                    class="w-full touch-range cursor-pointer">
-                            </div>
                             <!-- Advanced fold: provider / model / derived raw
                                  values / compaction / profile staleness. -->
                             <button type="button"
@@ -916,21 +880,6 @@ export default {
       const hit = options.find(tier => tier.id === ctx.memorySettings?.detailLevel);
       return (hit || options[1] || {}).description || '';
     });
-    // M5-D1: in auto mode the slider tracks the EFFECTIVE (derived) budget;
-    // the first drag writes the stored value and flips the manual flag.
-    // inject("appContext") hands over raw computed REFS — the template
-    // auto-unwraps them, script access does not, so unwrap via toValue or
-    // Number(ref) lands on NaN → 0 and the slider sits dead at zero.
-    const contextBudgetSlider = computed({
-      get: () => (toValue(ctx?.contextBudgetIsAuto)
-        ? Number(toValue(ctx?.effectiveContextTokenBudget)) || 0
-        : Number(ctx?.settings?.contextTokenBudget) || 0),
-      set: (value) => {
-        ctx.settings.contextTokenBudget = value;
-        ctx.markContextBudgetManual();
-      }
-    });
-
     const memoryProviderSelectOptions = computed(() =>
       (ctx.memoryProviderSelectOptions?.value || ctx.memoryProviderSelectOptions || [])
         .map(p => ({ value: p.id, label: p.name })));
@@ -950,7 +899,6 @@ export default {
       factStatusOptions,
       showAdvancedMemorySettings,
       currentDetailTierDescription,
-      contextBudgetSlider,
       memoryBudgetRows,
       migrationPercent,
       foldedSourcesOpen,
