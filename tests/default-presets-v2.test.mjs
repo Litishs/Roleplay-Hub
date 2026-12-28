@@ -127,7 +127,7 @@ test('v2 COT builder prefill phases mirror upstream behavior', () => {
     assert.ok(phase2.startsWith('<thinking>') && phase2.includes('直接续写'), 'phase 2 keeps the switch-to-writing framing with thinking tag');
 });
 
-test('app.mjs seeds the 默认预设2 group without touching 默认预设1', () => {
+test('app.mjs seeds the 默认预设2 group without touching 默认预设1', async () => {
     // Group creation + rename covered in preset-groups-contract.test.mjs; this
     // locks the v2-specific seeding loop shape.
     assert.ok(app.includes('const presetV2Definitions = Array.isArray(DEFAULT_PRESET_V2_DEFINITIONS) ? DEFAULT_PRESET_V2_DEFINITIONS : [];'), 'v2 definitions resolved');
@@ -135,8 +135,12 @@ test('app.mjs seeds the 默认预设2 group without touching 默认预设1', () 
     assert.ok(app.includes("presets.value.filter(p => p.group !== default2GroupId || v2DefNames.has(p.name) || p.systemManaged)"), 'v2 delisted entries removed on version bump');
     assert.ok(app.includes("if (!v2VersionChanged && deletedV2Names.has(def.name) && !def.systemManaged) continue;"), 'v2 tombstones respected between versions');
     assert.ok(app.includes("const seedGroupId = presetGroups.value.find(g => g.builtin && g.enabled)?.id || 'default';"), 'seed-from-default copies the enabled builtin group');
-    // Tombstoning is per group.
-    assert.ok(app.includes("const isV2 = preset.group === 'default2';"), 'deletePreset tombstones per group');
+    // Tombstoning is per group. B4 moved the deletePreset body to
+    // content-deletes.mjs (same logic + the recycle snapshot) — the pin
+    // follows the body to its new home.
+    const contentDeletes = await readFile(new URL('../src/modules/content-deletes.mjs', import.meta.url), 'utf8');
+    assert.ok(contentDeletes.includes("const isV2 = preset.group === 'default2';"), 'deletePreset tombstones per group');
+    assert.ok(contentDeletes.includes('DEFAULT_PRESET_V2_DEFINITIONS'), 'the v2 tombstone list rides with the moved body');
     // Persona forcing covers every copy, not just the first match.
     assert.match(app, /for \(const preset of presets\.value\) \{\s*if \(preset\.name === '第二人称'\) preset\.enabled = user\.person !== 'third';/, 'persona forcing loops over all preset copies');
 });

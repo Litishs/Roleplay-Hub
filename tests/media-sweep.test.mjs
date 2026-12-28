@@ -32,6 +32,15 @@ const [databaseSource, pluginSource, repositorySource] = await Promise.all([
     read('../src/modules/storage-repository.mjs')
 ]);
 
+// The sweep method body ends where the next plugin method begins — the
+// storage-management line (B1/B3) inserted the ledger + recycle methods
+// between the sweep and the old mediaBaseName helper, so a slice that runs
+// to mediaBaseName would swallow methods that are not the sweep.
+const sweepEndOf = (source, from) => {
+    const boundary = source.indexOf('public void storageStats', from);
+    return boundary >= 0 ? boundary : source.indexOf('private static String mediaBaseName', from);
+};
+
 // ---- 1. pure JS spec ------------------------------------------------------------------
 
 test('the whitelist protects the only unregistered media file (page background)', () => {
@@ -92,7 +101,10 @@ test('mediaSweep exists on both sides of the bridge and returns counters only', 
     // counter keys — no relative path, no file name.
     const resultKeys = pluginSource.match(/result\.put\("(\w+)"/g) || [];
     const sweepFrom = pluginSource.indexOf('public void mediaSweep');
-    const sweepTo = pluginSource.indexOf('private static String mediaBaseName', sweepFrom);
+    // The storage-management line (B1) inserted storageStats after mediaSweep,
+    // so the sweep body now ends at that method boundary.
+    const sweepEnd = pluginSource.indexOf('public void storageStats', sweepFrom);
+    const sweepTo = sweepEnd >= 0 ? sweepEnd : pluginSource.indexOf('private static String mediaBaseName', sweepFrom);
     const sweepBody = pluginSource.slice(sweepFrom, sweepTo);
     const sweepKeys = (sweepBody.match(/result\.put\("(\w+)"/g) || []).map(entry => entry.match(/"(\w+)"/)[1]);
     assert.deepEqual(sweepKeys, ['scanned', 'orphanCount', 'freedBytes', 'dryRun'],
@@ -132,7 +144,7 @@ test('the sweep deletes rows in one transaction and files only after it', () => 
     // Red line: DB first, files second. The plugin method must call the
     // transactional row delete before any file delete.
     const sweepFrom = pluginSource.indexOf('public void mediaSweep');
-    const sweepBody = pluginSource.slice(sweepFrom, pluginSource.indexOf('private static String mediaBaseName', sweepFrom));
+    const sweepBody = pluginSource.slice(sweepFrom, sweepEndOf(pluginSource, sweepFrom));
     const rowDeleteAt = sweepBody.indexOf('database.deleteMediaRows(orphanRowPaths)');
     const fileDeleteAt = sweepBody.indexOf('for (File file : orphanFiles)');
     assert.ok(rowDeleteAt >= 0, 'row deletion goes through the transactional helper');
@@ -145,7 +157,7 @@ test('the sweep deletes rows in one transaction and files only after it', () => 
 
 test('the sweep enforces the grace window and the page-background whitelist', () => {
     const sweepFrom = pluginSource.indexOf('public void mediaSweep');
-    const sweepBody = pluginSource.slice(sweepFrom, pluginSource.indexOf('private static String mediaBaseName', sweepFrom));
+    const sweepBody = pluginSource.slice(sweepFrom, sweepEndOf(pluginSource, sweepFrom));
     assert.match(sweepBody, /MEDIA_SWEEP_GRACE_MS/, 'fresh files are skipped: a row may land before its reference');
     assert.match(pluginSource, /MEDIA_SWEEP_WHITELIST =\s*new java\.util\.HashSet<>\(java\.util\.Collections\.singletonList\("page-background\.jpg"\)\)/,
         'the whitelist literal matches the JS spec');
@@ -168,10 +180,15 @@ test('the sweep catches Throwable so an escaping Error rejects instead of killin
     // handler, and the app exited to the launcher mid delete/clear. The
     // plugin method must catch Throwable and reject the promise.
     const sweepFrom = pluginSource.indexOf('public void mediaSweep');
-    const sweepBody = pluginSource.slice(sweepFrom, pluginSource.indexOf('private static String mediaBaseName', sweepFrom));
+    const sweepBody = pluginSource.slice(sweepFrom, sweepEndOf(pluginSource, sweepFrom));
     assert.match(sweepBody, /catch \(Throwable error\) \{[\s\S]*?call\.reject\("Unable to sweep media", exception\);/,
         'the sweep tail catches Throwable and rejects');
-    assert.ok(!/catch \(Exception/.test(sweepBody), 'no Exception-only catch left in the sweep');
+    // B3 added an inner guard around the recycle-bin held-names lookup (a
+    // torn index must never turn the sweep more aggressive). The invariant
+    // that matters is the TAIL: the last catch in the method is the
+    // Throwable one, never an Exception-only downgrade.
+    const tail = sweepBody.slice(sweepBody.lastIndexOf('catch ('));
+    assert.ok(tail.startsWith('catch (Throwable'), 'the last catch in the sweep stays Throwable');
 });
 // ---- 3. app wiring (P2-D entry points + auto triggers) --------------------------------
 

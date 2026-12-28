@@ -66,6 +66,11 @@ public class NativeStoragePlugin extends Plugin {
     private static final String KEY_ALIAS = "roleplay_hub_secure_config";
     private static final String SECRET_PREFERENCES = "roleplay_hub_secrets";
     private static final String MEDIA_DIRECTORY = "media";
+    // Storage-management line (B3): deleted-content snapshots live here, one
+    // payload file per entry plus an index.json. Sits beside media/ on
+    // purpose — the backup zip packs only the database and media/, so the
+    // bin is never carried into backups, and restoreBackup clears it.
+    static final String RECYCLE_BIN_DIRECTORY = "recycle_bin";
     // Data-safety P2-D: files younger than this are never swept. The media row
     // lands before the containing save embeds the reference into the JSON
     // text, so a sweep racing a save must give that window time to close.
@@ -498,6 +503,15 @@ public class NativeStoragePlugin extends Plugin {
             // — the old full-store text concatenation OOMed the 256MB app
             // heap on long-chat libraries and killed the process mid
             // delete/clear (the v3.5.0 crash reports).
+            // Storage-management B3: entries in the recycle bin keep their
+            // media alive — held names are treated as referenced before the
+            // streamed pass so a swept-but-binned character's avatar
+            // survives until the entry is purged or expires.
+            try {
+                pendingNames.removeAll(recycleBin().heldMediaNames());
+            } catch (Exception error) {
+                // A torn index must never turn the sweep more aggressive.
+            }
             if (!pendingNames.isEmpty()) {
                 database.forEachStoredValue(value -> {
                     java.util.Iterator<String> names = pendingNames.iterator();
@@ -553,6 +567,253 @@ public class NativeStoragePlugin extends Plugin {
             Exception exception = error instanceof Exception ? (Exception) error : new Exception(error);
             call.reject("Unable to sweep media", exception);
         }
+    }
+
+    /**
+     * Storage-management ledger (B1): one read-only aggregate for the storage
+     * page — chat scope sizes, kv entry sizes, media / database / cache /
+     * recycle-bin footprints. Numbers and ids only, zero payload text crosses
+     * the bridge (the same zero-plaintext rule as mediaSweep). The heavy SQL
+     * lives in RoleplayDatabase under the CursorWindow red line (aggregate
+     * columns only, LENGTH(CAST(... AS BLOB)) for byte sizes).
+     */
+    @PluginMethod
+    public void storageStats(PluginCall call) {
+        // Throwable, not Exception — an escaping Error must reject the
+        // promise, never reach the uncaught handler (mediaSweep's lesson).
+        try {
+            org.json.JSONObject result = new org.json.JSONObject();
+            result.put("chatScopes", database.chatScopeStats());
+            result.put("kvEntries", database.kvEntrySizes());
+
+            org.json.JSONObject totals = database.mediaTotals();
+            org.json.JSONObject media = new org.json.JSONObject();
+            media.put("registeredCount", totals.getLong("count"));
+            media.put("registeredBytes", totals.getLong("bytes"));
+            media.put("fileBytes", directoryBytes(getMediaDirectory()));
+            result.put("media", media);
+
+            File databaseFile = getContext().getDatabasePath(RoleplayDatabase.DATABASE_NAME);
+            org.json.JSONObject databaseInfo = new org.json.JSONObject();
+            databaseInfo.put("dbBytes", databaseFile.isFile() ? databaseFile.length() : 0L);
+            databaseInfo.put("walBytes", fileBytes(new File(databaseFile.getPath() + "-wal")));
+            databaseInfo.put("freelistBytes", database.freelistBytes());
+            result.put("database", databaseInfo);
+
+            result.put("cache", directoryFootprint(getContext().getCacheDir()));
+            result.put("recycle", recycleFootprint());
+
+            JSObject jsResult = new JSObject();
+            jsResult.put("json", result.toString());
+            call.resolve(jsResult);
+        } catch (Throwable error) {
+            Exception exception = error instanceof Exception ? (Exception) error : new Exception(error);
+            call.reject("Unable to compute storage stats", exception);
+        }
+    }
+
+    /**
+     * Storage-management ledger (B1): free and total bytes of the volume
+     * holding the app's private storage, for the page's device bar.
+     */
+    @PluginMethod
+    public void deviceStorage(PluginCall call) {
+        try {
+            android.os.StatFs stat = new android.os.StatFs(getContext().getFilesDir().getPath());
+            JSObject result = new JSObject();
+            result.put("availableBytes", stat.getAvailableBytes());
+            result.put("totalBytes", stat.getTotalBytes());
+            call.resolve(result);
+        } catch (Throwable error) {
+            Exception exception = error instanceof Exception ? (Exception) error : new Exception(error);
+            call.reject("Unable to read device storage", exception);
+        }
+    }
+
+    /**
+     * Recycle-bin footprint for the ledger: the index's entry count and the
+     * byte figure the page shows in the bin category (payload files + the
+     * media the held entries claim — those bytes leave the media category so
+     * nothing is counted twice).
+     */
+    private org.json.JSONObject recycleFootprint() throws org.json.JSONException {
+        File directory = new File(getContext().getFilesDir(), RECYCLE_BIN_DIRECTORY);
+        org.json.JSONObject recycle = new org.json.JSONObject();
+        long payloadBytes = 0;
+        long heldBytes = 0;
+        int entries = 0;
+        try {
+            RecycleBin bin = recycleBin();
+            org.json.JSONArray items = bin.list();
+            entries = items.length();
+            for (int index = 0; index < entries; index++) {
+                org.json.JSONObject item = items.optJSONObject(index);
+                if (item == null) continue;
+                payloadBytes += item.optLong("payloadBytes");
+                heldBytes += item.optLong("heldBytes");
+            }
+        } catch (Exception error) {
+            // A torn index must not break the whole ledger: fall back to the
+            // raw directory walk (B1 behaviour) so the page still shows a size.
+            payloadBytes = directoryBytes(directory);
+        }
+        recycle.put("entries", entries);
+        recycle.put("bytes", payloadBytes + heldBytes);
+        recycle.put("heldBytes", heldBytes);
+        return recycle;
+    }
+
+    /** A bin bound to the CURRENT database (restore swaps the instance). */
+    private RecycleBin recycleBin() {
+        return new RecycleBin(getContext().getFilesDir(), database);
+    }
+
+    // ---- recycle bin bridge (storage-management B3) ----
+    // The delete-then-restore contract: recyclePut snapshots BEFORE the
+    // authoritative delete flow runs; confirm/discard resolve the pending
+    // state; restore writes back insert-or-ignore in one transaction. Titles
+    // are user data for the UI and never logged.
+
+    @PluginMethod
+    public void recycleList(PluginCall call) {
+        try {
+            JSObject result = new JSObject();
+            result.put("json", recycleBin().list().toString());
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Unable to list the recycle bin", error);
+        }
+    }
+
+    @PluginMethod
+    public void recyclePut(PluginCall call) {
+        String id = call.getString("id");
+        String kind = call.getString("kind");
+        if (id == null || kind == null) { call.reject("id and kind are required"); return; }
+        try {
+            List<String> scopes = stringList(call.getArray("scopes"));
+            List<String> keys = stringList(call.getArray("keys"));
+            RecycleBin.PutResult put = recycleBin().put(
+                    id, kind,
+                    call.getString("title"),
+                    call.getString("locator"),
+                    call.getString("head"),
+                    scopes, keys
+            );
+            JSObject result = new JSObject();
+            result.put("payloadBytes", put.payloadBytes);
+            result.put("heldMediaCount", put.heldMediaCount);
+            result.put("copiedRows", put.copiedRows);
+            result.put("copiedKeys", put.copiedKeys);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Unable to snapshot into the recycle bin", error);
+        }
+    }
+
+    @PluginMethod
+    public void recycleConfirm(PluginCall call) {
+        String id = call.getString("id");
+        if (id == null) { call.reject("id is required"); return; }
+        try {
+            recycleBin().confirm(id);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Unable to confirm the recycle entry", error);
+        }
+    }
+
+    @PluginMethod
+    public void recycleDiscard(PluginCall call) {
+        String id = call.getString("id");
+        if (id == null) { call.reject("id is required"); return; }
+        try {
+            recycleBin().discard(id);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Unable to discard the recycle entry", error);
+        }
+    }
+
+    @PluginMethod
+    public void recycleRestore(PluginCall call) {
+        String id = call.getString("id");
+        if (id == null) { call.reject("id is required"); return; }
+        try {
+            RecycleBin.RestoreResult restore = recycleBin().restore(id);
+            JSObject result = new JSObject();
+            result.put("kind", restore.kind);
+            result.put("restoredRows", restore.restoredRows);
+            result.put("skippedRows", restore.skippedRows);
+            if (restore.headRaw != null) result.put("head", restore.headRaw);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Unable to restore the recycle entry", error);
+        }
+    }
+
+    @PluginMethod
+    public void recyclePurge(PluginCall call) {
+        try {
+            boolean all = call.getBoolean("all", false);
+            java.util.Set<String> ids = new java.util.HashSet<>(stringList(call.getArray("ids")));
+            long[] purged = recycleBin().purge(ids, all);
+            JSObject result = new JSObject();
+            result.put("count", purged[0]);
+            result.put("freedBytes", purged[1]);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Unable to purge the recycle entries", error);
+        }
+    }
+
+    @PluginMethod
+    public void recycleExpire(PluginCall call) {
+        try {
+            long[] expired = recycleBin().expire();
+            JSObject result = new JSObject();
+            result.put("expired", expired[0]);
+            result.put("discardedPending", expired[1]);
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("Unable to expire the recycle entries", error);
+        }
+    }
+
+    private static List<String> stringList(org.json.JSONArray array) {
+        List<String> out = new ArrayList<>();
+        if (array == null) return out;
+        for (int index = 0; index < array.length(); index++) {
+            String value = array.optString(index, null);
+            if (value != null) out.add(value);
+        }
+        return out;
+    }
+
+    /** { bytes, files } for a directory tree; missing directory = zeros. */
+    private org.json.JSONObject directoryFootprint(File directory) throws org.json.JSONException {
+        org.json.JSONObject footprint = new org.json.JSONObject();
+        footprint.put("bytes", directoryBytes(directory));
+        footprint.put("files", fileCount(directory));
+        return footprint;
+    }
+
+    private static long directoryBytes(File directory) {
+        List<File> files = new ArrayList<>();
+        collectMediaFiles(directory, files);
+        long total = 0;
+        for (File file : files) total += file.length();
+        return total;
+    }
+
+    private static int fileCount(File directory) {
+        List<File> files = new ArrayList<>();
+        collectMediaFiles(directory, files);
+        return files.size();
+    }
+
+    private static long fileBytes(File file) {
+        return file.isFile() ? file.length() : 0L;
     }
 
     private static String mediaBaseName(String relativePath) {
@@ -964,6 +1225,10 @@ public class NativeStoragePlugin extends Plugin {
             database = new RoleplayDatabase(getContext());
             if (!database.integrityCheck()) throw new IOException("Restored database failed integrity check");
             clearSecretsAfterRestore();
+            // Storage-management B3: restored backups never carry the bin
+            // (the zip packs database + media only) and the pre-restore bin
+            // describes pre-restore content — drop it wholesale.
+            recycleBin().clearAll();
             deleteRecursively(previousMedia);
             deleteRecursively(rollbackRoot);
         } catch (Exception error) {

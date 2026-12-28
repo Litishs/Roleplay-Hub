@@ -25,6 +25,7 @@
 import { computed, reactive, ref } from 'vue';
 import engine from '../modules/ui-template-engine.mjs';
 import { stringifyUiSchema } from '../modules/utils.mjs';
+import { snapshotForRecycle, confirmSnapshot } from '../modules/recycle-snapshot.mjs';
 
 const {
     cloneUiObject,
@@ -199,13 +200,32 @@ export function useUiTemplateState(deps) {
     };
 
     const deleteUiTemplate = (index) => {
-        confirmAction('确定要删除这个UI模板吗？此操作无法撤销。', () => {
+        confirmAction('确定要删除这个UI模板吗？将移入回收站，30 天内可恢复。', async () => {
             const template = currentUiTemplates.value[index];
+            const capture = await snapshotForRecycle({
+                kind: 'template',
+                title: String(template?.name || 'UI 模板'),
+                // Character-scope templates live in the card; the restore path
+                // patches the roster card (uuid recorded alongside).
+                head: template ? JSON.stringify({
+                    container: template.scope === 'global' ? 'globalUiTemplates' : 'characterUiTemplates',
+                    uuid: template.scope === 'global' ? null : String(currentCharacter?.value?.uuid || ''),
+                    index,
+                    item: JSON.parse(JSON.stringify(template))
+                }) : null,
+                scopes: [],
+                keys: []
+            });
+            if (!capture.ok) {
+                showToast('无法移入回收站，未删除', 'error');
+                return;
+            }
             const list = getUiTemplateListByScope(template?.scope);
             const targetIndex = list.findIndex(item => item.id === template?.id);
             if (targetIndex !== -1) list.splice(targetIndex, 1);
             saveData();
             showToast('UI模板已删除', 'success');
+            confirmSnapshot(capture.id);
         });
     };
 

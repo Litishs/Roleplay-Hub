@@ -19,6 +19,9 @@
 
 import { generateUUID } from '../modules/utils.mjs';
 import { deleteCharacterData } from '../modules/scoped-keys.mjs';
+import { SCOPED_KEY_FAMILIES, CHARACTER_KEYS, scopedStorageKey } from '../modules/scoped-keys.mjs';
+import { characterCardStorageKey } from '../modules/character-store.mjs';
+import { snapshotForRecycle, confirmSnapshot } from '../modules/recycle-snapshot.mjs';
 import { prefersReducedMotion } from '../modules/motion-preference.mjs';
 
 export function useCardOperations(deps) {
@@ -150,11 +153,39 @@ export function useCardOperations(deps) {
             showToast('角色已保存', 'success');
         };
 
+        // Storage-management B4: snapshot the whole character (head record +
+        // every scope's chat rows + every family key) BEFORE the authoritative
+        // delete runs. A failed snapshot aborts the delete (快照失败 = 不删除).
+        const snapshotCardForRecycle = async (char) => {
+            const uuid = String(char.uuid);
+            const scopeIds = await collectCharacterScopeIds(char);
+            const keys = [
+                characterCardStorageKey(uuid),
+                ...CHARACTER_KEYS.map((key) => scopedStorageKey(key, uuid))
+            ];
+            for (const scopeId of scopeIds) {
+                for (const family of SCOPED_KEY_FAMILIES) keys.push(scopedStorageKey(family, scopeId));
+            }
+            return snapshotForRecycle({
+                kind: 'card',
+                title: String(char.name || '未命名角色'),
+                head: JSON.stringify(JSON.parse(JSON.stringify(char))),
+                scopes: scopeIds,
+                keys
+            });
+        };
+
         const deleteCharacter = (index) => {
-            confirmAction('确定要删除这个角色吗？此操作无法撤销。', async () => {
+            confirmAction('确定要删除这个角色吗？将移入回收站，30 天内可恢复。', async () => {
                 try {
                     const char = characters.value[index];
+                    let capture = null;
                     if (char && char.uuid) {
+                        capture = await snapshotCardForRecycle(char);
+                        if (!capture.ok) {
+                            showToast('无法移入回收站，未删除', 'error');
+                            return;
+                        }
                         if (!getDb()) await initDB();
                         const scopeIds = await collectCharacterScopeIds(char);
                         // Scoped-key registry (data-safety P2-A): one helper owns
@@ -181,6 +212,9 @@ export function useCardOperations(deps) {
                     // deletion cannot resurrect the card.
                     await persistCharactersNow();
                     showToast('角色已删除', 'success');
+                    // The delete landed: the snapshot becomes a held bin entry
+                    // (best-effort; a missed confirm self-heals via expiry).
+                    confirmSnapshot(capture && capture.id);
                     // Data-safety P2-D (D3): the deleted character's avatar
                     // just became unreferenced — converge without user action.
                     schedulePostCleanupMediaSweep();
@@ -246,10 +280,25 @@ export function useCardOperations(deps) {
         const batchDeleteCharacters = () => {
             if (selectedCharacterIndices.value.size === 0) return;
 
-            confirmAction(`确定要删除选中的 ${selectedCharacterIndices.value.size} 个角色吗？此操作无法撤销。`, async () => {
+            confirmAction(`确定要删除选中的 ${selectedCharacterIndices.value.size} 个角色吗？将移入回收站，30 天内可恢复。`, async () => {
                 try {
                     const currentUUID = currentCharacter.value ? currentCharacter.value.uuid : null;
                     const indices = Array.from(selectedCharacterIndices.value).sort((a, b) => b - a);
+
+                    // B4: snapshot every character BEFORE anything is mutated —
+                    // one failed capture aborts the whole batch.
+                    const captures = [];
+                    for (const index of indices) {
+                        const char = characters.value[index];
+                        if (char && char.uuid) {
+                            const capture = await snapshotCardForRecycle(char);
+                            if (!capture.ok) {
+                                showToast('无法移入回收站，未删除', 'error');
+                                return;
+                            }
+                            captures.push(capture);
+                        }
+                    }
 
                     for (const index of indices) {
                         const char = characters.value[index];
@@ -279,6 +328,7 @@ export function useCardOperations(deps) {
                     // P2-B: same eager reap as the single delete.
                     await persistCharactersNow();
                     showToast('删除成功', 'success');
+                    captures.forEach((capture) => confirmSnapshot(capture.id));
                     // Data-safety P2-D (D3): same auto sweep as the single delete.
                     schedulePostCleanupMediaSweep();
                     toggleBatchDeleteMode();
@@ -287,6 +337,38 @@ export function useCardOperations(deps) {
                     showToast('删除失败', 'error');
                 }
             });
+        };
+
+        // Storage-page entry (storage-management B2): uuid-addressed batch
+        // delete that routes through the SAME authoritative body as the
+        // roster's own batch flow — the storage page never splices or wipes
+        // scopes itself. Selecting by uuid replaces the selection set, the
+        // confirm + deletion + reap + sweep are batchDeleteCharacters's.
+        const deleteCharactersByUuids = (uuids) => {
+            const wanted = new Set((uuids || []).map((id) => String(id)));
+            const indices = characters.value
+                .map((char, index) => (char && char.uuid && wanted.has(String(char.uuid)) ? index : -1))
+                .filter((index) => index >= 0);
+            if (!indices.length) return false;
+            selectedCharacterIndices.value = new Set(indices);
+            batchDeleteCharacters();
+            return true;
+        };
+
+        // Storage-page entry (storage-management B3): a recycled card goes
+        // back into the roster through the same single-writer path as every
+        // other roster change — the native restore has already put the chat
+        // rows and kv family keys back, so pushing the head record and
+        // persisting rebuilds the index. Returns false when a card with the
+        // same uuid is already live (the page keeps the bin entry in that
+        // case).
+        const restoreCharacterCard = async (plainCard) => {
+            if (!plainCard || !plainCard.uuid) return false;
+            const uuid = String(plainCard.uuid);
+            if (characters.value.some((char) => char && String(char.uuid) === uuid)) return false;
+            characters.value.push(plainCard);
+            await persistCharactersNow();
+            return true;
         };
 
         // 角色卡按压动画（同步上游 main 热修）：pointerdown 缩小、松开回弹
@@ -468,6 +550,7 @@ export function useCardOperations(deps) {
         createNewCharacter, editCharacter, saveCharacter,
         deleteCharacter, toggleCharacterFavorite, toggleBatchDeleteMode,
         toggleCharacterSelection, batchDeleteCharacters,
+        deleteCharactersByUuids, restoreCharacterCard,
         duplicateCharacter,
         beginCharacterCardPress, endCharacterCardPress, selectCharacter
     };

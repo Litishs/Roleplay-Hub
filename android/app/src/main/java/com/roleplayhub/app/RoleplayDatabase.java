@@ -245,6 +245,86 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
         getWritableDatabase().delete("chat_messages", "character_id = ?", new String[]{characterId});
     }
 
+    /** Streamed reader for one scope's stored rows (recycle-bin snapshots). */
+    interface RawRowConsumer {
+        void accept(String raw);
+    }
+
+    /**
+     * Storage-management B3: stream one chat scope's message_json payloads to
+     * the consumer one row at a time. Same CursorWindow discipline as
+     * getChatRowByRow — the cursor carries only ids, payloads travel through
+     * simpleQueryForString, nothing concatenates.
+     */
+    void forEachChatRow(String characterId, RawRowConsumer consumer) {
+        List<String[]> rowIds = new ArrayList<>();
+        try (Cursor cursor = getReadableDatabase().query(
+                "chat_messages", new String[]{"message_id"}, "character_id = ?",
+                new String[]{characterId}, null, null, "position ASC, message_id ASC")) {
+            while (cursor.moveToNext()) {
+                rowIds.add(new String[]{cursor.getString(0)});
+            }
+        }
+        SQLiteStatement statement = getReadableDatabase().compileStatement(
+                "SELECT message_json FROM chat_messages WHERE character_id = ? AND message_id = ?");
+        try {
+            for (int index = 0; index < rowIds.size(); index++) {
+                String json;
+                try {
+                    statement.bindString(1, characterId);
+                    statement.bindString(2, rowIds.get(index)[0]);
+                    json = statement.simpleQueryForString();
+                } catch (SQLiteDoneException deletedMidScan) {
+                    continue;
+                }
+                if (json != null) consumer.accept(json);
+            }
+        } finally {
+            statement.close();
+        }
+    }
+
+    /**
+     * Storage-management B3: snapshot write-back. The three calls bracket one
+     * explicit transaction (begin → row-by-row inserts → end) so a whole
+     * entry lands or nothing does; rows stream in from the payload file, so
+     * peak memory stays at one row. Rows insert with CONFLICT_IGNORE — a
+     * live row that already owns the primary key wins, and the caller learns
+     * about the skip through the false return.
+     */
+    void beginSnapshotRestore() {
+        getWritableDatabase().beginTransaction();
+    }
+
+    boolean restoreChatRow(String characterId, String messageJson, int position) throws JSONException {
+        JSONObject message = new JSONObject(messageJson);
+        String messageId = message.optString("id", "");
+        if (messageId.isEmpty()) return false;
+        ContentValues values = new ContentValues();
+        values.put("character_id", characterId);
+        values.put("message_id", messageId);
+        values.put("position", position);
+        values.put("status", message.optString("storageStatus", "final"));
+        values.put("message_json", message.toString());
+        values.put("updated_at", System.currentTimeMillis());
+        return getWritableDatabase().insertWithOnConflict("chat_messages", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1;
+    }
+
+    boolean restoreKvRaw(String key, String json) {
+        if (key == null || key.isEmpty() || json == null) return false;
+        ContentValues values = new ContentValues();
+        values.put("key", key);
+        values.put("json", json);
+        values.put("updated_at", System.currentTimeMillis());
+        return getWritableDatabase().insertWithOnConflict("kv_store", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1;
+    }
+
+    void endSnapshotRestore(boolean success) {
+        SQLiteDatabase database = getWritableDatabase();
+        if (success) database.setTransactionSuccessful();
+        database.endTransaction();
+    }
+
     /**
      * Data-safety P1 (plan §5.4): read-only integrity audit for the
      * diagnostics export. One aggregate row per chat scope — total rows vs
@@ -266,6 +346,85 @@ final class RoleplayDatabase extends SQLiteOpenHelper {
             }
         }
         return result;
+    }
+
+    /**
+     * Storage-management ledger (B1): one aggregate row per chat scope —
+     * message count, payload bytes and last-write time. Bytes use
+     * LENGTH(CAST(message_json AS BLOB)) because LENGTH on TEXT counts
+     * characters, not bytes. Small columns only: this Cursor never carries a
+     * payload column, so it cannot hit the CursorWindow limit (the red line
+     * shared with chatAudit and forEachStoredValue).
+     */
+    JSONArray chatScopeStats() throws JSONException {
+        JSONArray result = new JSONArray();
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT character_id, COUNT(*) AS messages, SUM(LENGTH(CAST(message_json AS BLOB))) AS bytes, MAX(updated_at) AS latest_saved FROM chat_messages GROUP BY character_id", null)) {
+            while (cursor.moveToNext()) {
+                JSONObject row = new JSONObject();
+                row.put("scopeId", cursor.getString(0));
+                row.put("messages", cursor.getInt(1));
+                row.put("bytes", cursor.getLong(2));
+                row.put("latestSaved", cursor.getLong(3));
+                result.put(row);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Storage-management ledger (B1): one row per kv_store entry with its
+     * payload byte size — the key and a length, never the json column itself,
+     * so the Cursor carries no payload (CursorWindow red line).
+     */
+    JSONArray kvEntrySizes() throws JSONException {
+        JSONArray result = new JSONArray();
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT key, LENGTH(CAST(json AS BLOB)) AS bytes FROM kv_store ORDER BY key", null)) {
+            while (cursor.moveToNext()) {
+                JSONObject row = new JSONObject();
+                row.put("key", cursor.getString(0));
+                row.put("bytes", cursor.getLong(1));
+                result.put(row);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Storage-management ledger (B1): registered media totals as one
+     * aggregate row (count + byte sum). Aggregate columns only.
+     */
+    JSONObject mediaTotals() throws JSONException {
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT COUNT(*) AS media_count, COALESCE(SUM(byte_size), 0) AS media_bytes FROM media", null)) {
+            JSONObject row = new JSONObject();
+            if (cursor.moveToFirst()) {
+                row.put("count", cursor.getLong(0));
+                row.put("bytes", cursor.getLong(1));
+            } else {
+                row.put("count", 0L);
+                row.put("bytes", 0L);
+            }
+            return row;
+        }
+    }
+
+    /**
+     * Storage-management ledger (B1): bytes currently sitting on the SQLite
+     * freelist (deleted pages waiting for reuse) — the database
+     * fragmentation figure the cleanup card shows. PRAGMA reads only.
+     */
+    long freelistBytes() {
+        long pageSize = pragmaLong("PRAGMA page_size");
+        long freelistPages = pragmaLong("PRAGMA freelist_count");
+        return pageSize * freelistPages;
+    }
+
+    private long pragmaLong(String pragma) {
+        try (Cursor cursor = getReadableDatabase().rawQuery(pragma, null)) {
+            return cursor.moveToFirst() ? cursor.getLong(0) : 0L;
+        }
     }
 
     JSONArray getMemoryFragments(String characterId) throws JSONException {
