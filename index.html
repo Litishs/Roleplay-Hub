@@ -150,14 +150,10 @@
                     <conversation-list></conversation-list>
                 </div>
 
-                <!-- Chat View -->
+                <!-- Chat View. Wide screens cap at two columns (sidebar + one
+                     content pane): the conversation list is the home view, and
+                     the chat replaces it entirely instead of sitting beside it. -->
                 <div v-show="currentView === 'chat' || pageOriginHold.includes('chat')" class="chat-view-root chat-shell flex h-full relative" data-page-view="chat" :class="pageEnterFxClass('chat')">
-                    <!-- Wide screens keep the conversation list beside the chat so
-                         switching characters does not require going back first. -->
-                    <aside v-show="!isChatFullscreen"
-                        class="chat-dual-pane hidden md:flex w-72 flex-shrink-0 flex-col border-r border-gray-200">
-                        <conversation-list compact></conversation-list>
-                    </aside>
                     <div class="chat-pane flex flex-col h-full flex-1 min-w-0 relative">
 
                     <character-info></character-info>
@@ -171,8 +167,11 @@
                         <!-- 实际内容容器 -->
                         <div class="relative h-12 flex items-center justify-between px-4 pointer-events-auto">
                             <div class="flex items-center min-w-0">
+                                <!-- Visible on every viewport: with the side list
+                                     gone, wide screens need the same way back to
+                                     the conversation list as phones. -->
                                 <button v-if="!isChatFullscreen" @click="goBack" aria-label="返回"
-                                    class="md:hidden mr-3 text-white/80 hover:text-white transition-colors flex-shrink-0 p-2.5 -m-2.5">
+                                    class="mr-3 text-white/80 hover:text-white transition-colors flex-shrink-0 p-2.5 -m-2.5">
                                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
                                     </svg>

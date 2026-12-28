@@ -96,10 +96,16 @@ test("home screen wiring: landing view, dual pane, back navigation and persisten
     assert.match(indexHtml, /<div v-show="currentView === 'home' || pageOriginHold.includes('home')"/);
     assert.match(indexHtml, /<conversation-list><\/conversation-list>/, 'home screen renders the list');
 
-    // Wide screens keep the list beside the open chat.
-    assert.match(indexHtml, /class="chat-dual-pane hidden md:flex[^"]*"/);
-    assert.match(indexHtml, /<conversation-list compact><\/conversation-list>/);
-    assert.match(indexHtml, /v-show="!isChatFullscreen"/, 'full screen chat hides the side list');
+    // Wide screens cap at two columns (2026-12-28): sidebar + one content
+    // pane. The chat replaces the list instead of sitting beside it, so the
+    // old side column must stay gone.
+    assert.doesNotMatch(indexHtml, /chat-dual-pane/, 'no third column next to the chat');
+    assert.doesNotMatch(indexHtml, /<conversation-list compact/, 'the compact side-column variant is gone');
+
+    // The header back button is the way back to the list on every viewport
+    // now — it must not be phone-only again.
+    assert.match(indexHtml, /@click="goBack" aria-label="返回"\s*\n\s*class="mr-3 /, 'the chat header back button renders on wide screens too');
+    assert.doesNotMatch(indexHtml, /md:hidden mr-3 text-white\/80/, 'the back button is no longer hidden behind md');
 
     // Back from the chat returns to the page it was opened from (the list)
     // instead of minimizing; the other tabs fall back to the list

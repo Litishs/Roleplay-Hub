@@ -853,10 +853,6 @@
             margin: 0 -0.5rem;
         }
 
-        .conversation-list--compact .conversation-list__head {
-            margin: 0 -0.375rem;
-        }
-
         /* The recipe paints the band; the header's own bg-white/90 would cover
            it. The opaque tiers keep the header's own fill instead. */
         .conversation-list__head > header {
@@ -880,12 +876,6 @@
             /* P4 palette: accent + its 18% wash, no literal palette hex. */
             background: rgb(var(--text-primary-600) / 0.18);
             color: var(--d-accent);
-        }
-
-        /* Wide-screen chat keeps the conversation list in its own column. */
-        .chat-dual-pane {
-            min-height: 0;
-            background: #f9fafb;
         }
 
         .chat-pane {
