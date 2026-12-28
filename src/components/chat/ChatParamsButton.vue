@@ -64,10 +64,10 @@
                         </label>
                         <label
                             class="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-1.5 py-1.5 text-xs font-semibold text-gray-600 transition-colors hover:bg-overlay-white/5">
-                            <span>最新用量</span>
+                            <span>用量信息</span>
                             <span class="relative inline-flex flex-none items-center">
                                 <input type="checkbox" v-model="params.settings.showLatestUsageBar"
-                                    class="settings-toggle-input sr-only" aria-label="最新用量">
+                                    class="settings-toggle-input sr-only" aria-label="用量信息">
                                 <span class="settings-toggle settings-toggle--compact settings-toggle--solid"></span>
                             </span>
                         </label>

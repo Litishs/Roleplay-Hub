@@ -12,7 +12,10 @@ import {
     buildTokenUsageModelBreakdown,
     summarizeTokenUsage,
     formatTokenAxisCount,
-    niceTokenAxisMax
+    niceTokenAxisMax,
+    buildUsageInfo,
+    formatTokensPerSecond,
+    formatUsagePercent
 } from '../src/modules/token-usage-format.mjs';
 
 const data = (payload) => `data: ${JSON.stringify(payload)}`;
@@ -300,4 +303,61 @@ test('niceTokenAxisMax rounds a chart maximum up to a clean tick', () => {
     assert.equal(niceTokenAxisMax(376), 400);
     assert.equal(niceTokenAxisMax(2), 2);
     assert.equal(niceTokenAxisMax(1000000), 1000000);
+});
+
+// --- buildUsageInfo + usage info bar formatters ---
+
+test('buildUsageInfo sums the open conversation and reads the latest chat reply', () => {
+    const records = [
+        { type: 'chat', scopeId: 'char-1', timestamp: 100, inputTokens: 1000, outputTokens: 200, cacheReadTokens: 300, tokensPerSecond: null },
+        { type: 'chat', scopeId: 'char-1', timestamp: 300, inputTokens: 500, outputTokens: 100, cacheReadTokens: 100, tokensPerSecond: 42.5 },
+        { type: 'memory', scopeId: 'char-1', timestamp: 400, inputTokens: 200, outputTokens: 0, cacheReadTokens: 0, tokensPerSecond: null },
+        { type: 'chat', scopeId: 'char-2', timestamp: 500, inputTokens: 9999, outputTokens: 9999, cacheReadTokens: 9999, tokensPerSecond: 99 }
+    ];
+    const info = buildUsageInfo(records, 'char-1', 8000, 'Alice');
+    assert.equal(info.requestCount, 3, 'other conversations are not counted');
+    assert.equal(info.totalTokens, 2000, 'input + output across all three requests');
+    assert.equal(info.cacheReadTokens, 400);
+    assert.equal(info.cacheHitPercent, 23.5, '400 / 1700 input tokens');
+    assert.equal(info.tokensPerSecond, 42.5, 'speed comes from the newest chat reply');
+    assert.equal(info.contextTokens, 500, 'context capacity is the latest chat prompt size');
+    assert.equal(info.contextBudget, 8000);
+    assert.equal(info.contextPercent, 6, '500 / 8000 rounded to 6%');
+});
+
+test('buildUsageInfo falls back to the character name for legacy records and hides unknown figures', () => {
+    const legacy = [
+        { type: 'chat', characterName: 'Alice', timestamp: 10, inputTokens: 10, outputTokens: 5 },
+        { type: 'chat', characterName: 'Bob', timestamp: 20, inputTokens: 90, outputTokens: 0 }
+    ];
+    const info = buildUsageInfo(legacy, 'char-1', 0, 'Alice');
+    assert.equal(info.requestCount, 1, 'a legacy record without scopeId matches by character name');
+    assert.equal(info.totalTokens, 15);
+    assert.equal(info.cacheHitPercent, null, 'no cache reports');
+    assert.equal(info.tokensPerSecond, null, 'no speed recorded');
+    assert.equal(info.contextPercent, null, 'unknown budget hides the context ring');
+    assert.equal(info.contextBudget, 0);
+    // An empty scope and no name matches nothing (no accidental cross-session sums).
+    assert.equal(buildUsageInfo(legacy, '', 8000, '').requestCount, 0);
+    assert.equal(buildUsageInfo(null, 'char-1', 8000, 'Alice').totalTokens, 0);
+});
+
+test('buildUsageInfo caps the context ring at 100% and accepts a branch scope id', () => {
+    const records = [
+        { type: 'chat', scopeId: 'char-1__branch__b1', timestamp: 1, inputTokens: 12000, outputTokens: 10, cacheReadTokens: 0 }
+    ];
+    const info = buildUsageInfo(records, 'char-1__branch__b1', 8000, 'Alice');
+    assert.equal(info.contextPercent, 100);
+});
+
+test('formatTokensPerSecond and formatUsagePercent render labels with em-dash fallbacks', () => {
+    assert.equal(formatTokensPerSecond(194.4), '194 tok/s');
+    assert.equal(formatTokensPerSecond(12.6), '13 tok/s');
+    assert.equal(formatTokensPerSecond(1200), '1.2k tok/s');
+    assert.equal(formatTokensPerSecond(null), '—');
+    assert.equal(formatTokensPerSecond(0), '—');
+    assert.equal(formatUsagePercent(42.6), '43%');
+    assert.equal(formatUsagePercent(0), '0%');
+    assert.equal(formatUsagePercent(null), '—');
+    assert.equal(formatUsagePercent(undefined), '—');
 });

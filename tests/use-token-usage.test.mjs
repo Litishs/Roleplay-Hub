@@ -45,7 +45,8 @@ const createHarness = ({ listPageSize = 3, db = { name: 'db' } } = {}) => {
             calls.stored.push({ name, value, options });
         },
         showToast: (message, type, duration, action) => { calls.toasts.push({ message, type, duration, action }); },
-        confirmAction: (message, callback) => { calls.confirms.push({ message, callback }); }
+        confirmAction: (message, callback) => { calls.confirms.push({ message, callback }); },
+        getScopeId: () => 'scope-1'
     });
     return {
         usage, calls, currentCharacter, settings, memorySettings,
@@ -94,7 +95,7 @@ test('useTokenUsage returns the fourteen public members plus the save queue gett
 
 test('app.mjs wires useTokenUsage once, after confirmAction and before its consumers', async () => {
     const app = await readFile(new URL('../src/modules/app.mjs', import.meta.url), 'utf8');
-    const call = '} = useTokenUsage({ currentCharacter, settings, memorySettings, LIST_PAGE_SIZE, cloneForStorage, getDb: () => db, initDB, setStoredValue, showToast, confirmAction });';
+    const call = '} = useTokenUsage({ currentCharacter, settings, memorySettings, LIST_PAGE_SIZE, cloneForStorage, getDb: () => db, initDB, setStoredValue, showToast, confirmAction, getScopeId: () => getCurrentChatStorageScopeId() });';
     assert.equal(app.split(call).length - 1, 1, 'exactly one call site');
     const at = app.indexOf(call);
     assert.ok(app.indexOf('const confirmAction = ') < at, 'confirmAction is declared before the call');
@@ -121,6 +122,10 @@ test('recordApiUsage unshifts a normalized record and saves a cloned snapshot', 
     assert.equal(entry.model, 'gpt-x');
     assert.equal(entry.detail, 'panel');
     assert.equal(entry.characterName, 'Alice');
+    // 2026-12-28: the record carries its conversation scope so the 用量信息
+    // bar can sum one session; a non-chat record has no speed.
+    assert.equal(entry.scopeId, 'scope-1');
+    assert.equal(entry.tokensPerSecond, null);
     assert.deepEqual(
         { inputTokens: entry.inputTokens, outputTokens: entry.outputTokens, totalTokens: entry.totalTokens, reported: entry.reported },
         { inputTokens: 10, outputTokens: 5, totalTokens: 15, reported: true }
@@ -134,6 +139,22 @@ test('recordApiUsage unshifts a normalized record and saves a cloned snapshot', 
     assert.equal(h.calls.clones[0], h.usage.tokenUsageHistory.value);
     assert.notEqual(h.calls.stored[0].value, h.usage.tokenUsageHistory.value, 'the stored value is the clone, not the live array');
     assert.deepEqual(h.calls.stored[0].value, [entry]);
+});
+
+test('recordApiUsage records chat streaming speed from durationMs', async () => {
+    const h = createHarness();
+    h.usage.recordApiUsage({ prompt_tokens: 100, completion_tokens: 50 }, { type: 'chat', model: 'm', durationMs: 1000 });
+    h.usage.recordApiUsage({ prompt_tokens: 100, completion_tokens: 5 }, { type: 'chat', model: 'm', durationMs: 500 });
+    h.usage.recordApiUsage({ prompt_tokens: 100, completion_tokens: 50 }, { type: 'chat', model: 'm' });
+    h.usage.recordApiUsage({ prompt_tokens: 100, completion_tokens: 0 }, { type: 'chat', model: 'm', durationMs: 2000 });
+    await h.usage.getTokenUsageSaveQueue();
+    const [zeroOut, noDuration, fast, slow] = h.usage.tokenUsageHistory.value;
+    assert.equal(slow.tokensPerSecond, 50, '50 output tokens in one second');
+    assert.equal(fast.tokensPerSecond, 10);
+    assert.equal(noDuration.tokensPerSecond, null, 'a record without durationMs has no speed');
+    assert.equal(zeroOut.tokensPerSecond, null, 'zero output has no speed');
+    // Duration is not persisted as a separate field; only the derived speed is.
+    assert.equal('durationMs' in slow, false);
 });
 
 test('recordApiUsage defaults to a chat record with blank model and detail, newest first', async () => {

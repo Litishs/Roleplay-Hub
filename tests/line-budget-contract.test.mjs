@@ -511,12 +511,17 @@ const srcRelative = (file) => relative(REPO_ROOT, file).split('\\').join('/');
 // segmented-switch rules lost their .settings-accordion scope so standalone
 // switches follow dark mode (+610: .usage-* block, the global switch rules,
 // minus the old flat-page spacing). styles.css 7717 → 8327.
+// 2026-12-28 用量信息 bar: speed / tokens + cache pill / context ring styles
+// for the refreshed composer bar (+31). styles.css 8327 → 8358.
+// 2026-12-28 用量信息 floats above the input island: absolute positioning
+// (bottom: 100%, centered, transparent) so toggling it never changes the
+// composer height (+11). styles.css 8358 → 8369.
 const APP_MJS_LOW_WATER_MARK = 9019;
 const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
     ['src/modules/app.mjs', 9019],
-    ['assets/css/styles.css', 8327],
+    ['assets/css/styles.css', 8369],
     ['src/composables/useMessageSender.mjs', 901],
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
@@ -551,7 +556,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 9019],
-        ['assets/css/styles.css', 8327],
+        ['assets/css/styles.css', 8369],
         ['src/composables/useMessageSender.mjs', 901],
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],

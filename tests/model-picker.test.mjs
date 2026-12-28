@@ -237,7 +237,7 @@ test('the composer tool strip hosts 对话设置 with the former quick-settings 
     assert.match(params, /v-model\.number="params\.settings\.temperature" type="range" min="0"\s*\n\s*max="1" step="0\.01"/);
     assert.match(params, /class="range-pill" :style="\{ '--fill': \(Number\(params\.settings\.temperature \|\| 0\) \* 100\) \+ '%' \}"/,
         'temperature rides the same pill slider as 思考强度');
-    for (const [model, label] of [['stream', '流式输出'], ['immersiveMode', '沉浸模式'], ['showLatestUsageBar', '最新用量'], ['styleFilterEnabled', '文风过滤']]) {
+    for (const [model, label] of [['stream', '流式输出'], ['immersiveMode', '沉浸模式'], ['showLatestUsageBar', '用量信息'], ['styleFilterEnabled', '文风过滤']]) {
         assert.match(params, new RegExp(`v-model="params\\.settings\\.${model}"[\\s\\S]*?aria-label="${label}"`), `${label} binds settings.${model}`);
     }
     // No inner cards: spacing separates the sections on the panel surface.

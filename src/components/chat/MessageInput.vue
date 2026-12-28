@@ -12,32 +12,43 @@
                      the name of the bar for the compensation rules. -->
                 <div v-show="!isExternalInputFocused"
                     class="absolute bottom-0 left-0 right-0 w-full z-30 flex justify-center flex-shrink-0 transition-all duration-300 input-area-mobile input-island">
+                    <!-- 用量信息 bar (inline panel toggle; 2026-12-28 refresh):
+                         one compact row — latest main-reply speed, session
+                         tokens + cache hit rate, and context capacity as a ring.
+                         It floats directly ABOVE the input island (absolute,
+                         bottom: 100%) instead of sitting inside it, so turning
+                         it on never changes the composer's height. Em dashes
+                         until a request lands. -->
+                    <div v-if="settings.showLatestUsageBar"
+                        class="usage-info-bar"
+                        :title="usageInfo.contextPercent === null
+                            ? '上下文容量：暂无预算'
+                            : `上下文容量：${formatTokenCount(usageInfo.contextTokens)} / ${formatTokenCount(usageInfo.contextBudget)} tok`">
+                        <span class="usage-info-speed" :title="'最近一次主对话回复的速度'">{{ speedLabel }}</span>
+                        <span class="usage-info-pill" :title="`本会话 ${usageInfo.requestCount} 次请求 · 输入与输出合计`">
+                            <svg class="usage-info-db-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M4 7a8 3 0 1116 0 8 3 0 01-16 0zm0 0v5a8 3 0 0016 0V7m-16 5v5a8 3 0 0016 0v-5"></path>
+                            </svg>
+                            <span class="usage-info-value">{{ tokensLabel }} tok</span>
+                            <span class="usage-info-sep" aria-hidden="true">·</span>
+                            <span>缓存命中 {{ formatUsagePercent(usageInfo.cacheHitPercent) }}</span>
+                        </span>
+                        <span class="usage-info-context" :title="'上下文容量'">
+                            <svg class="usage-info-ring" viewBox="0 0 20 20" aria-hidden="true">
+                                <circle class="usage-info-ring-track" cx="10" cy="10" r="7" fill="none" stroke-width="2.5"></circle>
+                                <circle class="usage-info-ring-fill" cx="10" cy="10" r="7" fill="none" stroke-width="2.5" pathLength="100"
+                                    :stroke-dasharray="usageInfo.contextPercent === null ? '0 100' : usageInfo.contextPercent + ' 100'"></circle>
+                            </svg>
+                            <span class="usage-info-value">{{ formatUsagePercent(usageInfo.contextPercent) }}</span>
+                        </span>
+                    </div>
                     <div
                         class="relative w-full max-w-lg pointer-events-auto flex flex-col input-column">
-                        <!-- Latest usage bar (inline panel toggle) -->
-                        <div v-if="settings.showLatestUsageBar"
-                            class="mx-1 mb-1 grid py-0.5 text-xs text-gray-500"
-                            :title="latestMainTokenUsage ? '最近一次主对话请求的 Token' : '暂无用量：发送一次后显示'"
-                            style="grid-template-columns: 4fr 3fr 4fr;">
-                            <span class="flex min-w-0 items-center justify-center gap-1 whitespace-nowrap px-1" title="输入 Token">
-                                <span class="h-1.5 w-1.5 flex-none rounded-full bg-primary-500"></span>
-                                <span class="font-mono font-semibold tabular-nums text-gray-700">
-                                    {{ latestMainTokenUsage ? formatLatestTokenCount(latestMainTokenUsage.inputTokens) : '—' }}</span>
-                            </span>
-                            <span class="flex min-w-0 items-center justify-center gap-1 whitespace-nowrap px-1" title="输出 Token">
-                                <span class="h-1.5 w-1.5 flex-none rounded-full bg-yellow-400"></span>
-                                <span class="font-mono font-semibold tabular-nums text-gray-700">
-                                    {{ latestMainTokenUsage ? formatLatestTokenCount(latestMainTokenUsage.outputTokens) : '—' }}</span>
-                            </span>
-                            <span class="flex min-w-0 items-center justify-center gap-1 whitespace-nowrap px-1" title="合计 Token">
-                                <span class="h-1.5 w-1.5 flex-none rounded-full bg-green-500"></span>
-                                <span class="font-mono font-semibold tabular-nums text-gray-700">
-                                    {{ latestMainTokenUsage ? formatLatestTokenCount(latestMainTokenUsage.totalTokens) : '—' }}</span>
-                            </span>
-                        </div>
                         <!-- Pending chat image attachments -->
                         <div v-if="pendingChatImages.length"
-                            class="absolute left-3 bottom-[calc(100%+0.65rem)] z-[2] flex flex-nowrap gap-2.5 w-max max-w-[calc(100%-1.5rem)] overflow-x-auto py-1 pr-1">
+                            class="absolute left-3 bottom-[calc(100%+0.65rem)] z-[2] flex flex-nowrap gap-2.5 w-max max-w-[calc(100%-1.5rem)] overflow-x-auto py-1 pr-1"
+                            :style="settings.showLatestUsageBar ? { bottom: 'calc(100% + 2.5rem)' } : null">
                             <div v-for="image in pendingChatImages" :key="image.id"
                                 class="relative w-24 h-24 md:w-[7.5rem] md:h-[7.5rem] flex-none overflow-hidden rounded-xl bg-transparent shadow-lg"
                                 :title="image.status === 'ready' ? image.description : (image.error || '正在识别图片')">
@@ -182,7 +193,7 @@
                                  panel past the left edge on narrow screens (2026-12-27). -->
                             <model-picker-popover></model-picker-popover>
                             <!-- 对话设置（2026-12-27 从聊天顶栏挪入工具条，排序在「选择模型」后）：
-                                 温度 / 流式 / 沉浸 / 最新用量 / 文风过滤 / 状态栏坞。 -->
+                                 温度 / 流式 / 沉浸 / 用量信息 / 文风过滤 / 状态栏坞。 -->
                             <chat-params-button></chat-params-button>
                             <!-- Status dock entry, resident in the tool strip once this card has
                                  cards to tuck away (or the dock on): the first tap turns the dock on
@@ -218,7 +229,8 @@
 </template>
 
 <script>
-import { inject, provide, reactive, ref } from "vue";
+import { computed, inject, provide, reactive, ref, toValue } from "vue";
+import { buildUsageInfo, formatTokenAxisCount, formatTokensPerSecond, formatUsagePercent } from "../../modules/token-usage-format.mjs";
 import { useModelPicker } from "../../composables/useModelPicker.mjs";
 import ModelPickerPopover from "./ModelPickerPopover.vue";
 import ChatParamsButton from "./ChatParamsButton.vue";
@@ -298,8 +310,28 @@ export default {
       }
     };
 
+    // 用量信息 bar figures: the open conversation's session totals, the
+    // latest main reply's speed and the context capacity against the budget.
+    const usageInfo = computed(() => {
+      const scopeId = typeof ctx?.getCurrentChatStorageScopeId === 'function'
+        ? ctx.getCurrentChatStorageScopeId()
+        : '';
+      return buildUsageInfo(
+        toValue(ctx?.tokenUsageHistory),
+        scopeId,
+        toValue(ctx?.effectiveContextTokenBudget),
+        toValue(ctx?.currentCharacter)?.name || ''
+      );
+    });
+    const speedLabel = computed(() => formatTokensPerSecond(usageInfo.value.tokensPerSecond));
+    const tokensLabel = computed(() => formatTokenAxisCount(usageInfo.value.totalTokens));
+
     return {
       ...(ctx || {}),
+      usageInfo,
+      speedLabel,
+      tokensLabel,
+      formatUsagePercent,
       onStatusDockEntryPointerDown,
       onStatusDockEntryPointerMove,
       endStatusDockEntryHold,

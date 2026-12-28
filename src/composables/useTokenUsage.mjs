@@ -18,7 +18,7 @@ import { ensureCacheAdaptiveState, recordCacheOutcome, shouldDowngrade, resetPro
 import { applyDetailTier, DETAIL_TIER_LABELS } from '../modules/memory-detail-levels.mjs';
 import { tokenUsageTimeRanges, tokenUsageTimeFilterOptions } from '../modules/token-usage-format.mjs';
 
-export function useTokenUsage({ currentCharacter, settings, memorySettings, LIST_PAGE_SIZE, cloneForStorage, getDb, initDB, setStoredValue, showToast, confirmAction }) {
+export function useTokenUsage({ currentCharacter, settings, memorySettings, LIST_PAGE_SIZE, cloneForStorage, getDb, initDB, setStoredValue, showToast, confirmAction, getScopeId }) {
     // --- history state and filter controls ---
     const tokenUsageHistory = ref([]);
     const tokenUsagePage = ref(1);
@@ -41,6 +41,15 @@ export function useTokenUsage({ currentCharacter, settings, memorySettings, LIST
     };
     const recordApiUsage = (usage, meta = {}) => {
         const normalized = normalizeApiUsage(usage);
+        // 2026-12-28 (用量信息 bar): the record belongs to the conversation
+        // that was open when the request flew (character uuid, or the branch
+        // scope id), and a chat reply records its streaming speed from the
+        // sender's durationMs so the composer can show tok/s.
+        const durationMs = Number(meta.durationMs);
+        const tokensPerSecond = Number.isFinite(durationMs) && durationMs > 0
+            && Number.isFinite(normalized.outputTokens) && normalized.outputTokens > 0
+            ? Math.round((normalized.outputTokens / (durationMs / 1000)) * 10) / 10
+            : null;
         tokenUsageHistory.value.unshift({
             id: generateUUID(),
             timestamp: Date.now(),
@@ -48,6 +57,8 @@ export function useTokenUsage({ currentCharacter, settings, memorySettings, LIST
             model: String(meta.model || ''),
             detail: String(meta.detail || ''),
             characterName: currentCharacter.value?.name || '',
+            scopeId: String(meta.scopeId || (typeof getScopeId === 'function' ? getScopeId() || '' : '')),
+            tokensPerSecond,
             ...normalized
         });
         // M5-D2: fold the request's cache outcome into the per-provider

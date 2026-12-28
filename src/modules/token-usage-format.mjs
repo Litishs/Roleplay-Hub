@@ -84,14 +84,20 @@ export const tokenUsageTimeFilterOptions = [
 ];
 
 /**
- * A usage history record, as the panel's chart and breakdown helpers read it.
+ * A usage history record, as the panel's chart, breakdown, and composer bar
+ * helpers read it.
  *
  * @typedef {Object} TokenUsageRecordLike
  * @property {number | null} [timestamp]
  * @property {number | null} [inputTokens]
  * @property {number | null} [outputTokens]
+ * @property {number | null} [totalTokens]
  * @property {number | null} [cacheReadTokens]
+ * @property {number | null} [tokensPerSecond]
  * @property {string | null} [model]
+ * @property {string | null} [type]
+ * @property {string | null} [scopeId]
+ * @property {string | null} [characterName]
  */
 
 /**
@@ -326,4 +332,105 @@ export const niceTokenAxisMax = (max) => {
     const steps = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
     const step = steps.find((candidate) => scaled <= candidate) || 10;
     return step * unit;
+};
+
+/**
+ * The four figures of the composer's 用量信息 bar.
+ *
+ * @typedef {Object} UsageInfoView
+ * @property {number} totalTokens Tokens used by the whole conversation (all request types).
+ * @property {number} requestCount Requests recorded in the conversation.
+ * @property {number} cacheReadTokens Cache reads summed over the conversation.
+ * @property {number | null} cacheHitPercent Cache reads / input tokens (0-100, one decimal), null without cache reports.
+ * @property {number | null} tokensPerSecond Generation speed of the latest main-chat reply, null when unreported.
+ * @property {number} contextTokens Prompt tokens of the latest main-chat request.
+ * @property {number} contextBudget Effective context budget (0 when unknown).
+ * @property {number | null} contextPercent contextTokens / context budget (0-100), null when the budget is unknown.
+ */
+
+/**
+ * Builds the composer's 用量信息 figures for the open conversation. Records
+ * carry the conversation scopeId; legacy records (recorded before scopeId
+ * existed) fall back to the character name so old history keeps counting.
+ *
+ * @param {Array<TokenUsageRecordLike> | null | undefined} records
+ * @param {string} scopeId Current conversation scope id (character uuid, or character__branch__x).
+ * @param {unknown} contextBudget Effective context token budget; 0 or missing means unknown.
+ * @param {string} [characterName] Current character name for the legacy fallback.
+ * @returns {UsageInfoView}
+ */
+export const buildUsageInfo = (records, scopeId, contextBudget, characterName = '') => {
+    const list = Array.isArray(records) ? records : [];
+    const scope = String(scopeId || '');
+    const name = String(characterName || '').trim();
+    /**
+     * @param {TokenUsageRecordLike | null | undefined} record
+     * @returns {boolean}
+     */
+    const inScope = (record) => {
+        if (!record || typeof record !== 'object') return false;
+        const recordScope = String(record.scopeId || '');
+        if (recordScope) return recordScope === scope;
+        return !!name && String(record.characterName || '').trim() === name;
+    };
+    let totalTokens = 0;
+    let inputTokens = 0;
+    let cacheReadTokens = 0;
+    let requestCount = 0;
+    /** @type {TokenUsageRecordLike | null} */
+    let latestChat = null;
+    for (const record of list) {
+        if (!inScope(record)) continue;
+        requestCount += 1;
+        const input = finiteToken(record.inputTokens);
+        const output = finiteToken(record.outputTokens);
+        inputTokens += input;
+        totalTokens += input + output > 0 ? input + output : finiteToken(record.totalTokens);
+        cacheReadTokens += finiteToken(record.cacheReadTokens);
+        if (record.type === 'chat' && (!latestChat || (Number(record.timestamp) || 0) > (Number(latestChat.timestamp) || 0))) {
+            latestChat = record;
+        }
+    }
+    const cacheHitPercent = inputTokens > 0 && cacheReadTokens > 0
+        ? Math.round((cacheReadTokens / inputTokens) * 1000) / 10
+        : null;
+    const speedValue = Number(latestChat?.tokensPerSecond);
+    const tokensPerSecond = Number.isFinite(speedValue) && speedValue > 0 ? speedValue : null;
+    const contextTokens = latestChat ? finiteToken(latestChat.inputTokens) : 0;
+    const budget = Number(contextBudget);
+    const contextPercent = Number.isFinite(budget) && budget > 0
+        ? Math.min(100, Math.max(0, Math.round((contextTokens / budget) * 100)))
+        : null;
+    return {
+        totalTokens, requestCount, cacheReadTokens, cacheHitPercent,
+        tokensPerSecond, contextTokens, contextBudget: Number.isFinite(budget) && budget > 0 ? budget : 0, contextPercent
+    };
+};
+
+/**
+ * Generation speed label: "194 tok/s" (rounded; "1.2k tok/s" past 1000), or
+ * an em dash when the latest reply carried no speed.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+export const formatTokensPerSecond = (value) => {
+    const speed = Number(value);
+    if (!Number.isFinite(speed) || speed <= 0) return '—';
+    if (speed >= 1000) return `${Number((speed / 1000).toFixed(1))}k tok/s`;
+    return `${Math.round(speed)} tok/s`;
+};
+
+/**
+ * Percentage label for the usage bar: rounded integer percent, or an em dash
+ * when the figure is unavailable (null).
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+export const formatUsagePercent = (value) => {
+    if (value === null || value === undefined) return '—';
+    const percent = Number(value);
+    if (!Number.isFinite(percent)) return '—';
+    return `${Math.round(percent)}%`;
 };

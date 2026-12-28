@@ -410,7 +410,9 @@ test('streaming SSE reply accumulates reasoning and content into one assistant m
         assert.equal(calls.recordApiUsage.length, 1);
         assert.deepEqual(calls.recordApiUsage[0].usage, { prompt_tokens: 10, completion_tokens: 5 });
         // M5-D2: the meta now carries the serving provider id (cache streak key).
-        assert.deepEqual(calls.recordApiUsage[0].meta, { type: 'chat', model: 'test-model', providerId: 'prov-1', detail: '' });
+        const meta = calls.recordApiUsage[0].meta;
+        assert.deepEqual({ ...meta, durationMs: undefined }, { type: 'chat', model: 'test-model', providerId: 'prov-1', detail: '', durationMs: undefined });
+        assert.ok(Number.isFinite(meta.durationMs) && meta.durationMs >= 0, '2026-12-28: durationMs feeds the 用量信息 speed label');
         assert.deepEqual(calls.toasts, [], 'no error toasts on the happy path');
         assert.equal(calls.saves >= 1, true, 'chat history persisted in finally');
     });
@@ -806,7 +808,9 @@ test('tool continuation appends into the existing message and skips the balance 
         assert.equal(continuingMessage.storageStatus, 'final');
 
         // usage accounting labels it as a continuation
-        assert.deepEqual(calls.recordApiUsage[0].meta, { type: 'tool_continuation', model: 'test-model', providerId: 'prov-1', detail: '第 1 次续写' });
+        const continuationMeta = calls.recordApiUsage[0].meta;
+        assert.deepEqual({ ...continuationMeta, durationMs: undefined }, { type: 'tool_continuation', model: 'test-model', providerId: 'prov-1', detail: '第 1 次续写', durationMs: undefined });
+        assert.ok(Number.isFinite(continuationMeta.durationMs) && continuationMeta.durationMs >= 0);
 
         // the active-tool hook ran with the continued message and depth 1;
         // because it returns false the result context is reset

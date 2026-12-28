@@ -3442,7 +3442,7 @@ const __app = createApp({
             tokenUsageHistory, tokenUsagePage, tokenUsageFilter, tokenUsageTimeFilter, showTokenUsageTimeFilter, tokenUsageTimeFilterLabel,
             latestMainTokenUsage, recordApiUsage, filteredTokenUsageHistory, tokenUsageStats,
             tokenUsagePageCount, displayedTokenUsageHistory, clearTokenUsageHistory, getTokenUsageSaveQueue
-        } = useTokenUsage({ currentCharacter, settings, memorySettings, LIST_PAGE_SIZE, cloneForStorage, getDb: () => db, initDB, setStoredValue, showToast, confirmAction });
+        } = useTokenUsage({ currentCharacter, settings, memorySettings, LIST_PAGE_SIZE, cloneForStorage, getDb: () => db, initDB, setStoredValue, showToast, confirmAction, getScopeId: () => getCurrentChatStorageScopeId() });
 
         const runConfirmCallback = async (callback) => {
             try {
@@ -8373,7 +8373,7 @@ const __app = createApp({
             tokenUsageHistory, tokenUsagePage, tokenUsagePageCount, tokenUsageFilter, tokenUsageTimeFilter,
             showTokenUsageTimeFilter, tokenUsageTimeFilterOptions, tokenUsageTimeFilterLabel,
             filteredTokenUsageHistory, tokenUsageStats, displayedTokenUsageHistory,
-            formatTokenCount, formatLatestTokenCount, formatTokenAggregate, formatTokenUsageTime, getTokenUsageTypeLabel, clearTokenUsageHistory,
+            formatTokenCount, formatLatestTokenCount, formatTokenAggregate, formatTokenUsageTime, getTokenUsageTypeLabel, clearTokenUsageHistory, getCurrentChatStorageScopeId,
             showCharacterExportModal, openCharacterExportModal, confirmCharacterExport, // Character Export Modal
             showConfirmModal, confirmMessage, reasoningEffortSlider, reasoningEffortLabel, latestMainTokenUsage, showNoMemoryNeededModal, // Export for template
             showAuthorNoticeModal, closeAuthorNoticeModal, // Author Notice Modal

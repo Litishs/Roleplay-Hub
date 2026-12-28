@@ -87,7 +87,7 @@ test('app.mjs defines the reasoning slider; useTokenUsage defines the latest-mai
   assert.match(source, /formatLatestTokenCount, formatTokenAggregate/);
 });
 
-test('the stage-2 controls live in the composer menu and the top-bar panel; the usage bar stays in MessageInput', async () => {
+test('the stage-2 controls live in the composer menu and the top-bar panel; the usage info bar stays in MessageInput', async () => {
   const messageInput = await readFile(new URL('../src/components/chat/MessageInput.vue', import.meta.url), 'utf8');
   // 2026-12-26 (model pool): 思考强度 (was 推理强度) rides the 「选择模型」 menu;
   // the toggles moved to 对话设置 in the chat top bar.
@@ -96,16 +96,32 @@ test('the stage-2 controls live in the composer menu and the top-bar panel; the 
   assert.match(picker, /v-model\.number="picker\.effort" type="range" min="0" max="5" step="1" aria-label="思考强度"/);
   assert.match(picker, /\{\{ picker\.effortLabel \}\}/);
   const params = await readFile(new URL('../src/components/chat/ChatParamsButton.vue', import.meta.url), 'utf8');
-  assert.match(params, /v-model="params\.settings\.showLatestUsageBar"[\s\S]*?aria-label="最新用量"/);
+  // 2026-12-28: 最新用量 renamed 用量信息 (the bar now shows speed / session
+  // tokens / cache hit rate / context capacity); the settings key stays.
+  assert.match(params, /<span>用量信息<\/span>/);
+  assert.match(params, /v-model="params\.settings\.showLatestUsageBar"[\s\S]*?aria-label="用量信息"/);
   assert.match(params, /v-model="params\.settings\.styleFilterEnabled"[\s\S]*?aria-label="文风过滤"/);
-  // Usage bar above the input row. It renders as soon as the toggle is on and
-  // shows em-dashes until the first request records usage (2026-11-24: it used
-  // to require history, so enabling the toggle looked like it did nothing).
+  // 用量信息 bar floats directly above the input island (2026-12-28): it is a
+  // sibling of the input column (not inside it) and absolutely positioned
+  // above the bar, so toggling it never changes the composer's height. It
+  // renders as soon as the toggle is on (em dashes until a request lands) and
+  // reads the four figures from buildUsageInfo: speed, session tokens, cache
+  // hit rate, context ring.
   assert.match(messageInput, /v-if="settings\.showLatestUsageBar"/);
-  assert.doesNotMatch(messageInput, /v-if="settings\.showLatestUsageBar && latestMainTokenUsage"/);
-  assert.match(messageInput, /latestMainTokenUsage \? formatLatestTokenCount\(latestMainTokenUsage\.inputTokens\) : '—'/);
-  assert.match(messageInput, /latestMainTokenUsage \? formatLatestTokenCount\(latestMainTokenUsage\.outputTokens\) : '—'/);
-  assert.match(messageInput, /latestMainTokenUsage \? formatLatestTokenCount\(latestMainTokenUsage\.totalTokens\) : '—'/);
+  assert.match(messageInput, /class="usage-info-bar"/);
+  const usageBarAt = messageInput.indexOf('class="usage-info-bar"');
+  const inputColumnAt = messageInput.indexOf('class="relative w-full max-w-lg pointer-events-auto flex flex-col input-column"');
+  assert.ok(usageBarAt > 0 && inputColumnAt > usageBarAt, 'the usage info bar sits outside the input column');
+  const styles = await readFile(new URL('../assets/css/styles.css', import.meta.url), 'utf8');
+  assert.match(styles, /\.usage-info-bar \{[\s\S]{0,300}position: absolute;\s*\n\s*bottom: calc\(100% \+ 1px\);/, 'the bar floats above the island');
+  assert.match(styles, /\.usage-info-bar \{[\s\S]{0,500}background: transparent;/, 'the bar has no background plate');
+  assert.match(messageInput, /usage-info-speed/);
+  assert.match(messageInput, /usage-info-pill/);
+  assert.match(messageInput, /usage-info-context/);
+  assert.match(messageInput, /usage-info-ring-fill/);
+  assert.match(messageInput, /formatTokensPerSecond/);
+  assert.match(messageInput, /formatUsagePercent/);
+  assert.match(messageInput, /buildUsageInfo\(\s*toValue\(ctx\?\.tokenUsageHistory\),\s*scopeId,\s*toValue\(ctx\?\.effectiveContextTokenBudget\),/);
 });
 
 test('immersive-mode toggle re-reveals bubbles whose reveal class was wiped', async () => {
