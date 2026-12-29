@@ -306,3 +306,20 @@ test('the storage page sub-views claim the back key, land on top and slide', asy
         assert.ok(styles.includes(`.${cls}`), `styles.css defines ${cls}`);
     }
 });
+
+test('every view that renders isDefaultAvatar imports it from utils (no setup ReferenceError)', async () => {
+    // 2026-12-29: CharacterPanel referenced the bare name without an import —
+    // the setup threw and 角色卡管理 black-screened.
+    for (const file of [
+        'src/components/views/CharacterPanel.vue',
+        'src/components/chat/ConversationList.vue',
+        'src/components/chat/CharacterInfo.vue',
+        'src/components/chat/MessageList.vue',
+        'src/components/worldinfo/CharacterEditorModal.vue'
+    ]) {
+        const source = await read(file);
+        if (!source.includes('isDefaultAvatar')) continue;
+        assert.match(source, /import \{[^}]*isDefaultAvatar[^}]*\} from ["'][^"']*modules\/utils\.mjs["']/,
+            `${file} must import isDefaultAvatar from modules/utils.mjs`);
+    }
+});

@@ -445,6 +445,7 @@
 </template>
 
 <script>
+import { isDefaultAvatar } from "../../modules/utils.mjs";
 import { inject } from "vue";
 import { armFlightFromElement } from "../../modules/motion-flight.mjs";
 export default {
