@@ -3,8 +3,12 @@
          old "chat is the app root" model); the chat is a detail view on top. -->
     <div class="conversation-list flex flex-col h-full min-h-0 bg-gray-50"
         :class="privacyOn ? 'is-private' : ''">
-        <div class="conversation-list__scroll min-h-0 flex-1 overflow-y-auto custom-scrollbar"
-            @scroll.passive="onListScroll">
+        <div ref="listScrollEl" class="conversation-list__scroll min-h-0 flex-1 overflow-y-auto custom-scrollbar"
+            @scroll.passive="onListScroll"
+            @touchstart="onListTouchStart"
+            @touchmove="onListTouchMove"
+            @touchend="onListTouchEnd"
+            @touchcancel="onListTouchEnd">
         <!-- The title bar and the search field form one band that scrolls with
              the list and sticks to its top, so rows pass underneath and the
              acrylic actually has something to blur (2026-11-26). Before that the
@@ -374,6 +378,63 @@ export default {
     const swipeClickGuardKey = ref(null);
 
     const closeSwipeRow = () => { openRowKey.value = null; openRowSide.value = null; };
+
+    // Rubber-band overscroll at the list ends (2026-12-29 弹簧上下滑): pull
+    // past the top or bottom edge and the content follows the finger with
+    // heavy damping, then settles back on the spring token. The row swipe
+    // owns horizontal gestures, so it wins when active; reduced motion
+    // opts out entirely.
+    const listScrollEl = ref(null);
+    const listRubber = { engaged: false, startY: 0 };
+    const listReducedMotion = typeof window !== 'undefined' && window.matchMedia
+        ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
+    const listRubberClear = () => {
+        const el = listScrollEl.value;
+        if (!el) return;
+        el.classList.remove('is-rubber', 'is-rubber-release');
+        el.style.removeProperty('--rph-overscroll');
+    };
+    const onListTouchStart = (event) => {
+        listRubber.engaged = false;
+        listRubber.startY = event.touches[0].clientY;
+    };
+    const onListTouchMove = (event) => {
+        const el = listScrollEl.value;
+        if (!el || listReducedMotion || swipeDrag.active) return;
+        const max = el.scrollHeight - el.clientHeight;
+        const atTop = el.scrollTop <= 0;
+        const atBottom = el.scrollTop >= max;
+        const dy = event.touches[0].clientY - listRubber.startY;
+        const pulling = (atTop && dy > 0) || (atBottom && dy < 0);
+        if (!listRubber.engaged && !pulling) return;
+        if (!listRubber.engaged) {
+            // anchor at the moment the edge pull starts, so prior scrolling
+            // does not inject a jump into the offset
+            listRubber.startY = event.touches[0].clientY;
+            listRubber.engaged = true;
+            el.classList.add('is-rubber');
+            el.classList.remove('is-rubber-release');
+        }
+        let offset = (event.touches[0].clientY - listRubber.startY) * 0.22;
+        offset = Math.max(-72, Math.min(72, offset));
+        if (!atTop) offset = -Math.abs(offset);
+        el.style.setProperty('--rph-overscroll', offset.toFixed(1) + 'px');
+        event.preventDefault();
+    };
+    const onListTouchEnd = () => {
+        const el = listScrollEl.value;
+        if (!el || !listRubber.engaged) return;
+        listRubber.engaged = false;
+        el.classList.remove('is-rubber');
+        el.classList.add('is-rubber-release');
+        el.style.setProperty('--rph-overscroll', '0px');
+        const cleanup = () => {
+            el.removeEventListener('transitionend', cleanup);
+            listRubberClear();
+        };
+        el.addEventListener('transitionend', cleanup);
+        setTimeout(cleanup, 500);
+    };
     const onListScroll = () => { if (openRowKey.value) closeSwipeRow(); };
 
     const rowOffset = (item) => {
@@ -602,6 +663,7 @@ export default {
       endPeek,
       movePeek,
       onRowContextMenu,
+      listScrollEl, onListTouchStart, onListTouchMove, onListTouchEnd,
       ...(ctx || {})
     };
   }

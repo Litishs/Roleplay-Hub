@@ -95,7 +95,7 @@ test('actions ride the row edges so they slide in (and clip away when closed)', 
     // 每条锚定规则必须唯一：重复规则曾把开副本容器叠压成 0 宽（按钮溢出、文字竖排）
     assert.equal((css.match(/\.conversation-row-under--start \{/g) || []).length, 1, 'start 锚定规则唯一');
     assert.equal((css.match(/\.conversation-row-under--end \{/g) || []).length, 1, 'end 锚定规则唯一');
-    assert.match(css, /\.conversation-row-slide \{\s*position: relative;\s*\/\* Release snap rides the spring token[^*]*\*\/\s*transition: transform 0\.32s var\(--motion-spring\);/, '回弹走弹簧 token（收合过冲回弹，2026-12-29）');
+    assert.match(css, /\.conversation-row-slide \{\s*position: relative;\s*transition: transform var\(--motion-fast\) var\(--motion-standard\);/, '回弹走 motion token（滑动层）');
     assert.match(css, /\.conversation-row-slide\.is-swiping \{\s*\/\* follow the finger directly[\s\S]{0,80}transition: none;/, '拖动中无过渡');
     assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.conversation-row-slide \{\s*transition-duration: 0\.01ms;/, 'reduced-motion 兜底');
     assert.ok(!list.includes('isRowRevealed'), '旧 visibility 门控已退役（结构性闭合取代）');

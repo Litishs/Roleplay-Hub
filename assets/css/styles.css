@@ -789,9 +789,7 @@
 
         .conversation-row-slide {
             position: relative;
-            /* Release snap rides the spring token: the row overshoots its
-               resting point and settles back — the 弹簧回弹 (2026-12-29). */
-            transition: transform 0.32s var(--motion-spring);
+            transition: transform var(--motion-fast) var(--motion-standard);
         }
 
         .conversation-row-slide.is-swiping {
@@ -8445,4 +8443,17 @@ opacity: 0;
         [data-theme='dark'] .char-grid-item .char-badge {
             background: rgba(37, 99, 235, 0.68);
             border-color: rgba(96, 165, 250, 0.3);
+        }
+
+        /* Conversation list rubber band (2026-12-29 弹簧上下滑): while the
+           finger pulls past an edge, the content follows damped via the
+           --rph-overscroll var; on release it settles back on the spring
+           token. Reduced motion never engages (JS guard). */
+        .conversation-list__scroll.is-rubber > * {
+            transform: translateY(var(--rph-overscroll, 0px));
+        }
+
+        .conversation-list__scroll.is-rubber-release > * {
+            transform: translateY(0px);
+            transition: transform 0.4s var(--motion-spring);
         }
