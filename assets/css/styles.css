@@ -8426,3 +8426,21 @@ opacity: 0;
             gap: inherit;
             width: 100%;
         }
+
+        /* Character card grid: dark mode highlights go blue (maintainer
+           ruling 2026-12-29) — quick actions and count badges pick up the
+           primary accent over the letter panels. Light keeps the overlay
+           neutral so photos stay the hero. */
+        [data-theme='dark'] .char-grid-item .char-quick-btn {
+            background: rgba(37, 99, 235, 0.72);
+            border-color: rgba(96, 165, 250, 0.35);
+        }
+
+        [data-theme='dark'] .char-grid-item .char-quick-btn:active {
+            background: rgba(37, 99, 235, 0.9);
+        }
+
+        [data-theme='dark'] .char-grid-item .char-badge {
+            background: rgba(37, 99, 235, 0.68);
+            border-color: rgba(96, 165, 250, 0.3);
+        }

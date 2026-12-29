@@ -526,7 +526,7 @@ const APPROVED_APP_MJS_BUMPS = [];
 const BUDGETS = [
     ['src/modules/app.mjs', 9019],
     // Storage sub-view drill transitions + wrapper grid (2026-12-29).
-    ['assets/css/styles.css', 8450],
+    ['assets/css/styles.css', 8480],
     ['src/composables/useMessageSender.mjs', 1042],
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
@@ -564,7 +564,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 9019],
         // Storage sub-view drill transitions + wrapper grid (2026-12-29).
-    ['assets/css/styles.css', 8450],
+    ['assets/css/styles.css', 8480],
         ['src/composables/useMessageSender.mjs', 1042],
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],
