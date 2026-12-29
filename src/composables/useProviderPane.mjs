@@ -8,7 +8,7 @@
 // a reactive object, so ApiConfigPage.vue and its two children read it
 // without injecting appContext. Domain objects in, like useModelPool; the
 // pure pool rules stay in modules/model-pool.mjs.
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { formatBalance, isBalanceStale } from '../modules/provider-balance.mjs';
 import { modelWindowCacheKey } from '../modules/model-context-window.mjs';
 import { resolveContextCapacity, validateCapacityK, tokensToK } from '../modules/context-capacity.mjs';
@@ -295,6 +295,7 @@ export function useProviderPane({
         chatCapacityDraft.value = String(Math.max(1, Math.round(capacity.tokens / 1024)));
     };
     syncChatCapacityDraft();
+    watch(() => `${chatCapacityKey.value}|${JSON.stringify(settings.modelContextCapacityOverrides || {})}`, syncChatCapacityDraft);
     const onChatCapacityInput = (event) => {
         chatCapacityDraft.value = event.target.value;
     };
@@ -430,6 +431,10 @@ export function useProviderPane({
         saveCapacity,
         clearCapacityOverride,
         currentChatCapacityLabel,
+        currentChatModelName,
+        chatCapacityDraft,
+        onChatCapacityInput,
+        saveChatCapacity,
         renameTarget,
         renameDraft,
         visionBindingLabel,
