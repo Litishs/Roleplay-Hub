@@ -188,11 +188,15 @@ test('restore side writes a world entry back to the recorded owner', async () =>
     );
     assert.ok(
         manager.includes("container === 'globalWorldInfo'"),
-        'global entries restore into the global book, not the combined view'
+        'global entries are recognized and restored through the combined view'
     );
     assert.ok(
         manager.includes('resyncCombinedWorldInfo()'),
-        'restores rebuild the combined view through the app-provided combiner'
+        'owned-entry restores rebuild the combined view via the app combiner'
+    );
+    assert.ok(
+        manager.includes('Writing globalWorldInfo directly AND rebuilding the combined'),
+        'the double-write pitfall is documented where it was avoided'
     );
     // The delete side must record the owner for that path to exist.
     const deletes = await read('src/modules/content-deletes.mjs');

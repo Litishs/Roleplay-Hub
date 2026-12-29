@@ -279,13 +279,17 @@ export function useStorageManager(context) {
         const at = Math.max(0, Math.min(Number.isFinite(spec.index) ? spec.index : list.length, list.length));
         list.splice(at, 0, spec.item);
         if (spec.container === 'globalWorldInfo') {
-            // Global entries live in their own book; splice it and let the
-            // app's split watcher persist it (2026-12-29 device finding).
-            const list = containerList('globalWorldInfo');
+            // Global entries were recorded from the COMBINED view (globals
+            // come first), so the recorded index is a combined index. Splice
+            // the combined list — the same edit surface the world-info panel
+            // uses — and let the app's split watcher persist the global book.
+            // Writing globalWorldInfo directly AND rebuilding the combined
+            // view afterwards wrote the entry twice (2026-12-29 device
+            // finding).
+            const list = containerList('worldInfo');
             if (!list) throw new Error('container missing');
             const at = Math.max(0, Math.min(Number.isFinite(spec.index) ? spec.index : list.length, list.length));
             list.splice(at, 0, spec.item);
-            resyncCombinedWorldInfo();
             return;
         }
         if (spec.container === 'worldInfo') {
