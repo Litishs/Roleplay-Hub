@@ -789,7 +789,9 @@
 
         .conversation-row-slide {
             position: relative;
-            transition: transform var(--motion-fast) var(--motion-standard);
+            /* Release snap rides the spring token: the row overshoots its
+               resting point and settles back — the 弹簧回弹 (2026-12-29). */
+            transition: transform 0.32s var(--motion-spring);
         }
 
         .conversation-row-slide.is-swiping {
