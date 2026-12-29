@@ -129,10 +129,12 @@
                     </button>
                     <!-- The switch decides whether the entry shows up in the pickers -->
                     <label class="mp-sw" :title="row.on ? '在选择列表里停用' : '在选择列表里启用'">
+                        <span class="relative inline-flex flex-none items-center">
                         <input type="checkbox" :checked="row.on" class="settings-toggle-input sr-only"
                             :aria-label="`${row.on ? '在选择列表里停用 ' : '在选择列表里启用 '}${row.label}`"
                             @change="pane.togglePoolEntry(pane.detail.id, row.id)">
-                        <span class="relative inline-flex flex-none items-center"><span class="settings-toggle settings-toggle--compact settings-toggle--solid"></span></span>
+                        <span class="settings-toggle settings-toggle--compact settings-toggle--solid"></span>
+                        </span>
                     </label>
                 </div>
             </div>

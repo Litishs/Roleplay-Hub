@@ -109,17 +109,23 @@
                                     d="M8 9v10m4-16v16m4-10v10M3 9h18M3 15h18">
                                 </path>
                             </svg>
-                            <span>聊天参数</span>
-                            <span class="apiw-sub-summary">{{ chatParamsSummary }}</span>
-                            <svg :class="['w-4 h-4 ml-1.5 text-gray-400 transition-all duration-300 group-hover:text-gray-600', chatParamsOpen ? 'rotate-180' : '']"
-                                fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M19 9l-7 7-7-7"></path>
-                            </svg>
+                            <span class="flex-none">聊天参数</span>
+                            <span class="apiw-sub-summary truncate">{{ chatParamsSummary }}</span>
                             </button>
                             <button type="button" @click="restoreChatParamsDefaults"
-                                class="shrink-0 text-xs normal-case font-medium text-gray-400 hover:text-primary-600 transition-colors hit-expand [--hit-out:-14px]">
-                                恢复默认
+                                class="flex-none min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-primary-600 active:scale-95 transition-colors hit-expand [--hit-out:-6px]"
+                                title="恢复默认" aria-label="恢复默认">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"></path>
+                                </svg>
+                            </button>
+                            <button type="button" @click="chatParamsOpen = !chatParamsOpen"
+                                class="flex-none min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 active:scale-95 transition-colors"
+                                :aria-expanded="chatParamsOpen" aria-label="展开或收起聊天参数">
+                                <svg :class="['w-4 h-4 transition-transform duration-300', chatParamsOpen ? 'rotate-180' : '']"
+                                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                </svg>
                             </button>
                         </div>
                         <div class="grid"
@@ -249,18 +255,24 @@
                                         d="M3 10h18M7 15h4m-8 4h18a1 1 0 001-1V6a1 1 0 00-1-1H3a1 1 0 00-1 1v12a1 1 0 001 1z">
                                     </path>
                                 </svg>
-                                <span>余额提醒</span>
-                                <span class="apiw-sub-summary">{{ balanceGuardModeLabel }}</span>
-                                <svg :class="['w-4 h-4 ml-1.5 text-gray-400 transition-all duration-300 group-hover:text-gray-600', balanceGuardOpen ? 'rotate-180' : '']"
-                                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M19 9l-7 7-7-7"></path>
-                                </svg>
-                            </button>
-                            <button type="button" @click="restoreBalanceGuardDefaults"
-                                class="shrink-0 text-xs normal-case font-medium text-gray-400 hover:text-primary-600 transition-colors hit-expand [--hit-out:-14px]">
-                                恢复默认
-                            </button>
+                                <span class="flex-none">余额提醒</span>
+                                <span class="apiw-sub-summary truncate">{{ balanceGuardModeLabel }}</span>
+                                </button>
+                                <button type="button" @click="restoreBalanceGuardDefaults"
+                                    class="flex-none min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-primary-600 active:scale-95 transition-colors hit-expand [--hit-out:-6px]"
+                                    title="恢复默认" aria-label="恢复默认">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"></path>
+                                    </svg>
+                                </button>
+                                <button type="button" @click="balanceGuardOpen = !balanceGuardOpen"
+                                    class="flex-none min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 active:scale-95 transition-colors"
+                                    :aria-expanded="balanceGuardOpen" aria-label="展开或收起余额提醒">
+                                    <svg :class="['w-4 h-4 transition-transform duration-300', balanceGuardOpen ? 'rotate-180' : '']"
+                                        fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                    </svg>
+                                </button>
                         </div>
                         <div class="grid"
                             :style="{ gridTemplateRows: balanceGuardOpen ? '1fr' : '0fr', transition: 'grid-template-rows var(--motion-base) var(--motion-standard)' }">
@@ -390,22 +402,28 @@
                                         d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4">
                                     </path>
                                 </svg>
-                                <span>生图设置</span>
-                                <span class="apiw-sub-summary">{{ imageGenSummary }}</span>
-                                <svg :class="['w-4 h-4 ml-1.5 text-gray-400 transition-all duration-300 group-hover:text-gray-600', genSectionOpen ? 'rotate-180' : '']"
-                                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M19 9l-7 7-7-7"></path>
-                                </svg>
-                            </button>
-                            <button type="button" @click="restoreImageGenDefaults"
-                                class="shrink-0 text-xs normal-case font-medium text-gray-400 hover:text-primary-600 transition-colors hit-expand [--hit-out:-14px]">
-                                恢复默认
-                            </button>
-                            <button type="button" @click="openExternal('https://cdn.sta1n.cn/keys')"
-                                class="text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium">
-                                获取生图密钥
-                            </button>
+                                <span class="flex-none">生图设置</span>
+                                <span class="apiw-sub-summary truncate">{{ imageGenSummary }}</span>
+                                </button>
+                                <button type="button" @click="restoreImageGenDefaults"
+                                    class="flex-none min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-primary-600 active:scale-95 transition-colors hit-expand [--hit-out:-6px]"
+                                    title="恢复默认" aria-label="恢复默认">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"></path>
+                                    </svg>
+                                </button>
+                                <button type="button" @click="openExternal('https://cdn.sta1n.cn/keys')"
+                                    class="flex-none text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium">
+                                    获取生图密钥
+                                </button>
+                                <button type="button" @click="genSectionOpen = !genSectionOpen"
+                                    class="flex-none min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 active:scale-95 transition-colors"
+                                    :aria-expanded="genSectionOpen" aria-label="展开或收起生图设置">
+                                    <svg :class="['w-4 h-4 transition-transform duration-300', genSectionOpen ? 'rotate-180' : '']"
+                                        fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                    </svg>
+                                </button>
                         </div>
                         <div class="grid"
                             :style="{ gridTemplateRows: genSectionOpen ? '1fr' : '0fr', transition: 'grid-template-rows var(--motion-base) var(--motion-standard)' }">

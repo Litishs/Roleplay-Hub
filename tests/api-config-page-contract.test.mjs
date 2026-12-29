@@ -165,7 +165,7 @@ test('the advanced group stays collapsed with per-header summaries', () => {
     assert.match(page, /const balanceGuardOpen = ref\(false\);/, '余额提醒 defaults collapsed');
     assert.match(page, /const chatParamsSummary = computed/, '聊天参数 header summary exists');
     assert.match(page, /const imageGenSummary = computed/, '生图设置 header summary exists');
-    assert.match(page, /class="apiw-sub-summary">\{\{ chatParamsSummary \}\}/, 'the summary renders in the header');
+    assert.match(page, /class="apiw-sub-summary truncate">\{\{ chatParamsSummary \}\}/, 'the summary renders in the header (truncated)');
 });
 
 test('the old accordion component is gone (no dual-source drift)', async () => {

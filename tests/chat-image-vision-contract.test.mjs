@@ -35,7 +35,7 @@ test('the service bindings card routes the vision model through the pool picker;
     assert.match(pane, /@click="pane\.openBinding\('memoryClassicModel'\)"/,
         'the memory row binds through the same picker');
     // Accordion style preserved, label renamed
-    assert.match(apiConfigHtml, /<span>生图设置<\/span>/, 'the section is renamed 生图设置');
+    assert.match(apiConfigHtml, /<span class="flex-none">生图设置<\/span>/, 'the section is renamed 生图设置');
     assert.ok(!apiConfigHtml.includes('生成参数'), 'the old 生成参数 label is gone');
     assert.match(apiConfigHtml, /genSectionOpen \? '1fr' : '0fr'/,
         'the 生图设置 section still collapses via the grid-rows accordion');

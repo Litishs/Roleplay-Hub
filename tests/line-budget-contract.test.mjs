@@ -532,8 +532,9 @@ const BUDGETS = [
     ['src/composables/useStatusDock.mjs', 1194],
     ['src/modules/request-diagnostics.mjs', 1174],
     ['src/modules/memory-ledger.mjs', 1133],
-    // Storage sub-view header/scroll wiring (2026-12-29). 685 -> 720.
-    ['src/components/views/ApiConfigPage.vue', 720],
+    // Storage sub-view header/scroll wiring + segmented balance switch
+    // (2026-12-29). 685 -> 730.
+    ['src/components/views/ApiConfigPage.vue', 730],
     ['src/modules/utils.mjs', 1029],
     ['src/components/views/MemoryPanel.vue', 975],
     ['src/modules/card-utils.mjs', 874],
@@ -569,7 +570,7 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
         ['src/composables/useStatusDock.mjs', 1194],
         ['src/modules/request-diagnostics.mjs', 1174],
         ['src/modules/memory-ledger.mjs', 1133],
-        ['src/components/views/ApiConfigPage.vue', 720],
+        ['src/components/views/ApiConfigPage.vue', 730],
         ['src/modules/utils.mjs', 1029],
         ['src/components/views/MemoryPanel.vue', 975],
         ['src/modules/card-utils.mjs', 874],

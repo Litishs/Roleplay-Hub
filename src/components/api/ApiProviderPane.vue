@@ -69,14 +69,23 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                         </svg>
                     </button>
-                    <!-- 当前聊天模型容量（容量时代，方案 v2 §3.1）：只读展示，
-                         编辑入口在模型池条目。 -->
+                    <!-- 当前聊天模型容量（2026-12-29 维护者改版）：行内输入
+                         （单位 K），默认填自动探测值（探测不出 256K），清空
+                         回到自动；来源字样去掉，小字为当前聊天模型名。 -->
                     <div class="mp-row" aria-label="当前聊天模型容量">
-                        <span class="mp-meta">
-                            <span class="mp-name">当前聊天模型容量</span>
-                            <span class="mp-sub">总窗口（输入 + 输出），80% 起收缩</span>
+                        <span class="mp-meta min-w-0">
+                            <span class="mp-name">当前聊天模型容量（K）</span>
+                            <small class="mp-sub block truncate max-w-[75%]" :title="pane.currentChatModelName">{{ pane.currentChatModelName || '—' }}</small>
                         </span>
-                        <span class="mp-val">{{ pane.currentChatCapacityLabel }}</span>
+                        <span class="flex-none inline-flex items-center gap-1">
+                            <input class="mp-input w-16 px-2 py-1 text-right text-sm" inputmode="numeric"
+                                :value="pane.chatCapacityDraft" autocomplete="off"
+                                aria-label="当前聊天模型容量，单位 K"
+                                @input="pane.onChatCapacityInput($event)"
+                                @keydown.enter="pane.saveChatCapacity()"
+                                @blur="pane.saveChatCapacity()">
+                            <span class="text-[11px] text-gray-400 font-bold">K</span>
+                        </span>
                     </div>
                 </div>
             </aside>
