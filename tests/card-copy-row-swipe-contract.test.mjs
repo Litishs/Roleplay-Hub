@@ -66,7 +66,7 @@ test('swipe gesture: intent lock, single-open row, click guard', () => {
     assert.match(list, /const SWIPE_SLOP = 10;/, '意图判定阈值');
     assert.match(list, /swipeDrag\.intent = Math\.abs\(dx\) > Math\.abs\(dy\) \* 0\.9 \? 'h' : 'v';/, '横竖意图互斥+斜度容忍（竖向让位给滚动）');
     assert.match(list, /if \(openRowKey\.value && openRowKey\.value !== rowKey\(item\)\) closeSwipeRow\(\);/, '单开：新滑动关闭旧行');
-    assert.match(list, /const onListScroll = \(\) => \{ if \(openRowKey\.value\) closeSwipeRow\(\); \}/, '滚动关闭已开行');
+    assert.match(list, /const onListScroll = \(\) => \{\s*if \(openRowKey\.value\) closeSwipeRow\(\);\s*trackFling\(\);\s*\}/, '滚动关闭已开行并采样甩动速度');
     assert.match(list, /if \(swipeClickGuardKey\.value === rowKey\(item\)\) \{\s*swipeClickGuardKey\.value = null;\s*return;\s*\}/, '滑动后的 click 不进会话');
     assert.match(list, /if \(openRowKey\.value === rowKey\(item\)\) \{\s*closeSwipeRow\(\);\s*return;\s*\}/, '点已开行=收起');
     // 2026-12-28: the compact wide-screen side column (the one gesture-free
