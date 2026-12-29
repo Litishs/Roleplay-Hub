@@ -787,6 +787,10 @@
             touch-action: pan-y;
         }
 
+        .conversation-list__scroll {
+            overscroll-behavior: contain;
+        }
+
         .conversation-row-slide {
             position: relative;
             transition: transform var(--motion-fast) var(--motion-standard);
@@ -8449,11 +8453,11 @@ opacity: 0;
            finger pulls past an edge, the content follows damped via the
            --rph-overscroll var; on release it settles back on the spring
            token. Reduced motion never engages (JS guard). */
-        .conversation-list__scroll.is-rubber > * {
+        .conversation-list__scroll.is-rubber .conversation-list__rows {
             transform: translateY(var(--rph-overscroll, 0px));
         }
 
-        .conversation-list__scroll.is-rubber-release > * {
+        .conversation-list__scroll.is-rubber-release .conversation-list__rows {
             transform: translateY(0px);
             transition: transform 0.4s var(--motion-spring);
         }

@@ -101,7 +101,7 @@
              ones out in place; clearing the query fades rows back in. The
              first-mount stagger binding rides the same wrapper untouched. -->
         <transition-group tag="div" name="conv-filter"
-            :class="['pb-2', { 'stagger-batch': staggerOpen }]"
+            :class="['conversation-list__rows pb-2', { 'stagger-batch': staggerOpen }]"
             @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart"
             @before-leave="onRowBeforeLeave">
             <div v-for="(item, i) in visibleConversations" :key="rowKey(item)"
@@ -419,7 +419,9 @@ export default {
         offset = Math.max(-72, Math.min(72, offset));
         if (!atTop) offset = -Math.abs(offset);
         el.style.setProperty('--rph-overscroll', offset.toFixed(1) + 'px');
-        event.preventDefault();
+        // No preventDefault here: the native scroll already stops at the
+        // container edge, and cancelling the event would eat the fling
+        // momentum (2026-12-30 惯性回归).
     };
     const onListTouchEnd = () => {
         const el = listScrollEl.value;
