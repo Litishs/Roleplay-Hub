@@ -397,6 +397,70 @@ export default {
     const onListTouchStart = (event) => {
         listRubber.engaged = false;
         listRubber.startY = event.touches[0].clientY;
+        cancelFlingRubber();
+        scrollSamples.length = 0;
+    };
+
+    // A fling that reaches an edge must NOT stop dead — the fling's residual
+    // velocity carries into a damped overshoot that hands off to the same
+    // spring settle the touch rubber uses (2026-12-30, 惯性与弹簧不割裂).
+    const scrollSamples = [];
+    let flingRubberRaf = 0;
+    const cancelFlingRubber = () => {
+        if (flingRubberRaf) { cancelAnimationFrame(flingRubberRaf); flingRubberRaf = 0; }
+        const el = listScrollEl.value;
+        if (el) { el.classList.remove('is-rubber'); el.style.removeProperty('--rph-overscroll'); }
+    };
+    const runFlingRubber = (peak, sign) => {
+        const el = listScrollEl.value;
+        if (!el) return;
+        cancelAnimationFrame(flingRubberRaf);
+        el.classList.add('is-rubber');
+        const t0 = performance.now();
+        const OUT = 160;
+        const frame = (now) => {
+            const k = Math.min(1, (now - t0) / OUT);
+            const offset = peak * (1 - Math.pow(1 - k, 2));
+            el.style.setProperty('--rph-overscroll', (sign * offset).toFixed(1) + 'px');
+            if (k < 1) { flingRubberRaf = requestAnimationFrame(frame); return; }
+            flingRubberRaf = 0;
+            // hand the settle to the shared CSS spring
+            el.classList.remove('is-rubber');
+            el.classList.add('is-rubber-release');
+            el.style.setProperty('--rph-overscroll', '0px');
+            const cleanup = () => {
+                el.removeEventListener('transitionend', cleanup);
+                el.classList.remove('is-rubber-release');
+                el.style.removeProperty('--rph-overscroll');
+            };
+            el.addEventListener('transitionend', cleanup);
+            setTimeout(cleanup, 600);
+        };
+        flingRubberRaf = requestAnimationFrame(frame);
+    };
+    const trackFling = () => {
+        const el = listScrollEl.value;
+        if (!el || listReducedMotion) return;
+        const now = performance.now();
+        const y = el.scrollTop;
+        const prev = scrollSamples.length ? scrollSamples[scrollSamples.length - 1] : null;
+        scrollSamples.push({ t: now, y });
+        while (scrollSamples.length > 2 && now - scrollSamples[0].t > 120) scrollSamples.shift();
+        if (!prev || scrollSamples.length < 2) return;
+        if (flingRubberRaf) return;
+        const max = el.scrollHeight - el.clientHeight;
+        const crossedTop = prev.y > 0 && y <= 0;
+        const crossedBottom = prev.y < max && y >= max;
+        if (!crossedTop && !crossedBottom) return;
+        const first = scrollSamples[0];
+        const dt = now - first.t;
+        if (dt < 16) return;
+        const v = (y - first.y) / dt;
+        const speed = Math.abs(v);
+        if (speed < 0.25) return; // gentle arrival: no bounce
+        const peak = Math.min(72, Math.round(speed * 90));
+        runFlingRubber(peak, crossedTop ? 1 : -1);
+        scrollSamples.length = 0;
     };
     const onListTouchMove = (event) => {
         const el = listScrollEl.value;
@@ -437,7 +501,10 @@ export default {
         el.addEventListener('transitionend', cleanup);
         setTimeout(cleanup, 500);
     };
-    const onListScroll = () => { if (openRowKey.value) closeSwipeRow(); };
+    const onListScroll = () => {
+        if (openRowKey.value) closeSwipeRow();
+        trackFling();
+    };
 
     const rowOffset = (item) => {
       const key = rowKey(item);
