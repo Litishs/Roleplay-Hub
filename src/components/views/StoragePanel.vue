@@ -83,6 +83,12 @@
                                 :class="cat.id === 'cache' || cat.id === 'bin' ? 'text-primary-600' : (cat.muted ? 'text-gray-400' : 'text-gray-700')">
                                 {{ formatBytes(cat.bytes) }}
                             </span>
+                            <!-- Drill-in affordance: only the rows that open a
+                                 sub-view carry the chevron. -->
+                            <svg v-if="cat.id === 'chat' || cat.id === 'cards' || cat.id === 'bin'"
+                                class="flex-none w-4 h-4 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                            </svg>
                         </component>
                     </div>
                 </section>
@@ -333,6 +339,7 @@ export default {
             compacting, compactDatabase, clearingCache, clearWebCache,
             deleting, deleteCharactersByUuids, deleteOrphanScope,
             bin, binOpen, openBin, closeBin, restoreBinEntry, askPurge, askEmpty,
+            rootEl, drillTransition, onHeaderBack,
             runSuggestion,
             goBack: manager.goBack,
             deviceFreeLabel, deviceTotalLabel, minePercent, restPercent,
