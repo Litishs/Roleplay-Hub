@@ -23,7 +23,7 @@
 
         <div class="rounded-xl border border-gray-200 bg-white overflow-hidden">
             <div v-for="row in visibleRows" :key="row.uuid"
-                class="flex items-center gap-3 min-h-[56px] px-3 py-2 border-b border-gray-100 last:border-b-0">
+                class="flex items-center gap-3 min-h-[56px] px-3 py-2">
                 <button type="button" class="w-6 h-6 rounded-full border-2 flex-none inline-flex items-center justify-center transition-colors"
                     :class="isSelected(row.uuid) ? 'border-primary-600 bg-primary-600' : 'border-gray-300'"
                     role="checkbox" :aria-checked="isSelected(row.uuid)" :aria-label="'选择 ' + rowDisplayName(row)"

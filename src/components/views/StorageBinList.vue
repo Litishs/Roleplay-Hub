@@ -23,7 +23,7 @@
 
         <div v-if="entries.length" class="rounded-xl border border-gray-200 bg-white overflow-hidden">
             <div v-for="entry in entries" :key="entry.id"
-                class="flex items-center gap-3 min-h-[60px] px-3 py-2 border-b border-gray-100 last:border-b-0">
+                class="flex items-center gap-3 min-h-[60px] px-3 py-2">
                 <span class="flex-none w-9 h-9 rounded-lg bg-gray-50 border border-gray-200 inline-flex items-center justify-center text-[10px] font-extrabold text-gray-500">
                     {{ entry.kindLabel }}
                 </span>

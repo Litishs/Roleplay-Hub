@@ -2,7 +2,7 @@
     <!-- Single root: data-page-view / page transition classes fall through
          from index.html (the panel-flash contract test pins single roots). -->
     <div ref="rootEl" class="management-view storage-page">
-        <settings-page-header title="存储管理" @back="onHeaderBack">
+        <settings-page-header v-if="!binOpen && !detail" title="存储管理" @back="onHeaderBack">
             <template #icon>
                 <!-- Same drive glyph as the settings entry row. -->
                 <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -37,7 +37,7 @@
                             <button type="button" aria-label="重新统计" :disabled="storageLoading"
                                 class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-500 bg-gray-50 border border-gray-200 active:scale-95 transition-transform disabled:opacity-40"
                                 @click="refreshStorageStats">
-                                <svg class="w-4 h-4" :class="{ 'animate-spin': storageLoading }" fill="none" stroke="currentColor" aria-hidden="true">
+                                <svg class="w-4 h-4 flex-none" :class="{ 'animate-spin': storageLoading }" fill="none" stroke="currentColor" aria-hidden="true">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                         d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
                                 </svg>
@@ -72,7 +72,7 @@
                             v-for="cat in storageOverview.categories" :key="cat.id"
                             :is="cat.id === 'chat' || cat.id === 'cards' || cat.id === 'bin' ? 'button' : 'div'"
                             type="button"
-                            class="flex items-center gap-3 min-h-[52px] py-1.5 border-b border-gray-100 last:border-b-0 w-full text-left"
+                            class="flex items-center gap-3 min-h-[52px] py-1.5 w-full text-left"
                             @click="cat.id === 'chat' ? openDetail({ kind: 'chats', filter: 'all' }) : (cat.id === 'cards' ? openDetail({ kind: 'cards', filter: 'all' }) : (cat.id === 'bin' ? openBin() : undefined))">
                             <span class="w-2.5 h-2.5 rounded-full flex-none" :class="categoryDotClass(cat.id)"></span>
                             <span class="flex-1 min-w-0">
@@ -100,7 +100,7 @@
                         <span class="text-xs font-bold text-gray-400 tabular-nums">{{ formatBytes(storageOverview.cacheBytes) }}</span>
                     </div>
                     <div class="flex flex-col">
-                        <div class="flex items-center gap-3 min-h-[48px] py-1.5 border-b border-gray-100">
+                        <div class="flex items-center gap-3 min-h-[48px] py-1.5">
                             <span class="flex-1 min-w-0">
                                 <span class="block text-sm font-bold text-gray-700">未引用媒体</span>
                                 <small class="block text-[11px] text-gray-400">已不被任何角色或页面使用的图片文件</small>
@@ -115,7 +115,7 @@
                                 class="flex-none min-h-[36px] px-3 rounded-lg bg-gray-50 border border-gray-200 text-gray-600 text-xs font-bold disabled:opacity-40"
                                 @click="checkUnreferencedMedia">{{ sweep.running ? '检查中…' : '检查' }}</button>
                         </div>
-                        <div class="flex items-center gap-3 min-h-[48px] py-1.5 border-b border-gray-100">
+                        <div class="flex items-center gap-3 min-h-[48px] py-1.5">
                             <span class="flex-1 min-w-0">
                                 <span class="block text-sm font-bold text-gray-700">网页缓存</span>
                                 <small class="block text-[11px] text-gray-400">卡片远程图片与页面缓存，需要时会重新加载</small>
@@ -144,7 +144,7 @@
                     </div>
                     <div class="flex flex-col">
                         <div v-for="suggestion in suggestions" :key="suggestion.id"
-                            class="flex items-center gap-3 min-h-[52px] py-1.5 border-b border-gray-100 last:border-b-0">
+                            class="flex items-center gap-3 min-h-[52px] py-1.5">
                             <span class="flex-1 min-w-0">
                                 <span class="block text-sm font-bold text-gray-700">{{ suggestion.title }}</span>
                                 <small class="block text-[11px] text-gray-400">{{ suggestion.sub }}</small>
@@ -163,14 +163,14 @@
                         <button type="button" class="min-h-[36px] text-xs font-bold text-primary-600 inline-flex items-center"
                             @click="openDetail({ kind: 'chats', filter: 'all' })">
                             查看全部
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" aria-hidden="true">
+                            <svg class="w-4 h-4 flex-none" fill="none" stroke="currentColor" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 18l6-6-6-6"></path>
                             </svg>
                         </button>
                     </div>
                     <div class="flex flex-col">
                         <div v-for="(row, index) in ranking" :key="row.uuid"
-                            class="flex items-center gap-3 min-h-[52px] py-1.5 border-b border-gray-100 last:border-b-0">
+                            class="flex items-center gap-3 min-h-[52px] py-1.5">
                             <span class="w-4 flex-none text-center text-xs font-extrabold text-gray-400">{{ index + 1 }}</span>
                             <span class="flex-1 min-w-0">
                                 <span class="block text-sm font-bold text-gray-700 truncate">{{ row.orphan ? '残留会话 ' + row.uuid.slice(0, 8) : row.name }}</span>
