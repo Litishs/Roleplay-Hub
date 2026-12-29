@@ -411,18 +411,27 @@ export default {
         const el = listScrollEl.value;
         if (el) { el.classList.remove('is-rubber'); el.style.removeProperty('--rph-overscroll'); }
     };
-    const runFlingRubber = (peak, sign) => {
+    const runFlingRubber = (entryVelocity, sign) => {
         const el = listScrollEl.value;
         if (!el) return;
         cancelAnimationFrame(flingRubberRaf);
         el.classList.add('is-rubber');
-        const t0 = performance.now();
-        const OUT = 160;
+        // Damped-spring integrator: x starts at 0 moving with the fling's
+        // arrival velocity (boosted x2.5 — the browser bleeds speed off the
+        // fling before the clamp, so a plain continuation reads as dead).
+        // Underdamped (zeta ~0.45): rises, overshoots, settles — one
+        // continuous motion with no restart point.
+        let x = 0;
+        let v = sign * Math.max(1.5, Math.abs(entryVelocity) * 2.5);
+        const W2 = 0.0004;
+        const DAMP = 0.018;
+        let last = performance.now();
         const frame = (now) => {
-            const k = Math.min(1, (now - t0) / OUT);
-            const offset = peak * (1 - Math.pow(1 - k, 2));
-            el.style.setProperty('--rph-overscroll', (sign * offset).toFixed(1) + 'px');
-            if (k < 1) { flingRubberRaf = requestAnimationFrame(frame); return; }
+            const dt = Math.min(24, now - last);
+            last = now;
+            v += (-W2 * x - DAMP * v) * dt;
+            x += v * dt;
+            if (Math.abs(x) > 0.4 || Math.abs(v) > 0.02) { flingRubberRaf = requestAnimationFrame(frame); return; }
             flingRubberRaf = 0;
             // hand the settle to the shared CSS spring
             el.classList.remove('is-rubber');
@@ -456,10 +465,8 @@ export default {
         const dt = now - first.t;
         if (dt < 16) return;
         const v = (y - first.y) / dt;
-        const speed = Math.abs(v);
-        if (speed < 0.25) return; // gentle arrival: no bounce
-        const peak = Math.min(72, Math.round(speed * 90));
-        runFlingRubber(peak, crossedTop ? 1 : -1);
+        if (Math.abs(v) < 0.25) return; // gentle arrival: no bounce
+        runFlingRubber(v, crossedTop ? 1 : -1);
         scrollSamples.length = 0;
     };
     const onListTouchMove = (event) => {
