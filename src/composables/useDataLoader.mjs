@@ -271,6 +271,19 @@ export function useDataLoader(deps) {
                 } else {
                     normalizeApiProviderSettings();
                 }
+                // Capacity upgrade banner (plan v2 §七, 2026-12-29 device
+                // finding): the key-copy above only carries keys that still
+                // exist in the defaults, so the legacy budget fields and
+                // their manual flags never reach the reactive — the banner's
+                // own field-presence check therefore classified EVERY
+                // upgrading install as fresh. Surface just the two facts the
+                // banner needs; the original fields stay in storage unread.
+                if (savedSettings && (savedSettings.contextTokenBudget !== undefined
+                    || savedSettings.worldInfoTokenBudget !== undefined)) {
+                    settings.contextCapacityLegacyInstall = true;
+                    settings.contextCapacityLegacyManual = savedSettings.contextTokenBudgetManual === true
+                        || savedSettings.worldInfoTokenBudgetManual === true;
+                }
                 if ((!savedSettings || Number(savedSettings.fontFamilyVersion || 0) < 4) && settings.fontFamily === 'serif') {
                     settings.fontFamily = 'modern';
                 }

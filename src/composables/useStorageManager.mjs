@@ -267,13 +267,42 @@ export function useStorageManager(context) {
         const at = Math.max(0, Math.min(Number.isFinite(spec.index) ? spec.index : list.length, list.length));
         list.splice(at, 0, spec.item);
         if (spec.container === 'worldInfo') {
-            // Mirror deleteWorldInfo's sync-back into the live character.
-            const currentIndex = ctx.currentCharacterIndex;
-            const index = currentIndex && typeof currentIndex === 'object' && 'value' in currentIndex ? currentIndex.value : currentIndex;
+            // World entries belong to a character (2026-12-29 device finding):
+            // the live worldInfo ref mirrors whoever is on screen, so the
+            // generic splice below landed entries in whatever book happened
+            // to be bound at restore time and the mirror skip (current
+            // character is -1 on this page) silently lost them. Restore to
+            // the recorded owner instead; fall back to the on-screen book
+            // only when the owner no longer exists.
             const roster = characters.value;
-            if (typeof index === 'number' && index >= 0 && roster[index]) {
-                roster[index].worldInfo = JSON.parse(JSON.stringify(list));
+            const owner = spec.uuid ? roster.find((char) => char && String(char.uuid) === String(spec.uuid)) : null;
+            const rawIndex = ctx.currentCharacterIndex;
+            const currentIndex = rawIndex && typeof rawIndex === 'object' && 'value' in rawIndex ? rawIndex.value : rawIndex;
+            const onScreen = typeof currentIndex === 'number' && currentIndex >= 0 ? roster[currentIndex] : null;
+            if (owner) {
+                if (!Array.isArray(owner.worldInfo)) owner.worldInfo = [];
+                const at = Math.max(0, Math.min(Number.isFinite(spec.index) ? spec.index : owner.worldInfo.length, owner.worldInfo.length));
+                if (onScreen && onScreen.uuid === owner.uuid) {
+                    // The ref is bound to this book: splice it so the panel
+                    // updates live, then mirror like the delete side does.
+                    const list = containerList('worldInfo');
+                    list.splice(at, 0, spec.item);
+                    owner.worldInfo = JSON.parse(JSON.stringify(list));
+                } else {
+                    owner.worldInfo.splice(at, 0, spec.item);
+                }
+                return;
             }
+            if (onScreen) {
+                // Best effort (plan §5 dangling-restore rule): keep the entry
+                // reachable instead of dropping it into a ref nobody holds.
+                ctx.showToast?.('原角色已删除，条目已恢复到当前角色的世界书', 'warning');
+                const list = containerList('worldInfo');
+                list.push(spec.item);
+                onScreen.worldInfo = JSON.parse(JSON.stringify(list));
+                return;
+            }
+            throw new Error('container missing');
         }
     };
 

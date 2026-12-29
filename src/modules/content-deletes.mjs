@@ -29,6 +29,11 @@ const RECYCLE_COPY_SUFFIX = '将移入回收站，30 天内可恢复。';
  */
 export function createPresetDeleter({ confirmAction, presets, deletedDefaultPresetNames, deletedDefaultV2PresetNames, showToast }) {
     return (index) => {
+        // Index guard (2026-12-29 device finding): a caller computing the
+        // index from a failed findIndex passes -1, and splice(-1, 1) would
+        // silently drop the LAST real preset with a null-head snapshot that
+        // can never be restored.
+        if (!Number.isInteger(index) || index < 0 || index >= presets.value.length) return;
         confirmAction(`确定要删除这个预设吗？${RECYCLE_COPY_SUFFIX}`, async () => {
             const preset = presets.value[index];
             const capture = await snapshotForRecycle({
@@ -70,6 +75,8 @@ export function createPresetDeleter({ confirmAction, presets, deletedDefaultPres
  */
 export function createRegexDeleter({ confirmAction, regexScripts, showToast }) {
     return (index) => {
+        // Index guard: see createPresetDeleter (2026-12-29 device finding).
+        if (!Number.isInteger(index) || index < 0 || index >= regexScripts.value.length) return;
         confirmAction(`确定要删除这个正则脚本吗？${RECYCLE_COPY_SUFFIX}`, async () => {
             const script = regexScripts.value[index];
             const capture = await snapshotForRecycle({
@@ -101,12 +108,20 @@ export function createRegexDeleter({ confirmAction, regexScripts, showToast }) {
  */
 export function createWorldInfoDeleter({ confirmAction, worldInfo, currentCharacterIndex, characters, showToast }) {
     return (index) => {
+        // Index guard: see createPresetDeleter (2026-12-29 device finding).
+        if (!Number.isInteger(index) || index < 0 || index >= worldInfo.value.length) return;
         confirmAction(`确定要删除这个世界书条目吗？${RECYCLE_COPY_SUFFIX}`, async () => {
             const entry = worldInfo.value[index];
+            // Record the OWNING character (2026-12-29 device finding): the
+            // live worldInfo ref mirrors whoever is on screen, so a restore
+            // without an owner splices into whatever book happens to be
+            // bound later and the entry is lost. The restore writes back to
+            // this card instead.
+            const owner = currentCharacterIndex.value >= 0 ? characters.value[currentCharacterIndex.value] : null;
             const capture = await snapshotForRecycle({
                 kind: 'world',
                 title: String(entry?.name || entry?.comment || '世界书条目'),
-                head: entry ? JSON.stringify({ container: 'worldInfo', index, item: JSON.parse(JSON.stringify(entry)) }) : null,
+                head: entry ? JSON.stringify({ container: 'worldInfo', index, uuid: owner ? String(owner.uuid || '') : '', item: JSON.parse(JSON.stringify(entry)) }) : null,
                 scopes: [],
                 keys: []
             });

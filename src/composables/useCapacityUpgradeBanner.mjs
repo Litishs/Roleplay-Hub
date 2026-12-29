@@ -28,16 +28,19 @@ export function useCapacityUpgradeBanner({ settings, currentView, getContextCapa
     const maybeShowUpgradeBanner = () => {
         if (upgradeBannerVisible.value) return;
         if (settings.contextCapacityUpgradeSeen === true) return;
-        // Fresh install: no legacy fields → nothing to announce, mark seen.
-        if (settings.contextTokenBudget === undefined && settings.worldInfoTokenBudget === undefined) {
+        // Upgraded installs are surfaced by the loader as
+        // contextCapacityLegacyInstall — the settings key-copy never carries
+        // the legacy fields themselves (they are gone from the defaults), so
+        // a field-presence check here would classify every upgrading install
+        // as fresh (2026-12-29 device finding).
+        if (settings.contextCapacityLegacyInstall !== true) {
             settings.contextCapacityUpgradeSeen = true;
             return;
         }
         const capacity = getContextCapacity();
         upgradeBannerCapacityLabel.value =
             `${Math.round(capacity.tokens / 1024)}K（${SOURCE_LABELS[capacity.source] || capacity.source}）`;
-        upgradeBannerManualNote.value =
-            settings.contextTokenBudgetManual === true || settings.worldInfoTokenBudgetManual === true;
+        upgradeBannerManualNote.value = settings.contextCapacityLegacyManual === true;
         settings.contextCapacityUpgradeSeen = true;
         upgradeBannerVisible.value = true;
     };

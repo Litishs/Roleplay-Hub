@@ -176,6 +176,10 @@ export function useCardOperations(deps) {
         };
 
         const deleteCharacter = (index) => {
+            // Index guard (2026-12-29 device finding): splice(-1, 1) on a
+            // failed findIndex would drop the last real character with NO
+            // snapshot at all — unrecoverable.
+            if (!Number.isInteger(index) || index < 0 || index >= characters.value.length) return;
             confirmAction('确定要删除这个角色吗？将移入回收站，30 天内可恢复。', async () => {
                 try {
                     const char = characters.value[index];
