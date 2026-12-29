@@ -39,8 +39,13 @@ test('the standalone page exists, is mounted and belongs to the settings tab', (
         'the kebab alias is registered like the other kebab aliases');
     assert.equal(tabOfView('apiconfig'), 'settings',
         'the detail view belongs to the settings tab (back stack, tab routing)');
-    assert.match(page, /<settings-page-header title="API 连接与服务" @back="goBack">/,
-        'the page header goes through the shared back helper');
+    // The header routes through onHeaderBack: with the provider drill-in or
+    // a sheet open it closes that layer first, then leaves via the shared
+    // goBack helper (2026-12-29 sub-view ruling).
+    assert.match(page, /<settings-page-header v-show="providerPane.isWide \|\| !providerPane.detailOpen" title="API 连接与服务" @back="onHeaderBack">/,
+        'the page header steps aside for the drill-in and goes through onHeaderBack');
+    assert.match(page, /ctx\.goBack\(\);/,
+        'onHeaderBack still lands on the shared back helper');
 });
 
 test('the wizard became the provider pane: list, drill-in detail, sheets', async () => {

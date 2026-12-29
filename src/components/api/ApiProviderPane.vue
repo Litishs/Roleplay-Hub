@@ -228,7 +228,7 @@
                                 <input ref="manualInput" v-model="pane.manualDraft" type="text" class="mp-input"
                                     placeholder="手动输入模型名，回车添加" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
                                     aria-label="手动输入模型名" @keydown="onSheetKey($event, pane.submitManual)">
-                                <button type="button" class="mp-btn border border-gray-200 bg-white text-gray-700" @click="pane.submitManual()">添加</button>
+                                <button type="button" class="mp-btn bg-gray-100 text-gray-700" @click="pane.submitManual()">添加</button>
                             </div>
                         </template>
 
@@ -259,7 +259,7 @@
                                 <div class="mp-frow">
                                     <span class="mp-cmeta"><b>生效容量</b><small>{{ pane.editingCapacityLabel }}</small></span>
                                     <button v-if="pane.editingHasOverride" type="button"
-                                        class="mp-btn border border-gray-200 bg-white text-gray-700" @click="pane.clearCapacityOverride()">恢复自动</button>
+                                        class="mp-btn bg-gray-100 text-gray-700" @click="pane.clearCapacityOverride()">恢复自动</button>
                                 </div>
                                 <div class="mp-frow">
                                     <span class="mp-cmeta"><b>上下文窗口</b><small>{{ pane.editingModel.contextWindow ? '接口提供' : '接口未提供' }}</small></span>
@@ -267,7 +267,7 @@
                                 </div>
                             </div>
                             <div class="mp-sh-foot mp-sh-foot--start">
-                                <button type="button" class="mp-btn border border-red-200 bg-white text-red-600" @click="pane.removeEditingModel()">从模型池移除</button>
+                                <button type="button" class="mp-btn bg-red-50 text-red-600" @click="pane.removeEditingModel()">从模型池移除</button>
                             </div>
                         </template>
 
@@ -278,7 +278,7 @@
                                     autocomplete="off" @keydown="onSheetKey($event, pane.saveRename)">
                             </div>
                             <div class="mp-sh-foot mp-sh-foot--end">
-                                <button type="button" class="mp-btn border border-gray-200 bg-white text-gray-700" @click="pane.closeSheet()">取消</button>
+                                <button type="button" class="mp-btn bg-gray-100 text-gray-700" @click="pane.closeSheet()">取消</button>
                                 <button type="button" class="mp-btn bg-primary-600 hover:bg-primary-700 text-white" @click="pane.saveRename()">保存</button>
                             </div>
                         </template>

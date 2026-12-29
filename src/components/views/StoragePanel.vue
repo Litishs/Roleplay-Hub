@@ -35,7 +35,7 @@
                         <div class="flex items-center gap-2">
                             <span class="text-[11px] text-gray-400">{{ storageStampText }}</span>
                             <button type="button" aria-label="重新统计" :disabled="storageLoading"
-                                class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-500 bg-gray-50 border border-gray-200 active:scale-95 transition-transform disabled:opacity-40"
+                                class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-500 bg-gray-50 active:scale-95 transition-transform disabled:opacity-40"
                                 @click="refreshStorageStats">
                                 <svg class="w-4 h-4 flex-none" :class="{ 'animate-spin': storageLoading }" fill="none" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -49,7 +49,7 @@
                     </div>
                     <div v-else class="mt-2 h-10 rounded-lg bg-gray-100 animate-pulse"></div>
                     <div v-if="deviceBytes && deviceBytes.totalBytes > 0" class="mt-3">
-                        <div class="h-2 rounded-full bg-gray-100 border border-gray-200 overflow-hidden flex">
+                        <div class="h-2 rounded-full bg-gray-100 overflow-hidden flex">
                             <i class="block h-full bg-primary-600" :style="{ width: minePercent + '%' }"></i>
                             <i class="block h-full bg-gray-300 opacity-60" :style="{ width: restPercent + '%' }"></i>
                         </div>
@@ -112,7 +112,7 @@
                                 class="flex-none min-h-[36px] px-3 rounded-lg bg-primary-600 text-white text-xs font-bold disabled:opacity-40"
                                 @click="cleanUnreferencedMedia">清理</button>
                             <button v-else type="button" :disabled="sweep.running"
-                                class="flex-none min-h-[36px] px-3 rounded-lg bg-gray-50 border border-gray-200 text-gray-600 text-xs font-bold disabled:opacity-40"
+                                class="flex-none min-h-[36px] px-3 rounded-lg bg-gray-50 text-gray-600 text-xs font-bold disabled:opacity-40"
                                 @click="checkUnreferencedMedia">{{ sweep.running ? '检查中…' : '检查' }}</button>
                         </div>
                         <div class="flex items-center gap-3 min-h-[48px] py-1.5">

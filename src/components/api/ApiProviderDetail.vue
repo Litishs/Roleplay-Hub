@@ -60,7 +60,7 @@
                 <div class="absolute right-1.5 top-0 bottom-0 flex items-center gap-1">
                     <button type="button" @click="pane.pasteApiKeyFromClipboard" aria-label="从剪贴板粘贴 API Key"
                         title="从剪贴板粘贴 API Key"
-                        class="w-9 h-9 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-500 border border-gray-200 flex items-center justify-center transition-all active:scale-95 flex-shrink-0 hit-expand [--hit-out:-4px]">
+                        class="w-9 h-9 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-500 flex items-center justify-center transition-all active:scale-95 flex-shrink-0 hit-expand [--hit-out:-4px]">
                         <svg class="w-4 h-4" style="display:block" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                 d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path>
@@ -69,7 +69,7 @@
                     <button type="button" @click="pane.toggleApiKeyVisibility"
                         :title="pane.apiKeyVisible ? '隐藏 API Key' : '显示 API Key'"
                         :aria-label="pane.apiKeyVisible ? '隐藏 API Key' : '显示 API Key'"
-                        class="w-9 h-9 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-500 border border-gray-200 flex items-center justify-center transition-all active:scale-95 flex-shrink-0 hit-expand [--hit-out:-4px]">
+                        class="w-9 h-9 rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-500 flex items-center justify-center transition-all active:scale-95 flex-shrink-0 hit-expand [--hit-out:-4px]">
                         <svg v-if="!pane.apiKeyVisible" class="w-4 h-4" style="display:block" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -104,7 +104,7 @@
         <section class="apiw-card mp-sec">
             <div class="mp-ch">
                 <span class="mp-ch-t">模型 <small>已启用 {{ pane.detail.enabledCount }} / {{ pane.detail.modelCount }}</small></span>
-                <button type="button" class="mp-btn mp-btn--mini border border-gray-200 bg-white text-gray-700" @click="pane.openAddModel()">
+                <button type="button" class="mp-btn mp-btn--mini bg-gray-100 text-gray-700" @click="pane.openAddModel()">
                     <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v14M5 12h14"></path>
                     </svg>

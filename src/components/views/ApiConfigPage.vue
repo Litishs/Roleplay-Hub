@@ -1,6 +1,6 @@
 <template>
-            <div v-if="currentView === 'apiconfig' || pageOriginHold.includes('apiconfig')" class="management-view apiw-page">
-                <settings-page-header title="API 连接与服务" @back="goBack">
+            <div v-if="currentView === 'apiconfig' || pageOriginHold.includes('apiconfig')" ref="pageEl" class="management-view apiw-page">
+                <settings-page-header v-show="providerPane.isWide || !providerPane.detailOpen" title="API 连接与服务" @back="onHeaderBack">
                     <template #icon>
                         <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
@@ -311,19 +311,21 @@
                                                 <span class="settings-help-popover-content">余额来自各供应商的查询接口（DeepSeek / Moonshot / OpenRouter / SiliconFlow / STA1N 中转站），缓存超过 30 分钟不参与判断。默认关闭：余额更新有延迟，拦截可能误伤。</span>
                                             </div>
                                         </div>
-                                        <div class="grid grid-cols-3 gap-1 rounded-xl bg-white border border-gray-200 p-1">
+                                        <div class="segmented-switch segmented-switch--three" role="group" aria-label="余额保护模式">
+                                            <div class="segmented-switch__indicator" :class="{
+                                                'is-position-2': settings.balanceGuardMode === 'warn',
+                                                'is-position-3': settings.balanceGuardMode === 'block'
+                                            }"></div>
                                             <button v-for="option in balanceGuardModeOptions" :key="option.value"
                                                 type="button" @click="settings.balanceGuardMode = option.value"
-                                                :class="['min-h-[40px] rounded-lg text-[13px] font-bold transition-all active:scale-[0.98]',
-                                                    settings.balanceGuardMode === option.value
-                                                        ? 'bg-primary-50 text-primary-700 shadow-sm ring-1 ring-primary-100'
-                                                        : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50']">
+                                                class="segmented-switch__option"
+                                                :class="{ 'is-active': settings.balanceGuardMode === option.value }">
                                                 {{ option.label }}
                                             </button>
                                         </div>
                                     </div>
                                     <div v-if="settings.balanceGuardMode !== 'off'"
-                                        class="bg-gray-50/60 p-4 rounded-xl border border-gray-100 hover:bg-white hover:border-gray-200 hover:shadow-sm transition-all duration-200">
+                                        class="bg-gray-50/60 p-4 rounded-xl transition-all duration-200">
                                         <div class="relative flex items-center justify-between mb-2">
                                             <span class="relative flex items-center">
                                                 <label class="text-xs font-bold text-gray-600 uppercase tracking-wider">提醒阈值</label>
@@ -494,7 +496,7 @@
             <!-- Memory View -->
 </template>
 <script>
-import { inject, ref, computed, onBeforeUnmount, onMounted, provide } from "vue";
+import { inject, ref, computed, nextTick, onBeforeUnmount, onMounted, provide, watch } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 import SecretInput from "../common/SecretInput.vue";
@@ -561,6 +563,25 @@ export default {
                 () => Boolean(providerPane.overlayOpen && providerPane.overlayOpen()),
                 () => providerPane.closeOverlay && providerPane.closeOverlay()
             ]);
+        });
+        // Header back mirrors the hardware key: a drill-in closes before the
+        // page goes back (2026-12-29 storage sub-view ruling).
+        const onHeaderBack = () => {
+            // Same layering as the hardware key: menus / sheets / the drill-in
+            // close first; the page itself leaves only when nothing is open.
+            if (providerPane.overlayOpen && providerPane.overlayOpen()) {
+                providerPane.closeOverlay && providerPane.closeOverlay();
+                return;
+            }
+            ctx.goBack();
+        };
+        // A drill-in lands at the top of the page scroll.
+        const pageEl = ref(null);
+        watch(() => providerPane.detailOpen, () => {
+            nextTick(() => {
+                const el = pageEl.value;
+                if (el) el.scrollTop = 0;
+            });
         });
         onBeforeUnmount(() => unregisterOverlay());
         // Chat params now live under 高级 with everything else collapsed:
@@ -664,6 +685,8 @@ export default {
         return {
             ...(ctx || {}),
             providerPane,
+            onHeaderBack,
+            pageEl,
             chatParamsOpen,
             timeoutsOpen,
             genSectionOpen,
