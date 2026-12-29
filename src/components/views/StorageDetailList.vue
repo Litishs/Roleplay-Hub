@@ -5,7 +5,7 @@
         <div class="flex items-center gap-2 mb-2">
             <button type="button" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-500 active:scale-95 transition-transform"
                 aria-label="返回总览" @click="$emit('close')">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" aria-hidden="true">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
                 </svg>
             </button>
@@ -13,11 +13,17 @@
             <span class="ml-auto text-[11px] text-gray-400 tabular-nums">{{ rows.length }} 项 · {{ totalLabel }}</span>
         </div>
 
-        <div class="flex gap-2 overflow-x-auto mb-2" role="tablist" aria-label="筛选">
-            <button v-for="option in filterOptions" :key="option.id" type="button" role="tab"
-                class="flex-none min-h-[34px] px-3 rounded-full border text-xs font-bold transition-colors"
-                :class="filter === option.id ? 'border-primary-600 text-primary-600 bg-blue-50' : 'border-gray-200 text-gray-500 bg-white'"
-                :aria-selected="filter === option.id"
+        <!-- Sliding segmented control (maintainer ruling 2026-12-29: no
+             pill-chip filters — the thumb switch used across the app). -->
+        <div class="segmented-switch segmented-switch--three segmented-switch--compact mb-2" role="group" aria-label="筛选">
+            <div class="segmented-switch__indicator" :class="{
+                'is-position-2': filter === filterOptions[1].id,
+                'is-position-3': filter === filterOptions[2].id
+            }"></div>
+            <button v-for="(option, index) in filterOptions" :key="option.id" type="button"
+                class="segmented-switch__option"
+                :class="{ 'is-active': filter === option.id }"
+                :aria-pressed="filter === option.id"
                 @click="setFilter(option.id)">{{ option.label }}</button>
         </div>
 
@@ -28,7 +34,7 @@
                     :class="isSelected(row.uuid) ? 'border-primary-600 bg-primary-600' : 'border-gray-300'"
                     role="checkbox" :aria-checked="isSelected(row.uuid)" :aria-label="'选择 ' + rowDisplayName(row)"
                     @click="toggleSelect(row.uuid)">
-                    <svg v-if="isSelected(row.uuid)" class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" aria-hidden="true">
+                    <svg v-if="isSelected(row.uuid)" class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path>
                     </svg>
                 </button>

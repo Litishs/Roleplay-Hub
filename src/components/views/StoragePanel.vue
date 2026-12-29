@@ -37,7 +37,7 @@
                             <button type="button" aria-label="重新统计" :disabled="storageLoading"
                                 class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-500 bg-gray-50 border border-gray-200 active:scale-95 transition-transform disabled:opacity-40"
                                 @click="refreshStorageStats">
-                                <svg class="w-4 h-4 flex-none" :class="{ 'animate-spin': storageLoading }" fill="none" stroke="currentColor" aria-hidden="true">
+                                <svg class="w-4 h-4 flex-none" :class="{ 'animate-spin': storageLoading }" fill="none" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                         d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
                                 </svg>
@@ -163,7 +163,7 @@
                         <button type="button" class="min-h-[36px] text-xs font-bold text-primary-600 inline-flex items-center"
                             @click="openDetail({ kind: 'chats', filter: 'all' })">
                             查看全部
-                            <svg class="w-4 h-4 flex-none" fill="none" stroke="currentColor" aria-hidden="true">
+                            <svg class="w-4 h-4 flex-none" fill="none" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 18l6-6-6-6"></path>
                             </svg>
                         </button>
