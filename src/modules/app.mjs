@@ -8973,7 +8973,7 @@ const __app = createApp({
                 saveData();
             }
         };
-        provide("storageContext", { goBack, showToast, confirmAction, characters, presets, regexScripts, worldInfo, globalWorldInfo, globalRegexScripts, globalUiTemplates, currentCharacterIndex, deleteCharacter, deleteCharactersByUuids, restoreCharacterCard, batchDeleteCharacters, flushPendingChatHistorySave }); // narrow context for the storage page — see useStorageManager.mjs
+        provide("storageContext", { goBack, showToast, confirmAction, characters, presets, regexScripts, worldInfo, globalWorldInfo, globalRegexScripts, globalUiTemplates, currentCharacterIndex, deleteCharacter, deleteCharactersByUuids, restoreCharacterCard, batchDeleteCharacters, flushPendingChatHistorySave, getCombinedWorldInfo }); // narrow context for the storage page — see useStorageManager.mjs
         provide("appContext", __ctx);
         if (typeof window !== "undefined") {
             // RPHStorage 必须留在 window 上：角色卡工坊（character/index.html，第一方同源

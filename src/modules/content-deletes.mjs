@@ -29,6 +29,11 @@ const RECYCLE_COPY_SUFFIX = '将移入回收站，30 天内可恢复。';
  */
 export function createPresetDeleter({ confirmAction, presets, deletedDefaultPresetNames, deletedDefaultV2PresetNames, showToast }) {
     return (index) => {
+        // Index guard (2026-12-29 device finding): a caller computing the
+        // index from a failed findIndex passes -1, and splice(-1, 1) would
+        // silently drop the LAST real preset with a null-head snapshot that
+        // can never be restored.
+        if (!Number.isInteger(index) || index < 0 || index >= presets.value.length) return;
         confirmAction(`确定要删除这个预设吗？${RECYCLE_COPY_SUFFIX}`, async () => {
             const preset = presets.value[index];
             const capture = await snapshotForRecycle({
@@ -70,6 +75,8 @@ export function createPresetDeleter({ confirmAction, presets, deletedDefaultPres
  */
 export function createRegexDeleter({ confirmAction, regexScripts, showToast }) {
     return (index) => {
+        // Index guard: see createPresetDeleter (2026-12-29 device finding).
+        if (!Number.isInteger(index) || index < 0 || index >= regexScripts.value.length) return;
         confirmAction(`确定要删除这个正则脚本吗？${RECYCLE_COPY_SUFFIX}`, async () => {
             const script = regexScripts.value[index];
             const capture = await snapshotForRecycle({
@@ -101,12 +108,24 @@ export function createRegexDeleter({ confirmAction, regexScripts, showToast }) {
  */
 export function createWorldInfoDeleter({ confirmAction, worldInfo, currentCharacterIndex, characters, showToast }) {
     return (index) => {
+        // Index guard: see createPresetDeleter (2026-12-29 device finding).
+        if (!Number.isInteger(index) || index < 0 || index >= worldInfo.value.length) return;
         confirmAction(`确定要删除这个世界书条目吗？${RECYCLE_COPY_SUFFIX}`, async () => {
             const entry = worldInfo.value[index];
+            // The live worldInfo ref is the COMBINED view (getCombinedWorldInfo):
+            // the global book first, then the current character's book. Route
+            // the snapshot to the book the entry actually belongs to — a
+            // global entry has no owner card (2026-12-29 device finding), and
+            // the character-book index is relative to the combined offset.
+            const isGlobal = entry && entry.scope === 'global';
+            const globalCount = worldInfo.value.filter(e => e && e.scope === 'global').length;
+            const owner = !isGlobal && currentCharacterIndex.value >= 0 ? characters.value[currentCharacterIndex.value] : null;
             const capture = await snapshotForRecycle({
                 kind: 'world',
                 title: String(entry?.name || entry?.comment || '世界书条目'),
-                head: entry ? JSON.stringify({ container: 'worldInfo', index, item: JSON.parse(JSON.stringify(entry)) }) : null,
+                head: entry ? JSON.stringify(isGlobal
+                    ? { container: 'globalWorldInfo', index, item: JSON.parse(JSON.stringify(entry)) }
+                    : { container: 'worldInfo', index: index - globalCount, uuid: owner ? String(owner.uuid || '') : '', item: JSON.parse(JSON.stringify(entry)) }) : null,
                 scopes: [],
                 keys: []
             });
@@ -115,8 +134,12 @@ export function createWorldInfoDeleter({ confirmAction, worldInfo, currentCharac
                 return;
             }
             worldInfo.value.splice(index, 1);
-            if (currentCharacterIndex.value !== -1) {
-                characters.value[currentCharacterIndex.value].worldInfo = JSON.parse(JSON.stringify(worldInfo.value));
+            if (currentCharacterIndex.value !== -1 && characters.value[currentCharacterIndex.value]) {
+                // Mirror only the character's own section — the combined view
+                // also holds the global book, which belongs to its own key.
+                characters.value[currentCharacterIndex.value].worldInfo = JSON.parse(JSON.stringify(
+                    worldInfo.value.filter(e => e && e.scope !== 'global')
+                ));
             }
             showToast('世界书条目已删除', 'success');
             confirmSnapshot(capture.id);

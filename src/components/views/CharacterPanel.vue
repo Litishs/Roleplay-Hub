@@ -156,9 +156,9 @@
                              as the letter circle, never as the gray image. -->
                         <img v-if="!isDefaultAvatar(char?.avatar)" :src="char?.avatar"
                             class="absolute inset-0 w-full h-full object-cover" loading="lazy">
-                        <div v-else class="absolute inset-0 flex items-center justify-center">
-                            <span
-                                class="w-16 h-16 rounded-full bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center text-2xl font-bold text-white shadow-lg">
+                        <div v-else
+                            class="absolute inset-0 bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center">
+                            <span class="text-6xl font-bold text-white drop-shadow-md">
                                 {{ (char?.name || '?').charAt(0).toUpperCase() }}
                             </span>
                         </div>
@@ -193,7 +193,7 @@
                         <!-- Quick Actions (Mobile Top Right) -->
                         <div class="absolute top-3 right-3 flex flex-col gap-2 z-20" v-if="!isBatchDeleteMode">
                             <button @click.stop="editCharacter(char.originalIndex)"
-                                class="p-2 hit-expand bg-overlay-white/70 text-white rounded-full border border-white/20 active:bg-overlay-white/90 shadow-lg">
+                                class="char-quick-btn p-2 hit-expand bg-overlay-white/70 text-white rounded-full border border-white/20 active:bg-overlay-white/90 shadow-lg">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                         d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z">
@@ -201,14 +201,14 @@
                                 </svg>
                             </button>
                             <button @click.stop="openCharacterExportModal(char.originalIndex)"
-                                class="p-2 hit-expand bg-overlay-white/70 text-white rounded-full border border-white/20 active:bg-overlay-white/90 shadow-lg">
+                                class="char-quick-btn p-2 hit-expand bg-overlay-white/70 text-white rounded-full border border-white/20 active:bg-overlay-white/90 shadow-lg">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                         d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
                                 </svg>
                             </button>
                             <button @click.stop="toggleCharacterFavorite(char.originalIndex)"
-                                class="p-2 hit-expand bg-overlay-white/70 rounded-full border border-white/20 active:bg-overlay-white/90 shadow-lg transition-colors"
+                                class="char-quick-btn p-2 hit-expand bg-overlay-white/70 rounded-full border border-white/20 active:bg-overlay-white/90 shadow-lg transition-colors"
                                 :class="isCharacterFavorite(char) ? 'text-amber-300' : 'text-white'"
                                 :title="isCharacterFavorite(char) ? '取消收藏' : '收藏角色'"
                                 :aria-label="isCharacterFavorite(char) ? '取消收藏' : '收藏角色'">
@@ -224,11 +224,11 @@
                             <div class="flex items-center justify-between" v-if="!isBatchDeleteMode">
                                 <div class="flex flex-wrap gap-1">
                                     <span
-                                        class="px-1.5 py-0.5 bg-overlay-white/70 text-white text-[8px] rounded border border-white/10">
+                                        class="char-badge px-1.5 py-0.5 bg-overlay-white/70 text-white text-[8px] rounded border border-white/10">
                                         {{ getCharacterWICount(char) }} 世界书
                                     </span>
                                     <span
-                                        class="px-1.5 py-0.5 bg-overlay-white/70 text-white text-[8px] rounded border border-white/10">
+                                        class="char-badge px-1.5 py-0.5 bg-overlay-white/70 text-white text-[8px] rounded border border-white/10">
                                         {{ getCharacterRegexCount(char) }} 正则
                                     </span>
                                 </div>
@@ -252,9 +252,9 @@
                         @pointerleave="endCharacterCardPress"
                         @click="openCharacterCard($event, char.originalIndex)">
                         <div class="aspect-w-2 aspect-h-3 relative h-[500px] overflow-hidden">
-                            <div v-if="isDefaultAvatar(char?.avatar)" class="absolute inset-0 flex items-center justify-center">
-                                <span
-                                    class="w-20 h-20 rounded-full bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center text-3xl font-bold text-white shadow-lg">
+                            <div v-if="isDefaultAvatar(char?.avatar)"
+                                class="absolute inset-0 bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center">
+                                <span class="text-7xl font-bold text-white drop-shadow-md">
                                     {{ (char?.name || '?').charAt(0).toUpperCase() }}
                                 </span>
                             </div>
@@ -320,11 +320,11 @@
                                 </h3>
                                 <div class="flex items-center gap-2">
                                     <span
-                                        class="px-2 py-0.5 bg-overlay-white/70 text-white text-[10px] rounded-md border border-white/10">
+                                        class="char-badge px-2 py-0.5 bg-overlay-white/70 text-white text-[10px] rounded-md border border-white/10">
                                         {{ getCharacterWICount(char) }} 世界书
                                     </span>
                                     <span
-                                        class="px-2 py-0.5 bg-overlay-white/70 text-white text-[10px] rounded-md border border-white/10">
+                                        class="char-badge px-2 py-0.5 bg-overlay-white/70 text-white text-[10px] rounded-md border border-white/10">
                                         {{ getCharacterRegexCount(char) }} 正则
                                     </span>
                                 </div>
@@ -445,6 +445,7 @@
 </template>
 
 <script>
+import { isDefaultAvatar } from "../../modules/utils.mjs";
 import { inject } from "vue";
 import { armFlightFromElement } from "../../modules/motion-flight.mjs";
 export default {

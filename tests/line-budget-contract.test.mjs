@@ -525,13 +525,16 @@ const APPROVED_APP_MJS_BUMPS = [];
 
 const BUDGETS = [
     ['src/modules/app.mjs', 9019],
-    ['assets/css/styles.css', 8369],
+    // Storage sub-view drill transitions + wrapper grid (2026-12-29).
+    ['assets/css/styles.css', 8520],
     ['src/composables/useMessageSender.mjs', 1042],
     ['src/components/views/WorldInfoPanel.vue', 469],
     ['src/composables/useStatusDock.mjs', 1194],
     ['src/modules/request-diagnostics.mjs', 1174],
     ['src/modules/memory-ledger.mjs', 1133],
-    ['src/components/views/ApiConfigPage.vue', 685],
+    // Storage sub-view header/scroll wiring + segmented balance switch
+    // (2026-12-29). 685 -> 730.
+    ['src/components/views/ApiConfigPage.vue', 730],
     ['src/modules/utils.mjs', 1029],
     ['src/components/views/MemoryPanel.vue', 975],
     ['src/modules/card-utils.mjs', 874],
@@ -560,13 +563,14 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
     // edit to this list. Update these if the caps above legitimately change.
     assert.deepEqual(BUDGETS.map(([file, cap]) => [file, cap]), [
         ['src/modules/app.mjs', 9019],
-        ['assets/css/styles.css', 8369],
+        // Storage sub-view drill transitions + wrapper grid (2026-12-29).
+    ['assets/css/styles.css', 8520],
         ['src/composables/useMessageSender.mjs', 1042],
         ['src/components/views/WorldInfoPanel.vue', 469],
         ['src/composables/useStatusDock.mjs', 1194],
         ['src/modules/request-diagnostics.mjs', 1174],
         ['src/modules/memory-ledger.mjs', 1133],
-        ['src/components/views/ApiConfigPage.vue', 685],
+        ['src/components/views/ApiConfigPage.vue', 730],
         ['src/modules/utils.mjs', 1029],
         ['src/components/views/MemoryPanel.vue', 975],
         ['src/modules/card-utils.mjs', 874],

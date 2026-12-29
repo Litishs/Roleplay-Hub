@@ -32,7 +32,10 @@ export default [
             'documents/**',
             // Local-only toolchain dirs (never tracked); gradle cache backups
             // contain third-party transformed bundles that are not lintable.
-            '.toolchains/**'
+            '.toolchains/**',
+            // Scratch space per AGENTS §1.6 — gitignored, so CI never lints
+            // it; keeping it out locally matches the CI scope.
+            'tmp/**'
         ]
     },
     {

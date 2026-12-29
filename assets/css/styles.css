@@ -787,6 +787,10 @@
             touch-action: pan-y;
         }
 
+        .conversation-list__scroll {
+            overscroll-behavior: contain;
+        }
+
         .conversation-row-slide {
             position: relative;
             transition: transform var(--motion-fast) var(--motion-standard);
@@ -1758,6 +1762,20 @@
 
         .segmented-switch--four .segmented-switch__indicator.is-position-4 {
             transform: translateX(300%);
+        }
+
+        /* Three-option variant (storage detail filters): equal thirds between
+           the 0.25rem gutters, thumb rides positions 1-3. */
+        .segmented-switch--three .segmented-switch__indicator {
+            width: calc((100% - 0.5rem) / 3);
+        }
+
+        .segmented-switch--three .segmented-switch__indicator.is-position-2 {
+            transform: translateX(100%);
+        }
+
+        .segmented-switch--three .segmented-switch__indicator.is-position-3 {
+            transform: translateX(200%);
         }
 
         .segmented-switch__option {
@@ -8364,3 +8382,82 @@ opacity: 0;
     letter-spacing: 0.04em;
     line-height: 1;
 }
+
+        /* Storage sub-view drill-in (2026-12-29 mobile UX): forward pushes
+           slide in from the right, back pops slide in from the left, with a
+           short fade so the swap reads as one surface instead of a hard cut.
+           mode="out-in" keeps only one branch mounted at a time. */
+        .st-push-enter-active {
+            animation: st-in-right 260ms var(--motion-standard) both;
+        }
+
+        .st-push-leave-active {
+            animation: st-out-left 180ms var(--motion-standard) both;
+        }
+
+        .st-pop-enter-active {
+            animation: st-in-left 260ms var(--motion-standard) both;
+        }
+
+        .st-pop-leave-active {
+            animation: st-out-right 180ms var(--motion-standard) both;
+        }
+
+        @keyframes st-in-right {
+            from { opacity: 0; transform: translateX(28px); }
+            to { opacity: 1; transform: none; }
+        }
+
+        @keyframes st-out-left {
+            from { opacity: 1; transform: none; }
+            to { opacity: 0; transform: translateX(-20px); }
+        }
+
+        @keyframes st-in-left {
+            from { opacity: 0; transform: translateX(-28px); }
+            to { opacity: 1; transform: none; }
+        }
+
+        @keyframes st-out-right {
+            from { opacity: 1; transform: none; }
+            to { opacity: 0; transform: translateX(20px); }
+        }
+
+        /* The transition wrapper replicates the settings stack's grid so the
+           sections inside lay out exactly as they did as direct children. */
+        .storage-subview {
+            display: grid;
+            gap: inherit;
+            width: 100%;
+        }
+
+        /* Character card grid: dark mode highlights go blue (maintainer
+           ruling 2026-12-29) — quick actions and count badges pick up the
+           primary accent over the letter panels. Light keeps the overlay
+           neutral so photos stay the hero. */
+        [data-theme='dark'] .char-grid-item .char-quick-btn {
+            background: rgba(37, 99, 235, 0.72);
+            border-color: rgba(96, 165, 250, 0.35);
+        }
+
+        [data-theme='dark'] .char-grid-item .char-quick-btn:active {
+            background: rgba(37, 99, 235, 0.9);
+        }
+
+        [data-theme='dark'] .char-grid-item .char-badge {
+            background: rgba(37, 99, 235, 0.68);
+            border-color: rgba(96, 165, 250, 0.3);
+        }
+
+        /* Conversation list rubber band (2026-12-29 弹簧上下滑): while the
+           finger pulls past an edge, the content follows damped via the
+           --rph-overscroll var; on release it settles back on the spring
+           token. Reduced motion never engages (JS guard). */
+        .conversation-list__scroll.is-rubber .conversation-list__rows {
+            transform: translateY(var(--rph-overscroll, 0px));
+        }
+
+        .conversation-list__scroll.is-rubber-release .conversation-list__rows {
+            transform: translateY(0px);
+            transition: transform 0.4s var(--motion-spring);
+        }

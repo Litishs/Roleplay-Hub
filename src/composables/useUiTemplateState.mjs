@@ -200,6 +200,10 @@ export function useUiTemplateState(deps) {
     };
 
     const deleteUiTemplate = (index) => {
+        // Index guard (2026-12-29 device finding): a stale or computed-from-
+        // findIndex index of -1 would splice(-1, 1) away the last real
+        // template with a null-head snapshot.
+        if (!Number.isInteger(index) || index < 0 || index >= currentUiTemplates.value.length) return;
         confirmAction('确定要删除这个UI模板吗？将移入回收站，30 天内可恢复。', async () => {
             const template = currentUiTemplates.value[index];
             const capture = await snapshotForRecycle({

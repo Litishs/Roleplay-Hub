@@ -377,9 +377,16 @@ test('detail page headers lead with the shared Back helper', async () => {
   assert.match(plugins, /@click="goBack" class="settings-back-button"/);
 
   for (const file of ['MemoryPanel', 'PresetsPanel', 'RegexPanel', 'ToolsPanel', 'UiTemplatePanel',
-    'WorldInfoPanel', 'UsageStatsPanel', 'ApiConfigPage', 'GeneratorPanel', 'SquarePanel', 'NovelPanel']) {
+    'WorldInfoPanel', 'UsageStatsPanel', 'GeneratorPanel', 'SquarePanel', 'NovelPanel']) {
     const panel = await read(`src/components/views/${file}.vue`);
     assert.match(panel, /@back="goBack"/, `${file} must handle the header's back event`);
+  }
+  // Pages owning drill-in sub-views route the header through their own
+  // handler: sub-views close first, then the shared goBack helper.
+  for (const file of ['ApiConfigPage', 'StoragePanel']) {
+    const panel = await read(`src/components/views/${file}.vue`);
+    assert.match(panel, /@back="onHeaderBack"/, `${file} closes sub-views before leaving`);
+    assert.match(panel, /goBack\(\);/, `${file} still lands on the shared back helper`);
   }
 
   // 设置 is a tab root: nothing to go back to, so its title has no leading button.

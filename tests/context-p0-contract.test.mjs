@@ -33,8 +33,10 @@ const mkEntry = ({ comment, content, keys = [], constant = false, order = 0 }) =
     probability: 100, useProbability: true, useRegex: false
 });
 
-// Deterministic token counting: 1 token per char.
-const estimateTokens = (text) => String(text || '').length;
+// Deterministic token counting: 1 token per char. Kept as documentation of
+// the fixture budget math; the assertions below count lengths directly.
+const _estimateTokens = (text) => String(text || '').length;
+void _estimateTokens;
 
 const runScan = (entries, contents, requestDiagnostic = null) => buildWorldInfoScan({
     entries: entries.filter(e => e.enabled !== false),

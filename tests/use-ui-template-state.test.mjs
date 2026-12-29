@@ -347,19 +347,21 @@ test('saveUiTemplate with a stale editing id only appends (no blind removal)', (
     assert.equal(deps.showUiTemplateEditor.value, false);
 });
 
-test('deleteUiTemplate tolerates an out-of-range index at confirm time', async () => {
+test('deleteUiTemplate ignores an out-of-range index without a confirm', async () => {
     const character = { uuid: 'char-12', uiTemplates: [{ id: 'a', name: '甲', scope: 'character' }, { id: 'b', name: '乙', scope: 'character' }] };
     const { deps, calls } = makeDeps({ character });
     const ui = useUiTemplateState(deps);
     // the dialog was opened against a list that has since shrunk: the index
-    // no longer resolves, so nothing may be removed
+    // no longer resolves. Since 2026-12-29 the guard sits BEFORE the confirm
+    // — a stale index must not snapshot (null head = unrestorable) and must
+    // never reach splice(-1, 1), which would drop the last real template.
     deps.currentCharacter.value.uiTemplates.pop();
     ui.deleteUiTemplate(1);
-    await calls.confirm.callback();
+    assert.equal(calls.confirm, null, 'no confirm dialog for a stale index');
     const list = deps.currentCharacter.value.uiTemplates;
     assert.equal(list.length, 1, 'the remaining template survives an out-of-range delete');
     assert.equal(list[0].name, '甲');
-    assert.deepEqual(calls.toasts, [{ message: 'UI模板已删除', type: 'success', duration: 2000 }], 'the delete still toasts');
+    assert.deepEqual(calls.toasts, [], 'nothing is toasted for a no-op');
 });
 
 test('normalizeCharacterUiTemplates maps card templates and empties non-arrays', () => {

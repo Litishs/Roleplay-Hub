@@ -7,7 +7,7 @@
         <div class="flex items-center gap-2 mb-2">
             <button type="button" class="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-500 active:scale-95 transition-transform"
                 aria-label="返回总览" @click="$emit('close')">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" aria-hidden="true">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
                 </svg>
             </button>
@@ -23,7 +23,7 @@
 
         <div v-if="entries.length" class="rounded-xl border border-gray-200 bg-white overflow-hidden">
             <div v-for="entry in entries" :key="entry.id"
-                class="flex items-center gap-3 min-h-[60px] px-3 py-2 border-b border-gray-100 last:border-b-0">
+                class="flex items-center gap-3 min-h-[60px] px-3 py-2">
                 <span class="flex-none w-9 h-9 rounded-lg bg-gray-50 border border-gray-200 inline-flex items-center justify-center text-[10px] font-extrabold text-gray-500">
                     {{ entry.kindLabel }}
                 </span>
@@ -43,7 +43,7 @@
                 <button type="button" :disabled="busy" :aria-label="'彻底删除 ' + (entry.title || '条目')"
                     class="flex-none min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-full text-gray-400 active:scale-95 transition-transform disabled:opacity-40"
                     @click="$emit('purge', entry)">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" aria-hidden="true">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" aria-hidden="true" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                             d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 100 2v3M4 7h16"></path>
                     </svg>

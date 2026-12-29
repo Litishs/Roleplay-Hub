@@ -3,8 +3,12 @@
          old "chat is the app root" model); the chat is a detail view on top. -->
     <div class="conversation-list flex flex-col h-full min-h-0 bg-gray-50"
         :class="privacyOn ? 'is-private' : ''">
-        <div class="conversation-list__scroll min-h-0 flex-1 overflow-y-auto custom-scrollbar"
-            @scroll.passive="onListScroll">
+        <div ref="listScrollEl" class="conversation-list__scroll min-h-0 flex-1 overflow-y-auto custom-scrollbar"
+            @scroll.passive="onListScroll"
+            @touchstart="onListTouchStart"
+            @touchmove="onListTouchMove"
+            @touchend="onListTouchEnd"
+            @touchcancel="onListTouchEnd">
         <!-- The title bar and the search field form one band that scrolls with
              the list and sticks to its top, so rows pass underneath and the
              acrylic actually has something to blur (2026-11-26). Before that the
@@ -97,7 +101,7 @@
              ones out in place; clearing the query fades rows back in. The
              first-mount stagger binding rides the same wrapper untouched. -->
         <transition-group tag="div" name="conv-filter"
-            :class="['pb-2', { 'stagger-batch': staggerOpen }]"
+            :class="['conversation-list__rows pb-2', { 'stagger-batch': staggerOpen }]"
             @animationend="endStaggerOnLast($event)" @animationstart.capture="endStaggerOnStart"
             @before-leave="onRowBeforeLeave">
             <div v-for="(item, i) in visibleConversations" :key="rowKey(item)"
@@ -374,7 +378,140 @@ export default {
     const swipeClickGuardKey = ref(null);
 
     const closeSwipeRow = () => { openRowKey.value = null; openRowSide.value = null; };
-    const onListScroll = () => { if (openRowKey.value) closeSwipeRow(); };
+
+    // Rubber-band overscroll at the list ends (2026-12-29 弹簧上下滑): pull
+    // past the top or bottom edge and the content follows the finger with
+    // heavy damping, then settles back on the spring token. The row swipe
+    // owns horizontal gestures, so it wins when active; reduced motion
+    // opts out entirely.
+    const listScrollEl = ref(null);
+    const listRubber = { engaged: false, startY: 0 };
+    const listReducedMotion = typeof window !== 'undefined' && window.matchMedia
+        ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
+    const listRubberClear = () => {
+        const el = listScrollEl.value;
+        if (!el) return;
+        el.classList.remove('is-rubber', 'is-rubber-release');
+        el.style.removeProperty('--rph-overscroll');
+    };
+    const onListTouchStart = (event) => {
+        listRubber.engaged = false;
+        listRubber.startY = event.touches[0].clientY;
+        cancelFlingRubber();
+        scrollSamples.length = 0;
+    };
+
+    // A fling that reaches an edge must NOT stop dead — the fling's residual
+    // velocity carries into a damped overshoot that hands off to the same
+    // spring settle the touch rubber uses (2026-12-30, 惯性与弹簧不割裂).
+    const scrollSamples = [];
+    let flingRubberRaf = 0;
+    const cancelFlingRubber = () => {
+        if (flingRubberRaf) { cancelAnimationFrame(flingRubberRaf); flingRubberRaf = 0; }
+        const el = listScrollEl.value;
+        if (el) { el.classList.remove('is-rubber'); el.style.removeProperty('--rph-overscroll'); }
+    };
+    const runFlingRubber = (entryVelocity, sign) => {
+        const el = listScrollEl.value;
+        if (!el) return;
+        cancelAnimationFrame(flingRubberRaf);
+        el.classList.add('is-rubber');
+        // Damped-spring integrator: x starts at 0 moving with the fling's
+        // arrival velocity (boosted x2.5 — the browser bleeds speed off the
+        // fling before the clamp, so a plain continuation reads as dead).
+        // Underdamped (zeta ~0.45): rises, overshoots, settles — one
+        // continuous motion with no restart point.
+        let x = 0;
+        let v = sign * Math.max(1.5, Math.abs(entryVelocity) * 2.5);
+        const W2 = 0.0004;
+        const DAMP = 0.018;
+        let last = performance.now();
+        const frame = (now) => {
+            const dt = Math.min(24, now - last);
+            last = now;
+            v += (-W2 * x - DAMP * v) * dt;
+            x += v * dt;
+            if (Math.abs(x) > 0.4 || Math.abs(v) > 0.02) { flingRubberRaf = requestAnimationFrame(frame); return; }
+            flingRubberRaf = 0;
+            // hand the settle to the shared CSS spring
+            el.classList.remove('is-rubber');
+            el.classList.add('is-rubber-release');
+            el.style.setProperty('--rph-overscroll', '0px');
+            const cleanup = () => {
+                el.removeEventListener('transitionend', cleanup);
+                el.classList.remove('is-rubber-release');
+                el.style.removeProperty('--rph-overscroll');
+            };
+            el.addEventListener('transitionend', cleanup);
+            setTimeout(cleanup, 600);
+        };
+        flingRubberRaf = requestAnimationFrame(frame);
+    };
+    const trackFling = () => {
+        const el = listScrollEl.value;
+        if (!el || listReducedMotion) return;
+        const now = performance.now();
+        const y = el.scrollTop;
+        const prev = scrollSamples.length ? scrollSamples[scrollSamples.length - 1] : null;
+        scrollSamples.push({ t: now, y });
+        while (scrollSamples.length > 2 && now - scrollSamples[0].t > 120) scrollSamples.shift();
+        if (!prev || scrollSamples.length < 2) return;
+        if (flingRubberRaf) return;
+        const max = el.scrollHeight - el.clientHeight;
+        const crossedTop = prev.y > 0 && y <= 0;
+        const crossedBottom = prev.y < max && y >= max;
+        if (!crossedTop && !crossedBottom) return;
+        const first = scrollSamples[0];
+        const dt = now - first.t;
+        if (dt < 16) return;
+        const v = (y - first.y) / dt;
+        if (Math.abs(v) < 0.25) return; // gentle arrival: no bounce
+        runFlingRubber(v, crossedTop ? 1 : -1);
+        scrollSamples.length = 0;
+    };
+    const onListTouchMove = (event) => {
+        const el = listScrollEl.value;
+        if (!el || listReducedMotion || swipeDrag.active) return;
+        const max = el.scrollHeight - el.clientHeight;
+        const atTop = el.scrollTop <= 0;
+        const atBottom = el.scrollTop >= max;
+        const dy = event.touches[0].clientY - listRubber.startY;
+        const pulling = (atTop && dy > 0) || (atBottom && dy < 0);
+        if (!listRubber.engaged && !pulling) return;
+        if (!listRubber.engaged) {
+            // anchor at the moment the edge pull starts, so prior scrolling
+            // does not inject a jump into the offset
+            listRubber.startY = event.touches[0].clientY;
+            listRubber.engaged = true;
+            el.classList.add('is-rubber');
+            el.classList.remove('is-rubber-release');
+        }
+        let offset = (event.touches[0].clientY - listRubber.startY) * 0.22;
+        offset = Math.max(-72, Math.min(72, offset));
+        if (!atTop) offset = -Math.abs(offset);
+        el.style.setProperty('--rph-overscroll', offset.toFixed(1) + 'px');
+        // No preventDefault here: the native scroll already stops at the
+        // container edge, and cancelling the event would eat the fling
+        // momentum (2026-12-30 惯性回归).
+    };
+    const onListTouchEnd = () => {
+        const el = listScrollEl.value;
+        if (!el || !listRubber.engaged) return;
+        listRubber.engaged = false;
+        el.classList.remove('is-rubber');
+        el.classList.add('is-rubber-release');
+        el.style.setProperty('--rph-overscroll', '0px');
+        const cleanup = () => {
+            el.removeEventListener('transitionend', cleanup);
+            listRubberClear();
+        };
+        el.addEventListener('transitionend', cleanup);
+        setTimeout(cleanup, 500);
+    };
+    const onListScroll = () => {
+        if (openRowKey.value) closeSwipeRow();
+        trackFling();
+    };
 
     const rowOffset = (item) => {
       const key = rowKey(item);
@@ -602,6 +739,7 @@ export default {
       endPeek,
       movePeek,
       onRowContextMenu,
+      listScrollEl, onListTouchStart, onListTouchMove, onListTouchEnd,
       ...(ctx || {})
     };
   }

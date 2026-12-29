@@ -1,6 +1,6 @@
 <template>
-            <div v-if="currentView === 'apiconfig' || pageOriginHold.includes('apiconfig')" class="management-view apiw-page">
-                <settings-page-header title="API 连接与服务" @back="goBack">
+            <div v-if="currentView === 'apiconfig' || pageOriginHold.includes('apiconfig')" ref="pageEl" class="management-view apiw-page">
+                <settings-page-header v-show="providerPane.isWide || !providerPane.detailOpen" title="API 连接与服务" @back="onHeaderBack">
                     <template #icon>
                         <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
@@ -109,17 +109,23 @@
                                     d="M8 9v10m4-16v16m4-10v10M3 9h18M3 15h18">
                                 </path>
                             </svg>
-                            <span>聊天参数</span>
-                            <span class="apiw-sub-summary">{{ chatParamsSummary }}</span>
-                            <svg :class="['w-4 h-4 ml-1.5 text-gray-400 transition-all duration-300 group-hover:text-gray-600', chatParamsOpen ? 'rotate-180' : '']"
-                                fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M19 9l-7 7-7-7"></path>
-                            </svg>
+                            <span class="flex-none">聊天参数</span>
+                            <span class="apiw-sub-summary truncate">{{ chatParamsSummary }}</span>
                             </button>
                             <button type="button" @click="restoreChatParamsDefaults"
-                                class="shrink-0 text-xs normal-case font-medium text-gray-400 hover:text-primary-600 transition-colors hit-expand [--hit-out:-14px]">
-                                恢复默认
+                                class="flex-none min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-primary-600 active:scale-95 transition-colors hit-expand [--hit-out:-6px]"
+                                title="恢复默认" aria-label="恢复默认">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"></path>
+                                </svg>
+                            </button>
+                            <button type="button" @click="chatParamsOpen = !chatParamsOpen"
+                                class="flex-none min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 active:scale-95 transition-colors"
+                                :aria-expanded="chatParamsOpen" aria-label="展开或收起聊天参数">
+                                <svg :class="['w-4 h-4 transition-transform duration-300', chatParamsOpen ? 'rotate-180' : '']"
+                                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                </svg>
                             </button>
                         </div>
                         <div class="grid"
@@ -249,18 +255,24 @@
                                         d="M3 10h18M7 15h4m-8 4h18a1 1 0 001-1V6a1 1 0 00-1-1H3a1 1 0 00-1 1v12a1 1 0 001 1z">
                                     </path>
                                 </svg>
-                                <span>余额提醒</span>
-                                <span class="apiw-sub-summary">{{ balanceGuardModeLabel }}</span>
-                                <svg :class="['w-4 h-4 ml-1.5 text-gray-400 transition-all duration-300 group-hover:text-gray-600', balanceGuardOpen ? 'rotate-180' : '']"
-                                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M19 9l-7 7-7-7"></path>
-                                </svg>
-                            </button>
-                            <button type="button" @click="restoreBalanceGuardDefaults"
-                                class="shrink-0 text-xs normal-case font-medium text-gray-400 hover:text-primary-600 transition-colors hit-expand [--hit-out:-14px]">
-                                恢复默认
-                            </button>
+                                <span class="flex-none">余额提醒</span>
+                                <span class="apiw-sub-summary truncate">{{ balanceGuardModeLabel }}</span>
+                                </button>
+                                <button type="button" @click="restoreBalanceGuardDefaults"
+                                    class="flex-none min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-primary-600 active:scale-95 transition-colors hit-expand [--hit-out:-6px]"
+                                    title="恢复默认" aria-label="恢复默认">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"></path>
+                                    </svg>
+                                </button>
+                                <button type="button" @click="balanceGuardOpen = !balanceGuardOpen"
+                                    class="flex-none min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 active:scale-95 transition-colors"
+                                    :aria-expanded="balanceGuardOpen" aria-label="展开或收起余额提醒">
+                                    <svg :class="['w-4 h-4 transition-transform duration-300', balanceGuardOpen ? 'rotate-180' : '']"
+                                        fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                    </svg>
+                                </button>
                         </div>
                         <div class="grid"
                             :style="{ gridTemplateRows: balanceGuardOpen ? '1fr' : '0fr', transition: 'grid-template-rows var(--motion-base) var(--motion-standard)' }">
@@ -311,19 +323,21 @@
                                                 <span class="settings-help-popover-content">余额来自各供应商的查询接口（DeepSeek / Moonshot / OpenRouter / SiliconFlow / STA1N 中转站），缓存超过 30 分钟不参与判断。默认关闭：余额更新有延迟，拦截可能误伤。</span>
                                             </div>
                                         </div>
-                                        <div class="grid grid-cols-3 gap-1 rounded-xl bg-white border border-gray-200 p-1">
+                                        <div class="segmented-switch segmented-switch--three" role="group" aria-label="余额保护模式">
+                                            <div class="segmented-switch__indicator" :class="{
+                                                'is-position-2': settings.balanceGuardMode === 'warn',
+                                                'is-position-3': settings.balanceGuardMode === 'block'
+                                            }"></div>
                                             <button v-for="option in balanceGuardModeOptions" :key="option.value"
                                                 type="button" @click="settings.balanceGuardMode = option.value"
-                                                :class="['min-h-[40px] rounded-lg text-[13px] font-bold transition-all active:scale-[0.98]',
-                                                    settings.balanceGuardMode === option.value
-                                                        ? 'bg-primary-50 text-primary-700 shadow-sm ring-1 ring-primary-100'
-                                                        : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50']">
+                                                class="segmented-switch__option"
+                                                :class="{ 'is-active': settings.balanceGuardMode === option.value }">
                                                 {{ option.label }}
                                             </button>
                                         </div>
                                     </div>
                                     <div v-if="settings.balanceGuardMode !== 'off'"
-                                        class="bg-gray-50/60 p-4 rounded-xl border border-gray-100 hover:bg-white hover:border-gray-200 hover:shadow-sm transition-all duration-200">
+                                        class="bg-gray-50/60 p-4 rounded-xl transition-all duration-200">
                                         <div class="relative flex items-center justify-between mb-2">
                                             <span class="relative flex items-center">
                                                 <label class="text-xs font-bold text-gray-600 uppercase tracking-wider">提醒阈值</label>
@@ -388,22 +402,28 @@
                                         d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4">
                                     </path>
                                 </svg>
-                                <span>生图设置</span>
-                                <span class="apiw-sub-summary">{{ imageGenSummary }}</span>
-                                <svg :class="['w-4 h-4 ml-1.5 text-gray-400 transition-all duration-300 group-hover:text-gray-600', genSectionOpen ? 'rotate-180' : '']"
-                                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M19 9l-7 7-7-7"></path>
-                                </svg>
-                            </button>
-                            <button type="button" @click="restoreImageGenDefaults"
-                                class="shrink-0 text-xs normal-case font-medium text-gray-400 hover:text-primary-600 transition-colors hit-expand [--hit-out:-14px]">
-                                恢复默认
-                            </button>
-                            <button type="button" @click="openExternal('https://cdn.sta1n.cn/keys')"
-                                class="text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium">
-                                获取生图密钥
-                            </button>
+                                <span class="flex-none">生图设置</span>
+                                <span class="apiw-sub-summary truncate">{{ imageGenSummary }}</span>
+                                </button>
+                                <button type="button" @click="restoreImageGenDefaults"
+                                    class="flex-none min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-primary-600 active:scale-95 transition-colors hit-expand [--hit-out:-6px]"
+                                    title="恢复默认" aria-label="恢复默认">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"></path>
+                                    </svg>
+                                </button>
+                                <button type="button" @click="openExternal('https://cdn.sta1n.cn/keys')"
+                                    class="flex-none text-primary-600 hover:text-primary-700 hover:underline cursor-pointer transition-colors text-xs normal-case font-medium">
+                                    获取生图密钥
+                                </button>
+                                <button type="button" @click="genSectionOpen = !genSectionOpen"
+                                    class="flex-none min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 active:scale-95 transition-colors"
+                                    :aria-expanded="genSectionOpen" aria-label="展开或收起生图设置">
+                                    <svg :class="['w-4 h-4 transition-transform duration-300', genSectionOpen ? 'rotate-180' : '']"
+                                        fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                    </svg>
+                                </button>
                         </div>
                         <div class="grid"
                             :style="{ gridTemplateRows: genSectionOpen ? '1fr' : '0fr', transition: 'grid-template-rows var(--motion-base) var(--motion-standard)' }">
@@ -494,7 +514,7 @@
             <!-- Memory View -->
 </template>
 <script>
-import { inject, ref, computed, onBeforeUnmount, onMounted, provide } from "vue";
+import { inject, ref, computed, nextTick, onBeforeUnmount, onMounted, provide, watch } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 import SecretInput from "../common/SecretInput.vue";
@@ -561,6 +581,25 @@ export default {
                 () => Boolean(providerPane.overlayOpen && providerPane.overlayOpen()),
                 () => providerPane.closeOverlay && providerPane.closeOverlay()
             ]);
+        });
+        // Header back mirrors the hardware key: a drill-in closes before the
+        // page goes back (2026-12-29 storage sub-view ruling).
+        const onHeaderBack = () => {
+            // Same layering as the hardware key: menus / sheets / the drill-in
+            // close first; the page itself leaves only when nothing is open.
+            if (providerPane.overlayOpen && providerPane.overlayOpen()) {
+                providerPane.closeOverlay && providerPane.closeOverlay();
+                return;
+            }
+            ctx.goBack();
+        };
+        // A drill-in lands at the top of the page scroll.
+        const pageEl = ref(null);
+        watch(() => providerPane.detailOpen, () => {
+            nextTick(() => {
+                const el = pageEl.value;
+                if (el) el.scrollTop = 0;
+            });
         });
         onBeforeUnmount(() => unregisterOverlay());
         // Chat params now live under 高级 with everything else collapsed:
@@ -664,6 +703,8 @@ export default {
         return {
             ...(ctx || {}),
             providerPane,
+            onHeaderBack,
+            pageEl,
             chatParamsOpen,
             timeoutsOpen,
             genSectionOpen,

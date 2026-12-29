@@ -8,7 +8,7 @@
 // a reactive object, so ApiConfigPage.vue and its two children read it
 // without injecting appContext. Domain objects in, like useModelPool; the
 // pure pool rules stay in modules/model-pool.mjs.
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { formatBalance, isBalanceStale } from '../modules/provider-balance.mjs';
 import { modelWindowCacheKey } from '../modules/model-context-window.mjs';
 import { resolveContextCapacity, validateCapacityK, tokensToK } from '../modules/context-capacity.mjs';
@@ -263,8 +263,9 @@ export function useProviderPane({
         capacityDraft.value = '';
         capacityError.value = '';
     };
-    // Read-only effective capacity of the CURRENT chat model (plan v2 §3.1:
-    // the current-model area displays it, editing stays in the pool entry).
+    // 当前聊天模型容量行（2026-12-29 维护者改版）：行内直接输入（单位 K）。
+    // 草稿默认填自动探测值，探测不出按默认 256K；清空 = 回到自动。
+    // 来源徽标（自动探测/手动）按裁决去掉，小字改为当前聊天模型名。
     const currentChatCapacityLabel = computed(() => {
         const capacity = resolveContextCapacity({
             overrides: settings.modelContextCapacityOverrides,
@@ -275,6 +276,47 @@ export function useProviderPane({
         const sourceLabel = CAPACITY_SOURCE_LABELS[capacity.source] || capacity.source;
         return settings.model ? `${tokensToK(capacity.tokens)}K · ${sourceLabel}` : '—';
     });
+    const chatCapacityKey = computed(() => modelWindowCacheKey(String(settings.chatProviderId || settings.apiProviderId || ''), String(settings.model || '')));
+    const currentChatModelName = computed(() => String(settings.model || ''));
+    const chatCapacityDraft = ref('');
+    const syncChatCapacityDraft = () => {
+        const overrides = settings.modelContextCapacityOverrides;
+        const manual = Number(overrides?.[chatCapacityKey.value]);
+        if (Number.isFinite(manual) && manual > 0) {
+            chatCapacityDraft.value = String(tokensToK(manual));
+            return;
+        }
+        const capacity = resolveContextCapacity({
+            overrides: settings.modelContextCapacityOverrides,
+            windows: settings.modelContextWindows,
+            providerId: String(settings.chatProviderId || settings.apiProviderId || ''),
+            model: settings.model
+        });
+        chatCapacityDraft.value = String(Math.max(1, Math.round(capacity.tokens / 1024)));
+    };
+    syncChatCapacityDraft();
+    watch(() => `${chatCapacityKey.value}|${JSON.stringify(settings.modelContextCapacityOverrides || {})}`, syncChatCapacityDraft);
+    const onChatCapacityInput = (event) => {
+        chatCapacityDraft.value = event.target.value;
+    };
+    const saveChatCapacity = () => {
+        const draft = chatCapacityDraft.value.trim();
+        if (!settings.modelContextCapacityOverrides || typeof settings.modelContextCapacityOverrides !== 'object') {
+            settings.modelContextCapacityOverrides = {};
+        }
+        if (!draft) {
+            delete settings.modelContextCapacityOverrides[chatCapacityKey.value];
+            syncChatCapacityDraft();
+            return;
+        }
+        const verdict = validateCapacityK(draft);
+        if (!verdict.ok) {
+            showToast(verdict.error, 'error');
+            syncChatCapacityDraft();
+            return;
+        }
+        settings.modelContextCapacityOverrides[chatCapacityKey.value] = verdict.tokens;
+    };
     const saveAlias = () => {
         if (setPoolAlias(selectedApiProviderId.value, editModelId.value, aliasDraft.value)) closeSheet();
     };
@@ -389,6 +431,10 @@ export function useProviderPane({
         saveCapacity,
         clearCapacityOverride,
         currentChatCapacityLabel,
+        currentChatModelName,
+        chatCapacityDraft,
+        onChatCapacityInput,
+        saveChatCapacity,
         renameTarget,
         renameDraft,
         visionBindingLabel,
