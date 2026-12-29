@@ -8364,3 +8364,51 @@ opacity: 0;
     letter-spacing: 0.04em;
     line-height: 1;
 }
+
+        /* Storage sub-view drill-in (2026-12-29 mobile UX): forward pushes
+           slide in from the right, back pops slide in from the left, with a
+           short fade so the swap reads as one surface instead of a hard cut.
+           mode="out-in" keeps only one branch mounted at a time. */
+        .st-push-enter-active {
+            animation: st-in-right 260ms var(--motion-standard) both;
+        }
+
+        .st-push-leave-active {
+            animation: st-out-left 180ms var(--motion-standard) both;
+        }
+
+        .st-pop-enter-active {
+            animation: st-in-left 260ms var(--motion-standard) both;
+        }
+
+        .st-pop-leave-active {
+            animation: st-out-right 180ms var(--motion-standard) both;
+        }
+
+        @keyframes st-in-right {
+            from { opacity: 0; transform: translateX(28px); }
+            to { opacity: 1; transform: none; }
+        }
+
+        @keyframes st-out-left {
+            from { opacity: 1; transform: none; }
+            to { opacity: 0; transform: translateX(-20px); }
+        }
+
+        @keyframes st-in-left {
+            from { opacity: 0; transform: translateX(-28px); }
+            to { opacity: 1; transform: none; }
+        }
+
+        @keyframes st-out-right {
+            from { opacity: 1; transform: none; }
+            to { opacity: 0; transform: translateX(20px); }
+        }
+
+        /* The transition wrapper replicates the settings stack's grid so the
+           sections inside lay out exactly as they did as direct children. */
+        .storage-subview {
+            display: grid;
+            gap: inherit;
+            width: 100%;
+        }

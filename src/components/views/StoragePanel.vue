@@ -1,8 +1,8 @@
 <template>
     <!-- Single root: data-page-view / page transition classes fall through
          from index.html (the panel-flash contract test pins single roots). -->
-    <div class="management-view storage-page">
-        <settings-page-header title="存储管理" @back="goBack">
+    <div ref="rootEl" class="management-view storage-page">
+        <settings-page-header title="存储管理" @back="onHeaderBack">
             <template #icon>
                 <!-- Same drive glyph as the settings entry row. -->
                 <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -21,8 +21,13 @@
             </div>
 
             <template v-else>
+                <!-- Overview / recycle bin / detail list swap as a drill-in
+                     transition (2026-12-29 mobile UX): forward pushes slide
+                     from the right, back pops from the left, and every landing
+                     resets the page scroll to the top. -->
+                <transition :name="drillTransition" mode="out-in">
                 <!-- Overview (drills into the detail list; B2). -->
-                <template v-if="!detail && !binOpen">
+                <div v-if="!binOpen && !detail" key="overview" class="storage-subview">
                 <!-- Hero: logical total + device bar. -->
                 <section class="settings-group-card p-4 storage-hero" aria-label="应用占用">
                     <div class="flex items-center justify-between">
@@ -171,19 +176,22 @@
                 </section>
 
                 <p class="mt-1 text-center text-[11px] text-gray-400">统计只计算数据大小，不读取聊天内容。</p>
-                </template>
+                </div>
 
                 <!-- Recycle bin sub-view (B3). -->
-                <storage-bin-list v-else-if="binOpen"
+                <div v-else-if="binOpen" key="bin" class="storage-subview">
+                <storage-bin-list
                     :entries="bin.entries" :loading="bin.loading" :busy="bin.busy"
                     @close="closeBin"
                     @restore="restoreBinEntry"
                     @purge="askPurge"
                     @empty="askEmpty">
                 </storage-bin-list>
+                </div>
 
                 <!-- Detail sub-view (per-category list with selection). -->
-                <storage-detail-list v-else
+                <div v-else key="detail" class="storage-subview">
+                <storage-detail-list
                     :kind="detail.kind"
                     :rows="detail.kind === 'cards' ? cardRows : chatRows"
                     :initial-filter="detail.filter"
@@ -192,13 +200,16 @@
                     @delete-uuids="deleteCharactersByUuids"
                     @delete-scope="deleteOrphanScope">
                 </storage-detail-list>
+                </div>
+                </transition>
             </template>
         </div>
     </div>
 </template>
 
 <script>
-import { computed, inject, onMounted } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { registerPageOverlay } from "../../modules/page-overlay.mjs";
 // Local registration: app-level global components do not resolve inside
 // async view chunks (same as AboutPanel).
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
@@ -226,6 +237,39 @@ export default {
         } = manager;
 
         onMounted(() => { refreshStorageStats(); });
+
+        // Android back key: a drill-in sub-view closes before the page goes
+        // back (2026-12-29 mobile UX — backing out of 回收站/明细 used to
+        // jump straight to the settings root).
+        let unregisterOverlay = () => {};
+        onMounted(() => {
+            unregisterOverlay = registerPageOverlay([
+                () => binOpen.value || !!detail.value,
+                () => { if (binOpen.value) closeBin(); else closeDetail(); }
+            ]);
+        });
+        onBeforeUnmount(() => unregisterOverlay());
+
+        // Drill-in direction + scroll reset: every sub-view lands at the top
+        // of the page scroll (2026-12-29 device finding — entering 明细 kept
+        // the overview's offset, and no swap had any motion at all).
+        const rootEl = ref(null);
+        const drillTransition = ref('st-push');
+        watch([binOpen, detail], ([binNow, detailNow], [binBefore, detailBefore]) => {
+            const wasSub = binBefore || detailBefore;
+            const isSub = binNow || detailNow;
+            drillTransition.value = wasSub && !isSub ? 'st-pop' : 'st-push';
+            nextTick(() => {
+                const el = rootEl.value;
+                if (el) el.scrollTop = 0;
+            });
+        });
+
+        const onHeaderBack = () => {
+            if (binOpen.value) { closeBin(); return; }
+            if (detail.value) { closeDetail(); return; }
+            goBack();
+        };
 
         const runSuggestion = (suggestion) => {
             if (suggestion.open) openDetail(suggestion.open);
