@@ -124,6 +124,54 @@ test('world delete records the owning character in the snapshot head', async () 
     done();
 });
 
+test('world delete routes global entries to the global book without an owner', async () => {
+    const { calls, done } = withPlugin();
+    const worldInfo = { value: [
+        { comment: '全局条目', content: 'g', enabled: true, scope: 'global' },
+        { comment: '角色条目', content: 'c', enabled: true, scope: 'character' }
+    ] };
+    const characters = { value: [{ uuid: 'card-9', name: '卡九', worldInfo: [] }] };
+    const deleteWorldInfo = createWorldInfoDeleter({
+        confirmAction: (message, action) => action(),
+        worldInfo,
+        currentCharacterIndex: { value: 0 },
+        characters,
+        showToast: () => {}
+    });
+    deleteWorldInfo(0);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const head = JSON.parse(calls.puts[0].head);
+    assert.equal(head.container, 'globalWorldInfo', 'globals snapshot into the global book');
+    assert.equal(head.uuid, undefined, 'globals carry no owner');
+    assert.equal(head.index, 0, 'the combined offset equals the global offset');
+    assert.equal(worldInfo.value.length, 1, 'the entry left the combined view');
+    done();
+});
+
+test('world delete records the character-book-relative index for owned entries', async () => {
+    const { calls, done } = withPlugin();
+    const worldInfo = { value: [
+        { comment: '全局条目', content: 'g', enabled: true, scope: 'global' },
+        { comment: '甲', content: 'c1', enabled: true, scope: 'character' },
+        { comment: '乙', content: 'c2', enabled: true, scope: 'character' }
+    ] };
+    const characters = { value: [{ uuid: 'card-9', name: '卡九', worldInfo: [] }] };
+    const deleteWorldInfo = createWorldInfoDeleter({
+        confirmAction: (message, action) => action(),
+        worldInfo,
+        currentCharacterIndex: { value: 0 },
+        characters,
+        showToast: () => {}
+    });
+    deleteWorldInfo(2);
+    const head = JSON.parse(calls.puts[0].head);
+    assert.equal(head.container, 'worldInfo');
+    assert.equal(head.index, 1, 'the index is relative to the character book, not the combined view');
+    assert.equal(head.uuid, 'card-9');
+    assert.deepEqual(head.item.comment, '乙');
+    done();
+});
+
 test('restore side writes a world entry back to the recorded owner', async () => {
     const manager = await read('src/composables/useStorageManager.mjs');
     assert.ok(
@@ -137,6 +185,14 @@ test('restore side writes a world entry back to the recorded owner', async () =>
     assert.ok(
         manager.includes('原角色已删除，条目已恢复到当前角色的世界书'),
         'a dangling restore warns instead of silently dropping the entry'
+    );
+    assert.ok(
+        manager.includes("container === 'globalWorldInfo'"),
+        'global entries restore into the global book, not the combined view'
+    );
+    assert.ok(
+        manager.includes('resyncCombinedWorldInfo()'),
+        'restores rebuild the combined view through the app-provided combiner'
     );
     // The delete side must record the owner for that path to exist.
     const deletes = await read('src/modules/content-deletes.mjs');

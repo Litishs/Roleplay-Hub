@@ -112,16 +112,20 @@ export function createWorldInfoDeleter({ confirmAction, worldInfo, currentCharac
         if (!Number.isInteger(index) || index < 0 || index >= worldInfo.value.length) return;
         confirmAction(`确定要删除这个世界书条目吗？${RECYCLE_COPY_SUFFIX}`, async () => {
             const entry = worldInfo.value[index];
-            // Record the OWNING character (2026-12-29 device finding): the
-            // live worldInfo ref mirrors whoever is on screen, so a restore
-            // without an owner splices into whatever book happens to be
-            // bound later and the entry is lost. The restore writes back to
-            // this card instead.
-            const owner = currentCharacterIndex.value >= 0 ? characters.value[currentCharacterIndex.value] : null;
+            // The live worldInfo ref is the COMBINED view (getCombinedWorldInfo):
+            // the global book first, then the current character's book. Route
+            // the snapshot to the book the entry actually belongs to — a
+            // global entry has no owner card (2026-12-29 device finding), and
+            // the character-book index is relative to the combined offset.
+            const isGlobal = entry && entry.scope === 'global';
+            const globalCount = worldInfo.value.filter(e => e && e.scope === 'global').length;
+            const owner = !isGlobal && currentCharacterIndex.value >= 0 ? characters.value[currentCharacterIndex.value] : null;
             const capture = await snapshotForRecycle({
                 kind: 'world',
                 title: String(entry?.name || entry?.comment || '世界书条目'),
-                head: entry ? JSON.stringify({ container: 'worldInfo', index, uuid: owner ? String(owner.uuid || '') : '', item: JSON.parse(JSON.stringify(entry)) }) : null,
+                head: entry ? JSON.stringify(isGlobal
+                    ? { container: 'globalWorldInfo', index, item: JSON.parse(JSON.stringify(entry)) }
+                    : { container: 'worldInfo', index: index - globalCount, uuid: owner ? String(owner.uuid || '') : '', item: JSON.parse(JSON.stringify(entry)) }) : null,
                 scopes: [],
                 keys: []
             });
@@ -130,8 +134,12 @@ export function createWorldInfoDeleter({ confirmAction, worldInfo, currentCharac
                 return;
             }
             worldInfo.value.splice(index, 1);
-            if (currentCharacterIndex.value !== -1) {
-                characters.value[currentCharacterIndex.value].worldInfo = JSON.parse(JSON.stringify(worldInfo.value));
+            if (currentCharacterIndex.value !== -1 && characters.value[currentCharacterIndex.value]) {
+                // Mirror only the character's own section — the combined view
+                // also holds the global book, which belongs to its own key.
+                characters.value[currentCharacterIndex.value].worldInfo = JSON.parse(JSON.stringify(
+                    worldInfo.value.filter(e => e && e.scope !== 'global')
+                ));
             }
             showToast('世界书条目已删除', 'success');
             confirmSnapshot(capture.id);

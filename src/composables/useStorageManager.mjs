@@ -251,6 +251,18 @@ export function useStorageManager(context) {
         const list = source && typeof source === 'object' && 'value' in source ? source.value : source;
         return Array.isArray(list) ? list : null;
     };
+    // Rebuild the combined world view (global book + the on-screen
+    // character's book) after a direct card/book write, so the panel and the
+    // app's split watcher see one consistent surface.
+    const resyncCombinedWorldInfo = () => {
+        if (typeof ctx.getCombinedWorldInfo !== 'function') return;
+        const raw = ctx.currentCharacterIndex;
+        const index = raw && typeof raw === 'object' && 'value' in raw ? raw.value : raw;
+        const char = typeof index === 'number' && index >= 0 ? characters.value[index] : null;
+        if (char && ctx.worldInfo && 'value' in ctx.worldInfo) {
+            ctx.worldInfo.value = ctx.getCombinedWorldInfo(char);
+        }
+    };
     const restoreConfigEntry = (spec) => {
         if (spec.container === 'characterUiTemplates') {
             // A character-scope UI template lives in the card; patch the
@@ -266,6 +278,16 @@ export function useStorageManager(context) {
         if (!list) throw new Error('container missing');
         const at = Math.max(0, Math.min(Number.isFinite(spec.index) ? spec.index : list.length, list.length));
         list.splice(at, 0, spec.item);
+        if (spec.container === 'globalWorldInfo') {
+            // Global entries live in their own book; splice it and let the
+            // app's split watcher persist it (2026-12-29 device finding).
+            const list = containerList('globalWorldInfo');
+            if (!list) throw new Error('container missing');
+            const at = Math.max(0, Math.min(Number.isFinite(spec.index) ? spec.index : list.length, list.length));
+            list.splice(at, 0, spec.item);
+            resyncCombinedWorldInfo();
+            return;
+        }
         if (spec.container === 'worldInfo') {
             // World entries belong to a character (2026-12-29 device finding):
             // the live worldInfo ref mirrors whoever is on screen, so the
@@ -282,14 +304,13 @@ export function useStorageManager(context) {
             if (owner) {
                 if (!Array.isArray(owner.worldInfo)) owner.worldInfo = [];
                 const at = Math.max(0, Math.min(Number.isFinite(spec.index) ? spec.index : owner.worldInfo.length, owner.worldInfo.length));
+                owner.worldInfo.splice(at, 0, spec.item);
                 if (onScreen && onScreen.uuid === owner.uuid) {
-                    // The ref is bound to this book: splice it so the panel
-                    // updates live, then mirror like the delete side does.
-                    const list = containerList('worldInfo');
-                    list.splice(at, 0, spec.item);
-                    owner.worldInfo = JSON.parse(JSON.stringify(list));
-                } else {
-                    owner.worldInfo.splice(at, 0, spec.item);
+                    // The card is on screen: rebuild the combined view from
+                    // the card + the global book instead of splicing the
+                    // merged ref (its split watcher persists both books, and
+                    // a blind splice could land in either).
+                    resyncCombinedWorldInfo();
                 }
                 return;
             }
@@ -297,9 +318,9 @@ export function useStorageManager(context) {
                 // Best effort (plan §5 dangling-restore rule): keep the entry
                 // reachable instead of dropping it into a ref nobody holds.
                 ctx.showToast?.('原角色已删除，条目已恢复到当前角色的世界书', 'warning');
-                const list = containerList('worldInfo');
-                list.push(spec.item);
-                onScreen.worldInfo = JSON.parse(JSON.stringify(list));
+                if (!Array.isArray(onScreen.worldInfo)) onScreen.worldInfo = [];
+                onScreen.worldInfo.push(spec.item);
+                resyncCombinedWorldInfo();
                 return;
             }
             throw new Error('container missing');
