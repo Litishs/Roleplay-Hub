@@ -20,7 +20,7 @@
                 'is-position-2': filter === filterOptions[1].id,
                 'is-position-3': filter === filterOptions[2].id
             }"></div>
-            <button v-for="(option, index) in filterOptions" :key="option.id" type="button"
+            <button v-for="option in filterOptions" :key="option.id" type="button"
                 class="segmented-switch__option"
                 :class="{ 'is-active': filter === option.id }"
                 :aria-pressed="filter === option.id"
