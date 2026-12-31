@@ -1,6 +1,6 @@
 <template>
             <div v-if="currentView === 'regex' || pageOriginHold.includes('regex')" class="management-view">
-                <settings-page-header title="正则" @back="goBack">
+                <settings-page-header title="正则" @back="onHeaderBack">
                     <template #icon>
                         <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path>
@@ -18,7 +18,7 @@
                              explicit mode replaces the ▲▼ buttons + desktop-only
                              drag. The sort key sits directly left of the create
                              button (maintainer request, 2027-01-01). -->
-                        <button v-if="regexScripts.length > 1" @click="regexSortMode = true" class="settings-icon-button" title="调整顺序">
+                        <button v-if="regexScripts.length > 1" @click="enterRegexSortMode" class="settings-icon-button" title="调整顺序">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m3 16 4 4 4-4M7 20V4"></path>
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 8-4-4-4 4M17 4v16"></path>
@@ -30,7 +30,7 @@
                             </svg>
                         </button>
                     </template>
-                    <button v-else type="button" @click="regexSortMode = false"
+                    <button v-else type="button" @click="completeRegexSortMode"
                         class="inline-flex items-center rounded-xl bg-primary-600 text-white text-sm font-bold px-4 min-h-[36px] active:scale-95 transition-transform">
                         完成
                     </button>
@@ -77,11 +77,12 @@
 </template>
 
 <script>
-import { inject, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { inject, nextTick, onBeforeUnmount, watch } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 import EntryListRow from "../common/EntryListRow.vue";
 import { createPointerListSortable } from "../../modules/pointer-list-sortable.mjs";
 import { motionDuration } from "../../modules/motion-preference.mjs";
+import { useEntryListSort } from "../../composables/useEntryListSort.mjs";
 // 2026-08-28 Phase 1.6: shared components are declared locally now that the
 // app-level global registration workaround has been removed.
 // 2027-01-01: the regex list joins the entry-list redesign — shared
@@ -94,7 +95,26 @@ export default {
     const ctx = inject("appContext");
     const app = ctx || {};
 
-    const regexSortMode = ref(false);
+    // Back-button rules shared with the other entry lists (2027-01-01):
+    // Back leaves sort mode instead of the page, asks before discarding a
+    // changed order, and never resumes sort mode on re-entry.
+    const regexSort = useEntryListSort({
+      list: app.regexScripts,
+      view: 'regex',
+      currentView: app.currentView,
+      showVueConfirmModal: app.showVueConfirmModal,
+      saveData: app.saveData
+    });
+    const regexSortMode = regexSort.active;
+    const enterRegexSortMode = () => regexSort.enterSort();
+    const completeRegexSortMode = () => regexSort.completeSort();
+    const onHeaderBack = () => {
+      if (regexSort.active.value) {
+        regexSort.requestExit();
+        return;
+      }
+      app.goBack?.();
+    };
     /** @type {{ destroy: () => void } | null} */
     let regexSorter = null;
     const bindRegexSorter = () => {
@@ -133,6 +153,9 @@ export default {
     return {
       ...(ctx || {}),
       regexSortMode,
+      enterRegexSortMode,
+      completeRegexSortMode,
+      onHeaderBack,
       regexScriptMeta
     };
   }

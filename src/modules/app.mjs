@@ -8865,7 +8865,7 @@ const __app = createApp({
             showRegexEditor, showWorldInfoEditor, editingRegex, editingWorldInfo, worldInfoKeysText, updateEditingWorldInfoKeys,
             worldInfoSettings, showWorldInfoSettings, showMemorySettings, settingsHelpTopic, showActiveToolSettings, showUiTemplateSettings, estimatedGenerationTime, currentWaitTime, waitHint,
             appVersionName, appVersionCode, appBuildType, checkForUpdates, checkingUpdate, updateCheckError, updateAvailable, updateInfo, latestVersionName, openReleasePage, downloadAndInstallUpdate, cleanupPendingUpdateApk, downloadingUpdate, downloadProgress,
-            globalConfirmModal,
+            globalConfirmModal, showVueConfirmModal,
             updateNoticeDismissedToday, dismissUpdateNoticeToday, renderReleaseNotesHtml, writeClipboardText,
             togglePlacement: (val) => {
                 if (!editingRegex.data.placement) editingRegex.data.placement = [];

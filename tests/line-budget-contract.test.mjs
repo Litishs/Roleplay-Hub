@@ -528,7 +528,8 @@ const BUDGETS = [
     // Storage sub-view drill transitions + wrapper grid (2026-12-29).
     ['assets/css/styles.css', 8520],
     ['src/composables/useMessageSender.mjs', 1042],
-    ['src/components/views/WorldInfoPanel.vue', 469],
+    // 2027-01-01: sort-mode back rules (useEntryListSort wiring + header back).
+    ['src/components/views/WorldInfoPanel.vue', 493],
     ['src/composables/useStatusDock.mjs', 1194],
     ['src/modules/request-diagnostics.mjs', 1174],
     ['src/modules/memory-ledger.mjs', 1133],
@@ -566,7 +567,8 @@ test('line budgets stay pinned to the audited sizes (caps are not drifting)', ()
         // Storage sub-view drill transitions + wrapper grid (2026-12-29).
     ['assets/css/styles.css', 8520],
         ['src/composables/useMessageSender.mjs', 1042],
-        ['src/components/views/WorldInfoPanel.vue', 469],
+        // 2027-01-01: sort-mode back rules (useEntryListSort wiring + header back).
+    ['src/components/views/WorldInfoPanel.vue', 493],
         ['src/composables/useStatusDock.mjs', 1194],
         ['src/modules/request-diagnostics.mjs', 1174],
         ['src/modules/memory-ledger.mjs', 1133],

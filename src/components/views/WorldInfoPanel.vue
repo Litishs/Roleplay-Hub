@@ -1,6 +1,6 @@
 <template>
             <div v-if="currentView === 'worldinfo' || pageOriginHold.includes('worldinfo')" data-page-view="worldinfo" class="management-view">
-                <settings-page-header title="世界书" @back="goBack">
+                <settings-page-header title="世界书" @back="onHeaderBack">
                     <template #icon>
                         <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <use href="#icon-book"></use>
@@ -17,7 +17,7 @@
                         <!-- Sort mode (entry-list redesign A): explicit mode replaces ▲▼
                              and the desktop drag handle (pointer-list-sortable.mjs); the
                              sort key sits left of the create button (maintainer, 2027-01-01). -->
-                        <button v-if="worldInfo.length > 1" @click="worldInfoSortMode = true" class="settings-icon-button" title="调整顺序">
+                        <button v-if="worldInfo.length > 1" @click="enterWorldInfoSortMode" class="settings-icon-button" title="调整顺序">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m3 16 4 4 4-4M7 20V4"></path>
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 8-4-4-4 4M17 4v16"></path>
@@ -29,7 +29,7 @@
                             </svg>
                         </button>
                     </template>
-                    <button v-else type="button" @click="worldInfoSortMode = false"
+                    <button v-else type="button" @click="completeWorldInfoSortMode"
                         class="inline-flex items-center rounded-xl bg-primary-600 text-white text-sm font-bold px-4 min-h-[36px] active:scale-95 transition-transform">
                         完成
                     </button>
@@ -368,12 +368,13 @@
 </template>
 
 <script>
-import { inject, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { inject, nextTick, onBeforeUnmount, watch } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
 import EntryListRow from "../common/EntryListRow.vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 import { createPointerListSortable } from "../../modules/pointer-list-sortable.mjs";
 import { motionDuration } from "../../modules/motion-preference.mjs";
+import { useEntryListSort } from "../../composables/useEntryListSort.mjs";
 import NoMemoryNeededModal from "../worldinfo/NoMemoryNeededModal.vue";
 import ChatImportConfirmModal from "../worldinfo/ChatImportConfirmModal.vue";
 import ImportPreviewModal from "../worldinfo/ImportPreviewModal.vue";
@@ -416,7 +417,27 @@ export default {
     // pointer-list-sortable.mjs. Rebinding keys off the view too: the panel
     // stays mounted while hidden, and a v-if re-mount gives the container a
     // fresh DOM node that the old binder must not hold on to.
-    const worldInfoSortMode = ref(false);
+    // Back-button rules are shared with the other entry lists through
+    // useEntryListSort (2027-01-01): Back leaves sort mode instead of the
+    // page, asks before discarding a changed order, and never resumes sort
+    // mode on re-entry.
+    const worldInfoSort = useEntryListSort({
+      list: app.worldInfo,
+      view: 'worldinfo',
+      currentView: app.currentView,
+      showVueConfirmModal: app.showVueConfirmModal,
+      saveData: app.saveData
+    });
+    const worldInfoSortMode = worldInfoSort.active;
+    const enterWorldInfoSortMode = () => worldInfoSort.enterSort();
+    const completeWorldInfoSortMode = () => worldInfoSort.completeSort();
+    const onHeaderBack = () => {
+      if (worldInfoSort.active.value) {
+        worldInfoSort.requestExit();
+        return;
+      }
+      app.goBack?.();
+    };
     /** @type {{ destroy: () => void } | null} */
     let worldInfoSorter = null;
     const bindWorldInfoSorter = () => {
@@ -461,6 +482,9 @@ export default {
     return {
       ...app,
       worldInfoSortMode,
+      enterWorldInfoSortMode,
+      completeWorldInfoSortMode,
+      onHeaderBack,
       worldInfoEntryMeta,
       deleteEditingWorldInfo
     };

@@ -228,7 +228,7 @@ test('per-group sort entry lives in each group body (entry-list redesign A R2, 2
     assert.ok(!/在该分组新建预设">\s*<svg[\s\S]*?<\/svg>\s*新建预设\s*<\/button>/.test(panel), '新建按钮无文字残留');
     // 排序模式按组作用；「完成」退出；手风琴全程锁定。
     assert.match(panel, /:sort-mode="presetSortGroupId === group\.id"/, '排序态只作用于所在组');
-    assert.match(panel, /@click="presetSortGroupId = null"/, '顶栏「完成」退出排序模式');
+    assert.match(panel, /@click="completePresetSortMode"/, '顶栏「完成」退出排序模式');
     assert.match(panel, /if \(presetSortGroupId\.value\) return;/, '排序模式锁定手风琴');
     // 组头右侧三态：排序模式既无组级开关也无删除选择圈（旧 v-if/v-else 配对
     // 让排序模式落进选择圈分支，组头出现无意义的可点圆圈）。
@@ -249,7 +249,7 @@ test('regex joins the entry-list sort mode and shares the row component (2027-01
     // 正则：▲▼/把手/management 卡片接线全部拆除，改排序模式 + 共享行组件。
     assert.doesNotMatch(regexPanel, /moveRegexScript|cursor-move|management-item-card|item-action-button|上移|下移/, '旧条目卡接线与 ▲▼ 缺席');
     assert.match(regexPanel, /regexSortMode/, '排序模式状态');
-    assert.match(regexPanel, /@click="regexSortMode = false"/, '顶栏「完成」退出排序模式');
+    assert.match(regexPanel, /@click="completeRegexSortMode"/, '顶栏「完成」退出排序模式');
     assert.match(regexPanel, /createPointerListSortable\(\{/, '指针拖拽引擎接线');
     assert.match(regexPanel, /id="regex-list"/, '列表容器 id 保留');
     assert.match(regexPanel, /EntryListRow from "\.\.\/common\/EntryListRow\.vue"/, '共享行组件（与预设同款）');

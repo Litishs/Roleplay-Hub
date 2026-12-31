@@ -1,6 +1,6 @@
 <template>
             <div v-if="currentView === 'presets' || pageOriginHold.includes('presets')" class="management-view">
-                <settings-page-header title="预设" @back="goBack">
+                <settings-page-header title="预设" @back="onHeaderBack">
                     <template #icon>
                         <svg class="w-6 h-6 md:w-7 md:h-7 mr-2 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
@@ -39,7 +39,7 @@
                             </button>
                         </template>
                     </template>
-                    <button v-else type="button" @click="presetSortGroupId = null"
+                    <button v-else type="button" @click="completePresetSortMode"
                         class="inline-flex items-center rounded-xl bg-primary-600 text-white text-sm font-bold px-4 min-h-[36px] active:scale-95 transition-transform">
                         完成
                     </button>
@@ -237,6 +237,7 @@ import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 import { motionDuration } from "../../modules/motion-preference.mjs";
 import { createPointerListSortable } from "../../modules/pointer-list-sortable.mjs";
 import { normalizePresetRole } from "../../modules/utils.mjs";
+import { useEntryListSort } from "../../composables/useEntryListSort.mjs";
 // Split from WorldInfoPanel.vue (2026-11-28, audit #9): this modal belongs
 // to its own domain; all state and handlers still come from the shared
 // app context, so behavior is unchanged.
@@ -319,8 +320,26 @@ export default {
     // 滚动的意图分开（2026-12-06 触屏冲突的根因），引擎在
     // pointer-list-sortable.mjs。入口是每组体动作行里的排序键（顶栏全局
     // 排序在多组下有歧义），一次只排序一个分组。
-    const presetSortGroupId = ref(null);
-    const presetSortActive = computed(() => presetSortGroupId.value !== null);
+    // Back-button rules shared with the other entry lists (2027-01-01):
+    // Back leaves sort mode instead of the page, asks before discarding a
+    // changed order, and never resumes sort mode on re-entry.
+    const presetSort = useEntryListSort({
+      list: app.presets,
+      view: 'presets',
+      currentView: app.currentView,
+      showVueConfirmModal: app.showVueConfirmModal,
+      saveData: app.saveData
+    });
+    const presetSortGroupId = presetSort.target;
+    const presetSortActive = presetSort.active;
+    const completePresetSortMode = () => presetSort.completeSort();
+    const onHeaderBack = () => {
+      if (presetSort.active.value) {
+        presetSort.requestExit();
+        return;
+      }
+      app.goBack?.();
+    };
     /** @type {{ destroy: () => void }[]} */
     let presetSorters = [];
     const destroyPresetSorters = () => {
@@ -346,7 +365,7 @@ export default {
       const next = new Set(openGroupIds.value);
       next.add(groupId);
       openGroupIds.value = next;
-      presetSortGroupId.value = groupId;
+      presetSort.enterSort(groupId);
     };
     // Rebinding keys off the view too: the panel stays mounted while hidden,
     // and a v-if re-mount gives each container a fresh DOM node.
@@ -407,6 +426,8 @@ export default {
       confirmGroupDelete,
       presetSortGroupId,
       presetSortActive,
+      completePresetSortMode,
+      onHeaderBack,
       enterPresetSortMode,
       presetRoleTone,
       showPresetExportModal,

@@ -356,8 +356,8 @@ test("motion and surface tokens drive the shared components", async () => {
 });
 
 test("detail titles match the navigation names", async () => {
-  assert.match(await read("src/components/views/PresetsPanel.vue"), /<settings-page-header title="预设" @back="goBack">/);
-  assert.match(await read("src/components/views/RegexPanel.vue"), /<settings-page-header title="正则" @back="goBack">/);
+  assert.match(await read("src/components/views/PresetsPanel.vue"), /<settings-page-header title="预设" @back="onHeaderBack">/);
+  assert.match(await read("src/components/views/RegexPanel.vue"), /<settings-page-header title="正则" @back="onHeaderBack">/);
 });
 
 test("management page headers stick to the top of the scroll view", async () => {

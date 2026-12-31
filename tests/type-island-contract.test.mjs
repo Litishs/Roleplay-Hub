@@ -31,6 +31,7 @@ const PINNED_ISLAND = [
     'src/modules/chat-serialize.mjs',
     'src/modules/motion-preference.mjs',
     'src/modules/pointer-list-sortable.mjs',
+    'src/modules/entry-list-sort.mjs',
     'src/modules/cache-adaptive-tier.mjs',
     'src/modules/memory-detail-levels.mjs',
     'src/modules/model-context-window.mjs',
