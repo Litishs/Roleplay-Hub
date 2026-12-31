@@ -61,6 +61,11 @@
                 <!-- Footer -->
                 <div
                     class="p-4 md:p-5 border-t border-gray-100 flex justify-end space-x-3 bg-gray-50/80 backdrop-blur-sm flex-shrink-0">
+                    <!-- Rows no longer carry a delete button (entry-list redesign A):
+                         the editor owns delete. Close first so the recycle-bin confirm
+                         never opens beneath this modal. -->
+                    <button v-if="editingPreset.id !== undefined" type="button" @click="deleteEditingPreset"
+                        class="mr-auto text-sm font-bold text-red-600 px-3 py-2 hit-expand [--hit-out:-4px]">删除预设</button>
                     <button @click="showPresetEditor = false"
                             class="modal-secondary-button">取消</button>
                     <button @click="savePreset"
@@ -88,7 +93,18 @@ export default {
   name: "PresetEditorModal",
   setup() {
     const ctx = inject("appContext");
-    return { ...(ctx || {}) };
+    const app = ctx || {};
+
+    // Modal delete (entry-list redesign A): close the editor first so the
+    // recycle-bin confirm never opens beneath this modal; deletePreset
+    // re-confirms on its own. Same flat-array index as editingPreset.id.
+    const deleteEditingPreset = () => {
+      const id = app.editingPreset?.id;
+      app.showPresetEditor.value = false;
+      if (typeof id === "number") app.deletePreset?.(id);
+    };
+
+    return { ...(ctx || {}), deleteEditingPreset };
   }
 };
 </script>

@@ -129,15 +129,16 @@ test("sidebar section captions and the single active signal exist in styles.css"
 });
 
 test("management item rows stack name above controls on narrow viewports", async () => {
-  const [css, presets, regex, worldinfo, tools] = await Promise.all([
+  const [css, regex, tools] = await Promise.all([
     readFile(new URL("../assets/css/styles.css", import.meta.url), "utf8"),
-    readFile(new URL("../src/components/views/PresetsPanel.vue", import.meta.url), "utf8"),
     readFile(new URL("../src/components/views/RegexPanel.vue", import.meta.url), "utf8"),
-    readFile(new URL("../src/components/views/WorldInfoPanel.vue", import.meta.url), "utf8"),
     readFile(new URL("../src/components/views/ToolsPanel.vue", import.meta.url), "utf8"),
   ]);
-  // all four management panels share the same semantic row markers
-  for (const [name, src] of [["PresetsPanel", presets], ["RegexPanel", regex], ["WorldInfoPanel", worldinfo], ["ToolsPanel", tools]]) {
+  // The regex / tools management panels share the old semantic row markers.
+  // (The world-info / preset lists left this pattern for the entry-list
+  // redesign A, 2026-12-31: compact shared EntryListRow rows; the CSS below
+  // stays for the two panels that still use the classes.)
+  for (const [name, src] of [["RegexPanel", regex], ["ToolsPanel", tools]]) {
     assert.match(src, /management-item-card/, `${name} marks its item card`);
     assert.match(src, /management-item-name/, `${name} marks the name zone`);
     assert.match(src, /management-item-controls/, `${name} marks the controls zone`);

@@ -156,12 +156,16 @@ test('PresetsPanel top bar is group-level and uses white buttons', () => {
     assert.ok(!panel.includes('@change="importPresets"'), '不再使用单条目数组导入');
 });
 
-test('PresetsPanel adds in-group create/delete entry buttons (blue)', () => {
-    // 展开分组后组内新建预设（蓝色 settings-create-button），条目编辑/删除
+test('PresetsPanel keeps the in-group create button; the editor owns edit/delete', async () => {
+    // 展开分组后组内新建预设（蓝色 settings-create-button）留在分组体；条目
+    // 编辑/删除自条目列表重设计 A（2026-12-31）起由编辑弹窗承接——行内只留
+    // 钻入与开关，删除先关弹窗再走回收站确认。
     assert.ok(panel.includes('createPreset(group.id)'), '组内新建预设传入当前分组');
     assert.ok(panel.includes('settings-create-button'), '组内新建预设为蓝色按钮');
-    assert.ok(panel.includes('editPreset(item.index)'), '条目编辑按钮');
-    assert.ok(panel.includes('deletePreset(item.index)'), '条目删除按钮');
+    assert.ok(panel.includes('@open="editPreset(item.index)"'), '条目行点击进入编辑');
+    const presetEditor = await read('src/components/worldinfo/PresetEditorModal.vue');
+    assert.ok(presetEditor.includes('deleteEditingPreset'), '编辑弹窗承接删除');
+    assert.match(presetEditor, /app\.deletePreset\?\.\(id\)/, '删除走既有回收站删除器');
 });
 
 test('PresetsPanel create-group modal uses the app overlay pattern (not daisyUI dialog)', () => {
@@ -197,35 +201,40 @@ test('per-preset importPresets stays removed (dead path after export-modal rewor
 });
 
 
-test('in-group item sorting is rebuilt for the group view (2026-12-06)', () => {
-    // The 2026-12-04 group rework left the Sortable wiring on the old flat
-    // #presets-list container: dragging an item's handle dragged the whole
-    // group section and spliced the flat presets array by section index,
-    // scrambling entries across groups. Sorting now lives in PresetsPanel:
-    // mobile gets adjacent-swap up/down buttons; desktop (>=640px) binds a
-    // per-group Sortable with correct granularity.
+test('in-group item sorting is an explicit sort mode (entry-list redesign A, 2026-12-31)', () => {
+    // The 2026-12-06 dual path (mobile ▲▼ adjacent swap + desktop-only
+    // per-group Sortable) is replaced by one explicit mode behind a header
+    // toggle: the mode separates the drag intent from the scroll intent,
+    // which is what actually conflicted on touch. One engine drives mouse
+    // and touch alike (pointer-list-sortable.mjs).
     assert.ok(!app.includes("presets: ['presets-list'"), 'app.mjs 不再为预设绑旧扁平列表 Sortable');
-    assert.ok(app.includes("regex: ['regex-list', regexScripts]"), '正则/世界书保留扁平容器接线（行为对齐见 2026-12-09 测试）');
+    assert.ok(!app.includes("worldinfo: ['worldinfo-list'"), 'worldinfo 也不再走 flat-list-sortable（排序模式自理）');
+    assert.ok(app.includes("regex: ['regex-list', regexScripts]"), '正则保留扁平容器接线（行为对齐见下个测试）');
     assert.match(panel, /:id="'preset-items-' \+ group\.id"/, '每分组可排序容器');
-    assert.match(panel, /movePresetWithinGroup\(item\.index, -1\)/, '上移按钮');
-    assert.match(panel, /movePresetWithinGroup\(item\.index, 1\)/, '下移按钮');
-    assert.match(panel, /matchMedia\('\(min-width: 640px\)'\)/, '拖拽仅桌面初始化');
-    assert.match(panel, /new Sortable\(el, \{/, '分组容器 Sortable 初始化');
-    assert.match(panel, /reorderPresetInGroup\(group\.id, oldIndex, newIndex\)/, '按组粒度重排');
-    assert.match(panel, /dataset\.rphSortable/, '容器防重复绑定');
+    // 旧双轨接线不得回来：▲▼ 相邻交换、面板自建 Sortable、视口判断。
+    assert.doesNotMatch(panel, /movePresetWithinGroup|new Sortable\(|matchMedia\(|dataset\.rphSortable/, '旧 ▲▼/Sortable/视口双轨缺席');
+    assert.doesNotMatch(panel, /^import Sortable from /m, '面板不再直接依赖 Sortable');
+    // 模式入口与退出：顶栏 ⇅ 进入（退出分组删除模式并全部分组展开），完成退出。
+    assert.match(panel, /enterPresetSortMode/, '排序模式入口');
+    assert.match(panel, /@click="presetSortMode = false"/, '顶栏「完成」退出排序模式');
+    assert.match(panel, /openGroupIds\.value = new Set\(presetGroupsView\.value\.map\(group => group\.id\)\)/, '进入排序模式全部分组展开');
+    assert.match(panel, /if \(presetSortMode\.value\) return;/, '排序模式锁定手风琴');
+    // 拖拽引擎：每分组一个容器绑定，提交按组粒度。
+    assert.match(panel, /createPointerListSortable\(\{/, '指针拖拽引擎接线');
+    assert.match(panel, /onReorder: \(fromPos, toPos\) => reorderPresetInGroup\(group\.id, fromPos, toPos\)/, '按组粒度重排');
+    assert.match(panel, /document\.getElementById\('preset-items-' \+ group\.id\)/, '按容器 id 绑定');
 });
 
-test('regex/worldinfo flat-list sorting aligns with the presets pattern (2026-12-09)', async () => {
-    // 2026-12-06 预设组内排序的重写推广到正则/世界书扁平列表：移动端 ▲▼ 相邻
-    // 交换（触屏拖拽与滚动冲突且难以发现），拖拽仅桌面 ≥640px 初始化并防重复
-    // 绑定；同时三个列表页顶栏新建按钮取消蓝色高亮，统一为预设页的中性
-    // settings-icon-button（蓝色 settings-create-button 仅保留预设组内新建）。
+test('regex keeps the ▲▼/handle pattern; world-info joins the sort mode (2026-12-31)', async () => {
+    // 2026-12-09 的对齐测试分裂：正则面板维持原样（▲▼ 移动端 + 桌面把手，
+    // flat-list-sortable 绑定）；世界书与预设一起进入显式排序模式（条目列表
+    // 重设计 A）——▲▼ 与桌面把手全部拆除，排序统一走 pointer-list-sortable。
     const regexPanel = await read('src/components/views/RegexPanel.vue');
     const worldPanel = await read('src/components/views/WorldInfoPanel.vue');
 
+    // 正则：2026-12-09 模式原样保留。
     for (const [tpl, move, listRef] of [
-        [regexPanel, 'moveRegexScript', 'regexScripts'],
-        [worldPanel, 'moveWorldInfoEntry', 'worldInfo']
+        [regexPanel, 'moveRegexScript', 'regexScripts']
     ]) {
         assert.ok(tpl.includes(`@click.stop="${move}(index, -1)"`), '上移按钮接线');
         assert.ok(tpl.includes(`@click.stop="${move}(index, 1)"`), '下移按钮接线');
@@ -235,6 +244,16 @@ test('regex/worldinfo flat-list sorting aligns with the presets pattern (2026-12
         assert.ok(tpl.includes(`:disabled="index === ${listRef}.length - 1"`), '末条禁用下移');
         assert.ok(tpl.includes('cursor-move hidden md:block'), '拖拽把手仅桌面显示');
     }
+
+    // 世界书：▲▼/把手/management 卡片接线全部拆除，改排序模式 + 共享行组件。
+    assert.doesNotMatch(worldPanel, /moveWorldInfoEntry|cursor-move|management-item-card|item-action-button/, '旧条目卡接线与 ▲▼ 缺席');
+    assert.match(worldPanel, /worldInfoSortMode/, '排序模式状态');
+    assert.match(worldPanel, /@click="worldInfoSortMode = false"/, '顶栏「完成」退出排序模式');
+    assert.match(worldPanel, /createPointerListSortable\(\{/, '指针拖拽引擎接线');
+    assert.match(worldPanel, /id="worldinfo-list"/, '列表容器 id 保留');
+    assert.match(worldPanel, /EntryListRow from "\.\.\/common\/EntryListRow\.vue"/, '共享行组件（与预设同款）');
+    // app.mjs：仅正则保留移动函数与扁平绑定。
+    assert.ok(!app.includes('moveWorldInfoEntry'), '世界书 ▲▼ 移动函数已拆除');
 
     // 扁平列表的拖拽接线住在 flat-list-sortable.mjs（2026-12-20 从 app.mjs 搬出，
     // 同时修掉「正则页首访不绑定」）：桌面-only 守卫 + 防重复绑定在模块里，app.mjs
@@ -254,8 +273,7 @@ test('regex/worldinfo flat-list sorting aligns with the presets pattern (2026-12
     assert.doesNotMatch(flatSortable, /nextTick|getElementById/, '一次性取元素的写法不得回来');
     assert.match(app, /const moveFlatListItem = \(list, index, delta\) => \{/, '扁平列表相邻交换');
     assert.ok(app.includes('const moveRegexScript = (index, delta) => moveFlatListItem(regexScripts, index, delta);'), '正则移动函数');
-    assert.ok(app.includes('const moveWorldInfoEntry = (index, delta) => moveFlatListItem(worldInfo, index, delta);'), '世界书移动函数');
-    assert.ok(app.includes('moveRegexScript,') && app.includes('moveWorldInfoEntry,'), '两个移动函数暴露给模板');
+    assert.ok(app.includes('moveRegexScript,'), '正则移动函数暴露给模板');
 
     // 顶栏新建按钮对齐预设页（中性图标块）
     for (const [tpl, title] of [

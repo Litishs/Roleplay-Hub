@@ -1494,6 +1494,21 @@
             border-top: 1px solid #edf0f4;
         }
 
+        /* Entry-list sort mode (entry-list redesign A, 2026-12-31): while a
+           pointer drag is active the dragged row floats above its siblings —
+           pointer-list-sortable.mjs adds/removes the class; transforms and
+           the settle transition are inline styles from the same module. */
+        .entry-sort-row--lift {
+            position: relative;
+            z-index: 5;
+            background: #fff;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
+        }
+        [data-theme='dark'] .entry-sort-row--lift {
+            background: var(--d-surface-2);
+        }
+
         .settings-panel-content {
             min-width: 0;
         }

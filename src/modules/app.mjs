@@ -1900,10 +1900,9 @@ const __app = createApp({
             isNovelLoading.value = false;
         };
 
-        // Mobile adjacent-swap sorting for the flat regex / world-info lists
-        // (same 2026-12-06 decision as presets): phones get explicit ▲▼
-        // buttons on each card; desktop drag is bound by the view watcher
-        // through flat-list-sortable.mjs.
+        // Mobile adjacent-swap sorting for the flat regex list (2026-12-06
+        // pattern; worldinfo left it for the explicit sort mode, entry-list
+        // redesign A 2026-12-31 — see WorldInfoPanel.vue).
         const moveFlatListItem = (list, index, delta) => {
             const target = index + delta;
             if (!list?.value || target < 0 || target >= list.value.length) return;
@@ -1912,7 +1911,6 @@ const __app = createApp({
             list.value = next;
         };
         const moveRegexScript = (index, delta) => moveFlatListItem(regexScripts, index, delta);
-        const moveWorldInfoEntry = (index, delta) => moveFlatListItem(worldInfo, index, delta);
 
         // Keep the conversation entry fresh when the open chat changes shape
         // (new message appended, character switched, history replaced).
@@ -1947,12 +1945,10 @@ const __app = createApp({
                 isNovelLoading.value = true;
                 novelUrl.value = `./novel/index.html?t=${Date.now()}`;
             } else {
-                // presets 不再在此接线（2026-12-06）：分组视图的条目排序由
-                // PresetsPanel 自行按分组容器初始化（移动端 ▲▼ / 桌面拖拽），
-                // 旧的扁平列表绑定会把整分组当条目拖、并错改其它组的顺序。
+                // 仅正则保留扁平列表桌面拖拽；worldinfo/presets 走各面板的
+                // 显式排序模式（条目列表重设计 A，2026-12-31）。
                 const sortable = {
-                    regex: ['regex-list', regexScripts],
-                    worldinfo: ['worldinfo-list', worldInfo]
+                    regex: ['regex-list', regexScripts]
                 }[newView];
                 if (sortable) bindFlatListSortable({ elementId: sortable[0], items: sortable[1], save: saveData });
             }
@@ -8820,7 +8816,6 @@ const __app = createApp({
 
             // World Info Methods
             importWorldInfo,
-            moveWorldInfoEntry,
             createWorldInfo: () => {
                 editingWorldInfo.id = undefined;
                 editingWorldInfo.data = {

@@ -43,8 +43,11 @@ test('the three libraries are imported where they are used', async () => {
     const renderer = await read('../src/composables/useTemplateRenderer.mjs');
     assert.match(renderer, /^import \{ marked \} from 'marked';$/m);
     assert.match(renderer, /^import DOMPurify from 'dompurify';$/m);
+    // PresetsPanel dropped its direct Sortable import with the entry-list
+    // redesign A (2026-12-31): sort mode drags through
+    // pointer-list-sortable.mjs, so flat-list-sortable is the only importer.
     const panel = await read('../src/components/views/PresetsPanel.vue');
-    assert.match(panel, /^import Sortable from "sortablejs";$/m);
+    assert.doesNotMatch(panel, /^import Sortable from /m, 'PresetsPanel no longer imports Sortable directly');
 });
 
 test('no source file reads them as a page global', async () => {

@@ -6,17 +6,32 @@
                             <use href="#icon-book"></use>
                         </svg>
                     </template>
-                    <button @click="openExportModal('worldinfo')" class="settings-icon-button" title="导出">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor"><use href="#icon-export"></use></svg>
-                    </button>
-                    <label class="settings-icon-button cursor-pointer" title="导入">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-import"></use></svg>
-                        <input type="file" accept=".json" @change="importWorldInfo" class="hidden">
-                    </label>
-                    <button @click="createWorldInfo" class="settings-icon-button" title="新建条目">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-                        </svg>
+                    <template v-if="!worldInfoSortMode">
+                        <!-- Sort mode (entry-list redesign A, 2026-12-31): an explicit
+                             mode replaces the ▲▼ buttons + desktop drag handle —
+                             see pointer-list-sortable.mjs for the intent split. -->
+                        <button v-if="worldInfo.length > 1" @click="worldInfoSortMode = true" class="settings-icon-button" title="调整顺序">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m3 16 4 4 4-4M7 20V4"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 8-4-4-4 4M17 4v16"></path>
+                            </svg>
+                        </button>
+                        <button @click="openExportModal('worldinfo')" class="settings-icon-button" title="导出">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor"><use href="#icon-export"></use></svg>
+                        </button>
+                        <label class="settings-icon-button cursor-pointer" title="导入">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-import"></use></svg>
+                            <input type="file" accept=".json" @change="importWorldInfo" class="hidden">
+                        </label>
+                        <button @click="createWorldInfo" class="settings-icon-button" title="新建条目">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                            </svg>
+                        </button>
+                    </template>
+                    <button v-else type="button" @click="worldInfoSortMode = false"
+                        class="inline-flex items-center rounded-xl bg-primary-600 text-white text-sm font-bold px-4 min-h-[36px] active:scale-95 transition-transform">
+                        完成
                     </button>
                 </settings-page-header>
                 <!-- Activation Settings -->
@@ -91,76 +106,33 @@
                     </div>
                 </div>
 
-                <div id="worldinfo-list" class="space-y-4">
-                    <div v-if="worldInfo.length === 0"
-                        class="flex flex-col items-center justify-center py-12 text-gray-400">
-                        <svg class="w-12 h-12 mb-3 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
-                                d="M12 6.25v13m0-13C10.83 5.48 9.25 5 7.5 5S4.17 5.48 3 6.25v13C4.17 18.48 5.75 18 7.5 18s3.33.48 4.5 1.25m0-13C13.17 5.48 14.75 5 16.5 5s4.25.48 6 1.25v13c-1.75-.77-3.33-1.25-6-1.25s-4.25.48-6 1.25"></path>
-                        </svg>
-                        <p class="text-sm font-medium">暂无世界书条目</p>
-                        <p class="mt-1 text-xs">点击右上角「新建条目」创建，或通过导出面板导入。</p>
-                    </div>
-                    <div v-for="(entry, index) in worldInfo" :key="(entry.comment || '') + '_' + index"
-                        class="management-item-card bg-white p-4 rounded-xl border border-gray-200 shadow-sm hover:shadow-md transition-all flex justify-between items-center">
-                        <div class="management-item-name flex-1 min-w-0 mr-4 flex items-center">
-                            <!-- 移动端排序：▲ 独占名称行首（拖拽在触屏上与滚动冲突，
-                                 2026-12-06 真机反馈；▼ 落在控件行首），桌面 ≥640px 保留拖拽把手 -->
-                            <button type="button" @click.stop="moveWorldInfoEntry(index, -1)" :disabled="index === 0"
-                                class="hit-expand [--hit-out:-4px] mr-1 flex-shrink-0 p-0.5 text-gray-400 hover:text-primary-600 active:text-primary-700 disabled:opacity-30 md:hidden" title="上移">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"></path>
-                                </svg>
-                            </button>
-                            <div class="cursor-move hidden md:block text-gray-400 mr-3 hover:text-gray-600" title="拖动排序">
-                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M4 8h16M4 16h16"></path>
-                                </svg>
-                            </div>
-                            <div class="min-w-0">
-                                <div class="flex items-center">
-                                    <h3 class="font-bold text-gray-800 truncate">{{ entry.comment || '未命名条目' }}</h3>
-                                    <span class="hidden md:inline-flex ml-2 text-[10px] px-2 py-0.5 rounded-full border flex-shrink-0"
-                                        :class="entry.scope === 'global' ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-yellow-50 text-yellow-700 border-yellow-200'">
-                                        {{ entry.scope === 'global' ? '全局' : '绑定' }}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="management-item-controls flex items-center space-x-4 flex-shrink-0">
-                            <!-- ▼ 与 ▲ 上下对齐，同在卡片左缘（mr-auto 在右对齐的
-                                 控件行里把它钉回左缘，其余控件靠右） -->
-                            <button type="button" @click.stop="moveWorldInfoEntry(index, 1)" :disabled="index === worldInfo.length - 1"
-                                class="hit-expand [--hit-out:-4px] mr-auto flex-shrink-0 p-0.5 text-gray-400 hover:text-primary-600 active:text-primary-700 disabled:opacity-30 md:hidden" title="下移">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                                </svg>
-                            </button>
-                            <label class="relative inline-flex items-center cursor-pointer">
-                                <input type="checkbox" :checked="entry.enabled"
-                                    @change="setWorldInfoEnabled(entry, $event.target.checked, $event)" class="settings-toggle-input sr-only">
-                                <div class="settings-toggle"></div>
-                            </label>
-                            <div class="flex space-x-2 border-l border-gray-200 pl-4">
-                                <button @click="editWorldInfo(index)"
-                                    class="item-action-button item-action-button--edit"
-                                    title="编辑">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor"><use href="#icon-edit"></use></svg>
-                                </button>
-                                <button @click="deleteWorldInfo(index)"
-                                    class="item-action-button item-action-button--delete"
-                                    title="删除">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
-                                        </path>
-                                    </svg>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+                <div v-if="worldInfo.length === 0"
+                    class="flex flex-col items-center justify-center py-12 text-gray-400">
+                    <svg class="w-12 h-12 mb-3 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                            d="M12 6.25v13m0-13C10.83 5.48 9.25 5 7.5 5S4.17 5.48 3 6.25v13C4.17 18.48 5.75 18 7.5 18s3.33.48 4.5 1.25m0-13C13.17 5.48 14.75 5 16.5 5s4.25.48 6 1.25v13c-1.75-.77-3.33-1.25-6-1.25s-4.25.48-6 1.25"></path>
+                    </svg>
+                    <p class="text-sm font-medium">暂无世界书条目</p>
+                    <p class="mt-1 text-xs">点击右上角「新建条目」创建，或通过导出面板导入。</p>
                 </div>
+                <template v-else>
+                    <p v-if="worldInfoSortMode" class="px-1 pb-2 text-[11px] text-gray-400">
+                        按住左侧握把拖动调整顺序，靠近上下边缘自动滚动</p>
+                    <!-- One continuous surface (storage-page row pattern): rows separate
+                         by padding only, no per-card chrome or in-block borders. -->
+                    <div id="worldinfo-list" class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+                        <entry-list-row v-for="(entry, index) in worldInfo" :key="(entry.comment || '') + '_' + index"
+                            :name="entry.comment || '未命名条目'"
+                            :meta="worldInfoEntryMeta(entry)"
+                            :chip-label="entry.scope === 'global' ? '全局' : '绑定'"
+                            :chip-tone="entry.scope === 'global' ? 'purple' : 'amber'"
+                            :enabled="entry.enabled"
+                            :sort-mode="worldInfoSortMode"
+                            :order-number="index + 1"
+                            @open="editWorldInfo(index)"
+                            @toggle="setWorldInfoEnabled(entry, $event.target.checked, $event)" />
+                    </div>
+                </template>
             </div>
 
         <!-- Modals -->
@@ -374,6 +346,11 @@
                 <!-- Footer -->
                 <div
                     class="p-4 md:p-5 border-t border-gray-100 flex justify-end space-x-3 bg-gray-50/80 backdrop-blur-sm flex-shrink-0 wi-footer">
+                    <!-- Rows no longer carry a delete button (entry-list redesign A):
+                         the editor owns delete. Close first so the global confirm
+                         dialog is never stacked under this modal. -->
+                    <button v-if="editingWorldInfo.id !== undefined" type="button" @click="deleteEditingWorldInfo"
+                        class="mr-auto text-sm font-bold text-red-600 px-3 py-2 hit-expand [--hit-out:-4px]">删除条目</button>
                     <button @click="showWorldInfoEditor = false"
                             class="modal-secondary-button">取消</button>
                     <button @click="saveWorldInfo"
@@ -391,9 +368,12 @@
 </template>
 
 <script>
-import { inject, computed, toValue } from "vue";
+import { inject, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
+import EntryListRow from "../common/EntryListRow.vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
+import { createPointerListSortable } from "../../modules/pointer-list-sortable.mjs";
+import { motionDuration } from "../../modules/motion-preference.mjs";
 import NoMemoryNeededModal from "../worldinfo/NoMemoryNeededModal.vue";
 import ChatImportConfirmModal from "../worldinfo/ChatImportConfirmModal.vue";
 import ImportPreviewModal from "../worldinfo/ImportPreviewModal.vue";
@@ -412,6 +392,7 @@ import CharacterExportModal from "../worldinfo/CharacterExportModal.vue";
 export default {
   components: {
     SettingsPageHeader,
+    EntryListRow,
     CustomSelect,
     NoMemoryNeededModal,
     ChatImportConfirmModal,
@@ -427,7 +408,62 @@ export default {
   },
   setup() {
     const ctx = inject("appContext");
-    return { ...(ctx || {}) };
+    const app = ctx || {};
+
+    // —— Sort mode (entry-list redesign A, 2026-12-31) ——
+    // Replaces both legacy reorder paths (▲▼ buttons + desktop-only Sortable
+    // drag). The mode splits drag from scroll intent; the drag engine lives in
+    // pointer-list-sortable.mjs. Rebinding keys off the view too: the panel
+    // stays mounted while hidden, and a v-if re-mount gives the container a
+    // fresh DOM node that the old binder must not hold on to.
+    const worldInfoSortMode = ref(false);
+    /** @type {{ destroy: () => void } | null} */
+    let worldInfoSorter = null;
+    const bindWorldInfoSorter = () => {
+      const container = document.getElementById('worldinfo-list');
+      if (!container) return;
+      worldInfoSorter = createPointerListSortable({
+        container,
+        animationMs: motionDuration(180),
+        onReorder: (from, to) => {
+          const next = [...app.worldInfo.value];
+          const [moved] = next.splice(from, 1);
+          next.splice(to, 0, moved);
+          app.worldInfo.value = next;
+          app.saveData?.();
+        }
+      });
+    };
+    watch([worldInfoSortMode, () => app.currentView?.value], ([on, view]) => {
+      if (worldInfoSorter) { worldInfoSorter.destroy(); worldInfoSorter = null; }
+      if (on && view === 'worldinfo') nextTick(bindWorldInfoSorter);
+    });
+    onBeforeUnmount(() => {
+      if (worldInfoSorter) worldInfoSorter.destroy();
+      worldInfoSorter = null;
+    });
+
+    const worldInfoEntryMeta = (entry) => {
+      if (!entry) return '';
+      if (entry.constant) return '常驻条目，无需关键词';
+      const keys = Array.isArray(entry.keys) ? entry.keys.filter(Boolean) : [];
+      return keys.length ? keys.join('、') : '无关键词';
+    };
+
+    // Modal delete: close the editor first so the recycle-bin confirm never
+    // opens beneath this modal; deleteWorldInfo re-confirms on its own.
+    const deleteEditingWorldInfo = () => {
+      const id = app.editingWorldInfo?.id;
+      app.showWorldInfoEditor.value = false;
+      if (typeof id === 'number') app.deleteWorldInfo?.(id);
+    };
+
+    return {
+      ...app,
+      worldInfoSortMode,
+      worldInfoEntryMeta,
+      deleteEditingWorldInfo
+    };
   }
 };
 </script>
