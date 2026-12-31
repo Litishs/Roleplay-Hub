@@ -201,28 +201,42 @@ test('per-preset importPresets stays removed (dead path after export-modal rewor
 });
 
 
-test('in-group item sorting is an explicit sort mode (entry-list redesign A, 2026-12-31)', () => {
+test('per-group sort entry lives in each group body (entry-list redesign A R2, 2026-12-31)', () => {
     // The 2026-12-06 dual path (mobile ▲▼ adjacent swap + desktop-only
-    // per-group Sortable) is replaced by one explicit mode behind a header
-    // toggle: the mode separates the drag intent from the scroll intent,
-    // which is what actually conflicted on touch. One engine drives mouse
-    // and touch alike (pointer-list-sortable.mjs).
+    // per-group Sortable) is replaced by one explicit mode. R2 moves the
+    // entry into every group body: a single top-bar toggle was ambiguous
+    // with multiple groups (it read as "sorts the first group", unrelated
+    // to the enabled one). Each group's action row now carries its own sort
+    // key next to an icon-only create button; sorting acts on that group
+    // only. The engine is pointer-list-sortable.mjs (mouse + touch alike).
     assert.ok(!app.includes("presets: ['presets-list'"), 'app.mjs 不再为预设绑旧扁平列表 Sortable');
     assert.ok(!app.includes("worldinfo: ['worldinfo-list'"), 'worldinfo 也不再走 flat-list-sortable（排序模式自理）');
-    assert.ok(app.includes("regex: ['regex-list', regexScripts]"), '正则保留扁平容器接线（行为对齐见下个测试）');
+    assert.ok(app.includes("regex: ['regex-list', regexScripts]"), '正则保留扁平容器接线');
     assert.match(panel, /:id="'preset-items-' \+ group\.id"/, '每分组可排序容器');
     // 旧双轨接线不得回来：▲▼ 相邻交换、面板自建 Sortable、视口判断。
     assert.doesNotMatch(panel, /movePresetWithinGroup|new Sortable\(|matchMedia\(|dataset\.rphSortable/, '旧 ▲▼/Sortable/视口双轨缺席');
     assert.doesNotMatch(panel, /^import Sortable from /m, '面板不再直接依赖 Sortable');
-    // 模式入口与退出：顶栏 ⇅ 进入（退出分组删除模式并全部分组展开），完成退出。
-    assert.match(panel, /enterPresetSortMode/, '排序模式入口');
-    assert.match(panel, /@click="presetSortMode = false"/, '顶栏「完成」退出排序模式');
-    assert.match(panel, /openGroupIds\.value = new Set\(presetGroupsView\.value\.map\(group => group\.id\)\)/, '进入排序模式全部分组展开');
-    assert.match(panel, /if \(presetSortMode\.value\) return;/, '排序模式锁定手风琴');
-    // 拖拽引擎：每分组一个容器绑定，提交按组粒度。
+    // 顶栏全局排序入口拆除（R2）。
+    assert.ok(!panel.includes('hasSortablePresetItems'), '顶栏排序守卫已移除');
+    assert.ok(!panel.includes('title="调整顺序"'), '顶栏排序按钮 title 缺席');
+    // 组体动作行：排序键 + 纯图标新建，右对齐并肩；单条目组无排序键。
+    assert.match(panel, /@click="enterPresetSortMode\(group\.id\)"/, '组体排序入口传组 id');
+    assert.match(panel, /title="调整本组顺序"/, '组体排序按钮 title');
+    assert.match(panel, /v-if="group\.presets\.length > 1"/, '单条目组不显示排序键');
+    assert.match(panel, /justify-end gap-2 mb-3/, '动作行右对齐');
+    assert.match(panel, /settings-create-button inline-flex items-center p-2\.5/, '新建预设纯图标（蓝色 accent 保留）');
+    assert.ok(!/在该分组新建预设">\s*<svg[\s\S]*?<\/svg>\s*新建预设\s*<\/button>/.test(panel), '新建按钮无文字残留');
+    // 排序模式按组作用；「完成」退出；手风琴全程锁定。
+    assert.match(panel, /:sort-mode="presetSortGroupId === group\.id"/, '排序态只作用于所在组');
+    assert.match(panel, /@click="presetSortGroupId = null"/, '顶栏「完成」退出排序模式');
+    assert.match(panel, /if \(presetSortGroupId\.value\) return;/, '排序模式锁定手风琴');
+    // 组头右侧三态：排序模式既无组级开关也无删除选择圈（旧 v-if/v-else 配对
+    // 让排序模式落进选择圈分支，组头出现无意义的可点圆圈）。
+    assert.match(panel, /v-else-if="groupDeleteMode"/, '选择圈只在删除分组模式渲染');
+    // 拖拽引擎只绑定激活组容器，提交按组粒度。
     assert.match(panel, /createPointerListSortable\(\{/, '指针拖拽引擎接线');
-    assert.match(panel, /onReorder: \(fromPos, toPos\) => reorderPresetInGroup\(group\.id, fromPos, toPos\)/, '按组粒度重排');
-    assert.match(panel, /document\.getElementById\('preset-items-' \+ group\.id\)/, '按容器 id 绑定');
+    assert.match(panel, /onReorder: \(fromPos, toPos\) => reorderPresetInGroup\(groupId, fromPos, toPos\)/, '按组粒度重排');
+    assert.match(panel, /const container = document\.getElementById\('preset-items-' \+ groupId\);/, '只绑定激活组容器');
 });
 
 test('regex keeps the ▲▼/handle pattern; world-info joins the sort mode (2026-12-31)', async () => {

@@ -6,16 +6,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
                         </svg>
                     </template>
-                    <template v-if="!presetSortMode">
-                        <!-- Sort mode (entry-list redesign A, 2026-12-31): an explicit
-                             mode replaces the ▲▼ buttons + desktop Sortable drag —
-                             see pointer-list-sortable.mjs for the intent split. -->
-                        <button v-if="hasSortablePresetItems" @click="enterPresetSortMode" class="settings-icon-button" title="调整顺序">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m3 16 4 4 4-4M7 20V4"></path>
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 8-4-4-4 4M17 4v16"></path>
-                            </svg>
-                        </button>
+                    <template v-if="!presetSortActive">
                         <button @click="showPresetExportModal = true" class="settings-icon-button" title="导出预设">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor"><use href="#icon-export"></use></svg>
                         </button>
@@ -48,14 +39,14 @@
                             </button>
                         </template>
                     </template>
-                    <button v-else type="button" @click="presetSortMode = false"
+                    <button v-else type="button" @click="presetSortGroupId = null"
                         class="inline-flex items-center rounded-xl bg-primary-600 text-white text-sm font-bold px-4 min-h-[36px] active:scale-95 transition-transform">
                         完成
                     </button>
                 </settings-page-header>
 
                 <div id="presets-list" class="space-y-4">
-                    <p v-if="presetSortMode" class="px-1 pb-2 text-[11px] text-gray-400">
+                    <p v-if="presetSortActive" class="px-1 pb-2 text-[11px] text-gray-400">
                         按住条目左侧握把拖动调整顺序（组内），靠近上下边缘自动滚动</p>
                     <div v-if="presetGroupsView.length === 0"
                         class="flex flex-col items-center justify-center py-12 text-gray-400">
@@ -78,7 +69,7 @@
                             @click="groupDeleteMode ? toggleGroupDeleteSelection(group) : toggleGroup(group.id)"
                             class="settings-accordion-trigger"
                             :aria-expanded="isGroupOpen(group.id)"
-                            :aria-disabled="presetSortMode || undefined"
+                            :aria-disabled="presetSortActive || undefined"
                             :aria-controls="'preset-group-panel-' + group.id">
                             <span class="settings-accordion-icon settings-accordion-avatar">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -98,14 +89,17 @@
                             <span class="settings-accordion-summary">
                                 <!-- 删除模式下选择圈自己接管点击（带扩热区）；普通模式
                                      开关阻止冒泡以免连带展开/收起手风琴 -->
-                                <label v-if="!groupDeleteMode && !presetSortMode" @click.stop
+                                <!-- 组头右侧三态（2026-12-31 R2）：普通=组级开关；删除模式
+                                     =选择圈；排序模式=什么都不放（旧 v-if/v-else 配对让排序
+                                     模式落进选择圈分支，组头出现无意义的可点圆圈）。 -->
+                                <label v-if="!groupDeleteMode && !presetSortActive" @click.stop
                                     class="relative inline-flex items-center cursor-pointer" title="启用/关闭该分组（同一时间仅启用一个分组）">
                                     <input type="checkbox" class="settings-toggle-input sr-only"
                                         :checked="group.enabled"
                                         @change="setActivePresetGroup(group.id)">
                                     <div class="settings-toggle"></div>
                                 </label>
-                                <span v-else @click.stop="toggleGroupDeleteSelection(group)"
+                                <span v-else-if="groupDeleteMode" @click.stop="toggleGroupDeleteSelection(group)"
                                     class="hit-expand [--hit-out:-6px] w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 cursor-pointer"
                                     :class="group.builtin ? 'border-gray-300 opacity-40' : (selectedDeleteGroupIds.has(group.id) ? 'bg-red-500 border-red-500' : 'border-gray-400')"
                                     :title="group.builtin ? '默认预设组不可删除' : '点击选择'"
@@ -129,14 +123,25 @@
                             :aria-hidden="!isGroupOpen(group.id)" :inert="!isGroupOpen(group.id)">
                             <div class="settings-collapse__inner">
                                 <div class="settings-collapse__content settings-panel-body">
-                                    <!-- 组内新建条目（蓝色） -->
-                                    <button v-if="!groupDeleteMode && !presetSortMode" @click="createPreset(group.id)"
-                                        class="settings-create-button inline-flex items-center gap-1 text-sm px-3 py-2 mb-3" title="在该分组新建预设">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-                                        </svg>
-                                        新建预设
-                                    </button>
+                                    <!-- 组体动作行（2026-12-31 R2）：排序入口下沉到每组——顶栏
+                                         全局排序在多组下有歧义（落点像第一组、与启用状态无关）；
+                                         新建预设纯图标化右移，两者并肩右对齐。单条目组没有可
+                                         调的顺序，不显示排序键；排序模式中整行隐藏。 -->
+                                    <div v-if="!groupDeleteMode && !presetSortActive" class="flex items-center justify-end gap-2 mb-3">
+                                        <button v-if="group.presets.length > 1" type="button" @click="enterPresetSortMode(group.id)"
+                                            class="settings-icon-button" title="调整本组顺序">
+                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m3 16 4 4 4-4M7 20V4"></path>
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 8-4-4-4 4M17 4v16"></path>
+                                            </svg>
+                                        </button>
+                                        <button type="button" @click="createPreset(group.id)"
+                                            class="settings-create-button inline-flex items-center p-2.5" title="在该分组新建预设">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                                            </svg>
+                                        </button>
+                                    </div>
                                     <p v-if="group.presets.length === 0" class="text-xs text-gray-400 py-2">
                                         该分组暂无预设
                                     </p>
@@ -150,7 +155,7 @@
                                             :chip-label="getPresetRoleDisplayLabel(item.preset)"
                                             :chip-tone="presetRoleTone(item.preset.role)"
                                             :enabled="item.preset.enabled"
-                                            :sort-mode="presetSortMode"
+                                            :sort-mode="presetSortGroupId === group.id"
                                             :order-number="index + 1"
                                             @open="editPreset(item.index)"
                                             @toggle="item.preset.enabled = $event.target.checked" />
@@ -245,9 +250,10 @@ export default {
     const openGroupIds = ref(new Set());
     const isGroupOpen = (id) => openGroupIds.value.has(id);
     const toggleGroup = (id) => {
-      // Sort mode locks the accordion: every group is expanded so all rows are
-      // reachable, and a collapse mid-sort would orphan the drag binding.
-      if (presetSortMode.value) return;
+      // Sort mode locks the accordion: the sorted group must stay expanded
+      // (a collapse mid-sort would orphan the drag binding), and no other
+      // group should fold or unfold while the mode is active.
+      if (presetSortGroupId.value) return;
       const next = new Set(openGroupIds.value);
       if (next.has(id)) next.delete(id); else next.add(id);
       openGroupIds.value = next;
@@ -308,11 +314,13 @@ export default {
       exitGroupDeleteMode();
     };
 
-    // —— 组内条目排序（entry-list redesign A，2026-12-31）——
-    // 旧双轨（移动端 ▲▼ 相邻交换 + 桌面 ≥640px 每组 Sortable）被显式排序
-    // 模式取代：模式的把拖拽意图与滚动意图分开（2026-12-06 触屏冲突的根因），
-    // 拖拽引擎在 pointer-list-sortable.mjs。进入模式时全部展开分组并锁定手风琴。
-    const presetSortMode = ref(false);
+    // —— 组内条目排序（entry-list redesign A，2026-12-31；R2 按组入口）——
+    // 旧双轨（移动端 ▲▼ + 桌面 Sortable）被显式排序模式取代：模式把拖拽与
+    // 滚动的意图分开（2026-12-06 触屏冲突的根因），引擎在
+    // pointer-list-sortable.mjs。入口是每组体动作行里的排序键（顶栏全局
+    // 排序在多组下有歧义），一次只排序一个分组。
+    const presetSortGroupId = ref(null);
+    const presetSortActive = computed(() => presetSortGroupId.value !== null);
     /** @type {{ destroy: () => void }[]} */
     let presetSorters = [];
     const destroyPresetSorters = () => {
@@ -320,30 +328,31 @@ export default {
       presetSorters = [];
     };
     const bindPresetSorters = () => {
-      presetGroupsView.value.forEach(group => {
-        const container = document.getElementById('preset-items-' + group.id);
-        if (!container) return;
-        presetSorters.push(createPointerListSortable({
-          container,
-          animationMs: motionDuration(180),
-          onReorder: (fromPos, toPos) => reorderPresetInGroup(group.id, fromPos, toPos)
-        }));
-      });
+      const groupId = presetSortGroupId.value;
+      if (!groupId) return;
+      const container = document.getElementById('preset-items-' + groupId);
+      if (!container) return;
+      presetSorters.push(createPointerListSortable({
+        container,
+        animationMs: motionDuration(180),
+        onReorder: (fromPos, toPos) => reorderPresetInGroup(groupId, fromPos, toPos)
+      }));
     };
-    const hasSortablePresetItems = computed(() =>
-      presetGroupsView.value.some(group => group.presets.length > 1));
-    const enterPresetSortMode = () => {
+    const enterPresetSortMode = (groupId) => {
       exitGroupDeleteMode();
-      // Expand every group so all rows are reachable; the accordion is locked
+      // The button lives in the group's expanded body, so the group is open;
+      // mark it anyway in case the state drifts. The accordion stays locked
       // (toggleGroup guard) until the mode ends.
-      openGroupIds.value = new Set(presetGroupsView.value.map(group => group.id));
-      presetSortMode.value = true;
+      const next = new Set(openGroupIds.value);
+      next.add(groupId);
+      openGroupIds.value = next;
+      presetSortGroupId.value = groupId;
     };
     // Rebinding keys off the view too: the panel stays mounted while hidden,
     // and a v-if re-mount gives each container a fresh DOM node.
-    watch([presetSortMode, () => app.currentView?.value], ([on, view]) => {
+    watch([presetSortGroupId, () => app.currentView?.value], ([groupId, view]) => {
       destroyPresetSorters();
-      if (on && view === 'presets') nextTick(bindPresetSorters);
+      if (groupId && view === 'presets') nextTick(bindPresetSorters);
     });
     onBeforeUnmount(destroyPresetSorters);
 
@@ -396,9 +405,9 @@ export default {
       exitGroupDeleteMode,
       toggleGroupDeleteSelection,
       confirmGroupDelete,
-      presetSortMode,
+      presetSortGroupId,
+      presetSortActive,
       enterPresetSortMode,
-      hasSortablePresetItems,
       presetRoleTone,
       showPresetExportModal,
       showCreateGroupModal,
