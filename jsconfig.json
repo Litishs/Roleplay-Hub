@@ -29,7 +29,6 @@
     },
     "include": [
         "src/types/globals.d.ts",
-        "src/types/sortablejs.d.ts",
         "src/modules/active-tools-definitions.mjs",
         "src/modules/active-tools-format.mjs",
         "src/modules/active-tools-ui.mjs",
@@ -45,8 +44,6 @@
         "src/modules/regex-normalize.mjs",
         "src/modules/chat-serialize.mjs",
         "src/modules/motion-preference.mjs",
-        "src/modules/when-element-appears.mjs",
-        "src/modules/flat-list-sortable.mjs",
         "src/modules/pointer-list-sortable.mjs",
         "src/modules/cache-adaptive-tier.mjs",
         "src/modules/memory-detail-levels.mjs",

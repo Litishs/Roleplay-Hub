@@ -211,7 +211,7 @@ test('per-group sort entry lives in each group body (entry-list redesign A R2, 2
     // only. The engine is pointer-list-sortable.mjs (mouse + touch alike).
     assert.ok(!app.includes("presets: ['presets-list'"), 'app.mjs 不再为预设绑旧扁平列表 Sortable');
     assert.ok(!app.includes("worldinfo: ['worldinfo-list'"), 'worldinfo 也不再走 flat-list-sortable（排序模式自理）');
-    assert.ok(app.includes("regex: ['regex-list', regexScripts]"), '正则保留扁平容器接线');
+    assert.ok(!app.includes("regex: ['regex-list'"), '正则也已迁走，app.mjs 不再绑任何扁平列表 Sortable');
     assert.match(panel, /:id="'preset-items-' \+ group\.id"/, '每分组可排序容器');
     // 旧双轨接线不得回来：▲▼ 相邻交换、面板自建 Sortable、视口判断。
     assert.doesNotMatch(panel, /movePresetWithinGroup|new Sortable\(|matchMedia\(|dataset\.rphSortable/, '旧 ▲▼/Sortable/视口双轨缺席');
@@ -239,55 +239,36 @@ test('per-group sort entry lives in each group body (entry-list redesign A R2, 2
     assert.match(panel, /const container = document\.getElementById\('preset-items-' \+ groupId\);/, '只绑定激活组容器');
 });
 
-test('regex keeps the ▲▼/handle pattern; world-info joins the sort mode (2026-12-31)', async () => {
-    // 2026-12-09 的对齐测试分裂：正则面板维持原样（▲▼ 移动端 + 桌面把手，
-    // flat-list-sortable 绑定）；世界书与预设一起进入显式排序模式（条目列表
-    // 重设计 A）——▲▼ 与桌面把手全部拆除，排序统一走 pointer-list-sortable。
+test('regex joins the entry-list sort mode and shares the row component (2027-01-01)', async () => {
+    // 2026-12-09 的 ▲▼/桌面把手模式在 2027-01-01 随正则条目并入条目列表重设计
+    // 而拆除：正则与世界书/预设同一套行组件（EntryListRow）与显式排序模式
+    // （pointer-list-sortable），顶栏排序键落在新建按钮左侧。
     const regexPanel = await read('src/components/views/RegexPanel.vue');
     const worldPanel = await read('src/components/views/WorldInfoPanel.vue');
 
-    // 正则：2026-12-09 模式原样保留。
-    for (const [tpl, move, listRef] of [
-        [regexPanel, 'moveRegexScript', 'regexScripts']
-    ]) {
-        assert.ok(tpl.includes(`@click.stop="${move}(index, -1)"`), '上移按钮接线');
-        assert.ok(tpl.includes(`@click.stop="${move}(index, 1)"`), '下移按钮接线');
-        assert.match(tpl, /hit-expand \[--hit-out:-4px\][^\n]*md:hidden" title="上移"/, '上移按钮移动端可见+扩热区');
-        assert.match(tpl, /hit-expand \[--hit-out:-4px\][^\n]*md:hidden" title="下移"/, '下移按钮移动端可见+扩热区');
-        assert.ok(tpl.includes(':disabled="index === 0"'), '首条禁用上移');
-        assert.ok(tpl.includes(`:disabled="index === ${listRef}.length - 1"`), '末条禁用下移');
-        assert.ok(tpl.includes('cursor-move hidden md:block'), '拖拽把手仅桌面显示');
-    }
+    // 正则：▲▼/把手/management 卡片接线全部拆除，改排序模式 + 共享行组件。
+    assert.doesNotMatch(regexPanel, /moveRegexScript|cursor-move|management-item-card|item-action-button|上移|下移/, '旧条目卡接线与 ▲▼ 缺席');
+    assert.match(regexPanel, /regexSortMode/, '排序模式状态');
+    assert.match(regexPanel, /@click="regexSortMode = false"/, '顶栏「完成」退出排序模式');
+    assert.match(regexPanel, /createPointerListSortable\(\{/, '指针拖拽引擎接线');
+    assert.match(regexPanel, /id="regex-list"/, '列表容器 id 保留');
+    assert.match(regexPanel, /EntryListRow from "\.\.\/common\/EntryListRow\.vue"/, '共享行组件（与预设同款）');
+    assert.match(regexPanel, /@open="editRegex\(index\)"/, '行点击进入编辑');
+    assert.match(regexPanel, /script\.enabled = \$event\.target\.checked/, '行内开关直写 enabled');
+    // 顶栏排序键在新建按钮左侧（维护者 2027-01-01 要求）。
+    const regexSortAt = regexPanel.indexOf('title="调整顺序"');
+    const regexCreateAt = regexPanel.indexOf('title="新建脚本"');
+    assert.ok(regexSortAt > 0 && regexCreateAt > regexSortAt, '正则排序键在新建脚本之前');
+    // 世界书：排序键同样在新建条目左侧。
+    const worldSortAt = worldPanel.indexOf('title="调整顺序"');
+    const worldCreateAt = worldPanel.indexOf('title="新建条目"');
+    assert.ok(worldSortAt > 0 && worldCreateAt > worldSortAt, '世界书排序键在新建条目之前');
 
-    // 世界书：▲▼/把手/management 卡片接线全部拆除，改排序模式 + 共享行组件。
-    assert.doesNotMatch(worldPanel, /moveWorldInfoEntry|cursor-move|management-item-card|item-action-button/, '旧条目卡接线与 ▲▼ 缺席');
-    assert.match(worldPanel, /worldInfoSortMode/, '排序模式状态');
-    assert.match(worldPanel, /@click="worldInfoSortMode = false"/, '顶栏「完成」退出排序模式');
-    assert.match(worldPanel, /createPointerListSortable\(\{/, '指针拖拽引擎接线');
-    assert.match(worldPanel, /id="worldinfo-list"/, '列表容器 id 保留');
-    assert.match(worldPanel, /EntryListRow from "\.\.\/common\/EntryListRow\.vue"/, '共享行组件（与预设同款）');
-    // app.mjs：仅正则保留移动函数与扁平绑定。
-    assert.ok(!app.includes('moveWorldInfoEntry'), '世界书 ▲▼ 移动函数已拆除');
-
-    // 扁平列表的拖拽接线住在 flat-list-sortable.mjs（2026-12-20 从 app.mjs 搬出，
-    // 同时修掉「正则页首访不绑定」）：桌面-only 守卫 + 防重复绑定在模块里，app.mjs
-    // 只在视图切换时调用它；扁平相邻交换函数留在 app.mjs 并暴露
-    // （640px 视口查询收进 utils.isDragSortViewport 单源，app.mjs 不出现 matchMedia）
-    const utils = await read('src/modules/utils.mjs');
-    const flatSortable = await read('src/modules/flat-list-sortable.mjs');
-    assert.ok(flatSortable.includes('desktopOnly = isDragSortViewport') && flatSortable.includes('if (!desktopOnly()) return;'), '拖拽仅桌面初始化');
-    assert.match(utils, /export const isDragSortViewport = \(\) => typeof window !== 'undefined' && window\.matchMedia\('\(min-width: 640px\)'\)\.matches;/, '视口查询单源在 utils');
+    // app.mjs：正则 ▲▼ 与扁平绑定全部拆除，排序由面板自理。
+    assert.ok(!app.includes('moveRegexScript'), '正则 ▲▼ 移动函数已拆除');
+    assert.ok(!app.includes('moveFlatListItem'), '扁平相邻交换函数已拆除');
+    assert.ok(!app.includes('bindFlatListSortable'), 'app.mjs 不再绑任何 Sortable 列表');
     assert.doesNotMatch(app, /matchMedia\(/, 'app.mjs 零散 matchMedia 禁令（motion 单例契约）');
-    assert.match(flatSortable, /element\.dataset\.rphSortable === '1'/, '容器防重复绑定');
-    assert.ok(app.includes('if (sortable) bindFlatListSortable({ elementId: sortable[0], items: sortable[1], save: saveData });'), '视图切换时经模块绑定');
-    // 首访修复（2026-12-20）：正则面板是异步组件，首访时代码块还没到；绑定必须等
-    // 列表进入文档，而不是在 nextTick 里取一次元素就放弃
-    assert.match(flatSortable, /^import \{ whenElementAppears \} from '\.\/when-element-appears\.mjs';$/m, '绑定等列表出现');
-    assert.match(flatSortable, /whenElementAppears\(elementId, \(element\) => \{/);
-    assert.doesNotMatch(flatSortable, /nextTick|getElementById/, '一次性取元素的写法不得回来');
-    assert.match(app, /const moveFlatListItem = \(list, index, delta\) => \{/, '扁平列表相邻交换');
-    assert.ok(app.includes('const moveRegexScript = (index, delta) => moveFlatListItem(regexScripts, index, delta);'), '正则移动函数');
-    assert.ok(app.includes('moveRegexScript,'), '正则移动函数暴露给模板');
 
     // 顶栏新建按钮对齐预设页（中性图标块）
     for (const [tpl, title] of [

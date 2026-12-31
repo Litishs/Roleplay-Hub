@@ -7,15 +7,6 @@
                         </svg>
                     </template>
                     <template v-if="!worldInfoSortMode">
-                        <!-- Sort mode (entry-list redesign A, 2026-12-31): an explicit
-                             mode replaces the ▲▼ buttons + desktop drag handle —
-                             see pointer-list-sortable.mjs for the intent split. -->
-                        <button v-if="worldInfo.length > 1" @click="worldInfoSortMode = true" class="settings-icon-button" title="调整顺序">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m3 16 4 4 4-4M7 20V4"></path>
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 8-4-4-4 4M17 4v16"></path>
-                            </svg>
-                        </button>
                         <button @click="openExportModal('worldinfo')" class="settings-icon-button" title="导出">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor"><use href="#icon-export"></use></svg>
                         </button>
@@ -23,6 +14,15 @@
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#icon-import"></use></svg>
                             <input type="file" accept=".json" @change="importWorldInfo" class="hidden">
                         </label>
+                        <!-- Sort mode (entry-list redesign A): explicit mode replaces ▲▼
+                             and the desktop drag handle (pointer-list-sortable.mjs); the
+                             sort key sits left of the create button (maintainer, 2027-01-01). -->
+                        <button v-if="worldInfo.length > 1" @click="worldInfoSortMode = true" class="settings-icon-button" title="调整顺序">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m3 16 4 4 4-4M7 20V4"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 8-4-4-4 4M17 4v16"></path>
+                            </svg>
+                        </button>
                         <button @click="createWorldInfo" class="settings-icon-button" title="新建条目">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>

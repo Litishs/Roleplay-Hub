@@ -30,8 +30,6 @@ const PINNED_ISLAND = [
     'src/modules/regex-normalize.mjs',
     'src/modules/chat-serialize.mjs',
     'src/modules/motion-preference.mjs',
-    'src/modules/when-element-appears.mjs',
-    'src/modules/flat-list-sortable.mjs',
     'src/modules/pointer-list-sortable.mjs',
     'src/modules/cache-adaptive-tier.mjs',
     'src/modules/memory-detail-levels.mjs',
@@ -49,7 +47,7 @@ const PINNED_ISLAND = [
     'src/modules/storage-stats.mjs',
     'src/modules/recycle-bin-model.mjs'
 ];
-const PINNED_DECLARATIONS = ['src/types/globals.d.ts', 'src/types/sortablejs.d.ts'];
+const PINNED_DECLARATIONS = ['src/types/globals.d.ts'];
 
 const readIslandConfig = async () => {
     const raw = await readFile(join(REPO_ROOT, 'jsconfig.json'), 'utf8');

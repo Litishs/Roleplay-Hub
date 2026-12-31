@@ -120,8 +120,17 @@ test('sameDay requires the year to match, not just the day-of-month', () => {
 test('sameDay requires the date to match, not just year and month', () => {
     const now = new Date();
     const pad = (n) => String(n).padStart(2, '0');
-    // Same year and month, a day-of-month that differs from today's.
-    const otherDay = now.getDate() === 15 ? 14 : 15;
+    // Same year and month, a day-of-month that differs from today's. Use the
+    // day before when one exists in this month: on the 1st every other day
+    // is in the future and the relative branch reads 刚刚, so only the
+    // sameDay exclusion is observable there.
+    const today = now.getDate();
+    const otherDay = today === 1 ? 2 : today - 1;
     const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(otherDay)} 08:30:00`;
-    assert.equal(formatDiagnosticsTime(stamp), `${now.getMonth() + 1}-${otherDay} 08:30`);
+    const result = formatDiagnosticsTime(stamp);
+    if (today === 1) {
+        assert.notEqual(result, '今天 08:30', 'a same-month future day must not read as 今天');
+    } else {
+        assert.equal(result, `${now.getMonth() + 1}-${otherDay} 08:30`);
+    }
 });

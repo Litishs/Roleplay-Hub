@@ -199,7 +199,6 @@ import { extractVectorQueryTerms, getClassicMemoryKey, getTimelineCharCount, nor
 import { normalizeWorldInfoEntry as normalizeWorldInfoEntryModule, parseWorldInfoKeysText } from './world-info-normalize.mjs';
 import { normalizeRegexScript, systemRegexNames } from './regex-normalize.mjs';
 import { serializeChatMessage as serializeChatMessageModule } from './chat-serialize.mjs';
-import { bindFlatListSortable } from './flat-list-sortable.mjs';
 import { formatBalance } from './provider-balance.mjs';
 import {
     ACTIVE_TOOL_AGGRESSIVENESS_ACTIVE,
@@ -1900,18 +1899,6 @@ const __app = createApp({
             isNovelLoading.value = false;
         };
 
-        // Mobile adjacent-swap sorting for the flat regex list (2026-12-06
-        // pattern; worldinfo left it for the explicit sort mode, entry-list
-        // redesign A 2026-12-31 — see WorldInfoPanel.vue).
-        const moveFlatListItem = (list, index, delta) => {
-            const target = index + delta;
-            if (!list?.value || target < 0 || target >= list.value.length) return;
-            const next = [...list.value];
-            [next[index], next[target]] = [next[target], next[index]];
-            list.value = next;
-        };
-        const moveRegexScript = (index, delta) => moveFlatListItem(regexScripts, index, delta);
-
         // Keep the conversation entry fresh when the open chat changes shape
         // (new message appended, character switched, history replaced).
         watch([currentCharacterIndex, () => chatHistory.value.length], () => {
@@ -1944,14 +1931,10 @@ const __app = createApp({
             } else if (newView === 'novel') {
                 isNovelLoading.value = true;
                 novelUrl.value = `./novel/index.html?t=${Date.now()}`;
-            } else {
-                // 仅正则保留扁平列表桌面拖拽；worldinfo/presets 走各面板的
-                // 显式排序模式（条目列表重设计 A，2026-12-31）。
-                const sortable = {
-                    regex: ['regex-list', regexScripts]
-                }[newView];
-                if (sortable) bindFlatListSortable({ elementId: sortable[0], items: sortable[1], save: saveData });
             }
+            // All entry-list panels (worldinfo, presets, regex) own their
+            // sort mode since the entry-list redesign (2026-12-31/2027-01-01);
+            // app.mjs no longer binds desktop drag for any of them.
         });
 
 
@@ -8747,7 +8730,6 @@ const __app = createApp({
             openExportModal, toggleExportSelection, selectAllExportItems, deselectAllExportItems, confirmExport,
             // Regex Methods
             importRegex,
-            moveRegexScript,
             createRegex: () => {
                 editingRegex.id = undefined;
                 editingRegex.data = {

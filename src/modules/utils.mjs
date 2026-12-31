@@ -779,13 +779,6 @@ export const debounce = (fn, delay) => {
 
 export const isDesktopSidebarViewport = () => window.matchMedia('(min-width: 768px)').matches;
 
-// Drag-sortable viewport (Tailwind md, 640px): flat-list drag handles are
-// desktop-only — touch drag fights scrolling on phones, which sort through
-// the in-card up/down buttons instead (2026-12-06 presets decision).
-// Viewport queries live here in utils, matching isDesktopSidebarViewport;
-// app.mjs keeps zero direct matchMedia calls (motion singleton rule).
-export const isDragSortViewport = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 640px)').matches;
-
 /**
  * The first value that reads as a finite, non-negative number, rounded.
  *

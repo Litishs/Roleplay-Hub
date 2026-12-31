@@ -28,7 +28,6 @@
         "dompurify": "^3.5.1",
         "jquery": "^3.7.1",
         "marked": "^15.0.12",
-        "sortablejs": "^1.15.6",
         "vue": "^3.5.18"
     },
     "devDependencies": {

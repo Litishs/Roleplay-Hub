@@ -173,6 +173,11 @@
 
                 <div
                     class="p-4 md:p-5 border-t border-gray-100 flex justify-end space-x-3 bg-gray-50/80 backdrop-blur-sm flex-shrink-0">
+                    <!-- Rows no longer carry edit/delete buttons (entry-list redesign
+                         2027-01-01): the editor owns delete. Close first so the
+                         recycle-bin confirm never opens beneath this modal. -->
+                    <button v-if="editingRegex.id !== undefined" type="button" @click="deleteEditingRegex"
+                        class="mr-auto text-sm font-bold text-red-600 px-3 py-2 hit-expand [--hit-out:-4px]">删除脚本</button>
                     <button @click="showRegexEditor = false"
                             class="modal-secondary-button">取消</button>
                     <button @click="saveRegex"
@@ -200,10 +205,19 @@ export default {
   name: "RegexEditorModal",
   setup() {
     const ctx = inject("appContext");
+    const app = ctx || {};
     // Motion plan P3: the advanced-options pane folds through the
     // settings-collapse grid instead of the native <details> pop.
     const regexAdvancedOpen = ref(false);
-    return { ...(ctx || {}), regexAdvancedOpen };
+    // Modal delete (entry-list redesign, 2027-01-01): close the editor first
+    // so the recycle-bin confirm never opens beneath this modal; deleteRegex
+    // re-confirms on its own. editingRegex.id is the flat-array index.
+    const deleteEditingRegex = () => {
+      const id = app.editingRegex?.id;
+      app.showRegexEditor.value = false;
+      if (typeof id === "number") app.deleteRegex?.(id);
+    };
+    return { ...(ctx || {}), regexAdvancedOpen, deleteEditingRegex };
   }
 };
 </script>

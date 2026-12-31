@@ -37,15 +37,15 @@ test('the three libraries are imported where they are used', async () => {
     const appUpdate = await read('../src/composables/useAppUpdate.mjs');
     assert.match(appUpdate, /^import \{ marked \} from 'marked';$/m);
     assert.match(appUpdate, /^import DOMPurify from 'dompurify';$/m);
-    // Sortable left app.mjs on 2026-12-20 with the flat-list drag wiring.
-    const flatSortable = await read('../src/modules/flat-list-sortable.mjs');
-    assert.match(flatSortable, /^import Sortable from 'sortablejs';$/m);
     const renderer = await read('../src/composables/useTemplateRenderer.mjs');
     assert.match(renderer, /^import \{ marked \} from 'marked';$/m);
     assert.match(renderer, /^import DOMPurify from 'dompurify';$/m);
-    // PresetsPanel dropped its direct Sortable import with the entry-list
-    // redesign A (2026-12-31): sort mode drags through
-    // pointer-list-sortable.mjs, so flat-list-sortable is the only importer.
+    // Sortable is gone since 2027-01-01: the last consumer
+    // (flat-list-sortable.mjs) was replaced by the pointer engine when the
+    // regex list joined the entry-list sort mode. No source file may import
+    // sortablejs again; the pointer engine has no third-party dependency.
+    const pointer = await read('../src/modules/pointer-list-sortable.mjs');
+    assert.doesNotMatch(pointer, /from ['"]sortablejs['"]/, 'pointer engine stays dependency-free');
     const panel = await read('../src/components/views/PresetsPanel.vue');
     assert.doesNotMatch(panel, /^import Sortable from /m, 'PresetsPanel no longer imports Sortable directly');
 });
