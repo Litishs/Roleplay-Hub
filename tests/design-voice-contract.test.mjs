@@ -5,10 +5,12 @@
 // instead of leaving a stale ceiling. New exceptions are not granted.
 //
 //   R1 every <svg> carries viewBox (24-grid paths clip without it)
-//   R2 an icon-only button has an accessible name (aria-label / title)
+//   R2 an icon-only button has an accessible name (aria-label / title), be it
+//      a bare <button> or an icon-only RphButton
 //   R3 the segmented switch is not hand-assembled (SegmentedControl owns it)
 //   R4 no visible border inside a settings-group / settings-group-card block
 //   R5 no native alert / confirm / prompt — toast + confirmAction only
+//   R6 modals are not hand-built (ModalShell owns the chrome)
 //
 // The rulings behind each rule are recorded in the local design-system notes.
 import { readFile, readdir } from 'node:fs/promises';
@@ -47,17 +49,31 @@ const BASELINE = {
         'components/views/WorldInfoPanel.vue': 2,
         'components/worldinfo/ActiveToolEditorModal.vue': 1,
         'components/worldinfo/CharacterEditorModal.vue': 1,
-        'components/worldinfo/ExportSelectModal.vue': 1,
-        'components/worldinfo/PresetEditorModal.vue': 1,
-        'components/worldinfo/RegexEditorModal.vue': 1,
-        'components/worldinfo/UiTemplateEditorModal.vue': 1
+        'components/worldinfo/ExportSelectModal.vue': 1
     },
     handBuiltSegmented: {},
     borderedInsideGroup: {
         'components/views/PresetsPanel.vue': 1,
         'components/views/SettingsPanel.vue': 3
     },
-    nativeDialogs: {}
+    nativeDialogs: {},
+    // Thirteen hand-built backdrops remain; each one that moves onto
+    // ModalShell drops its entry.
+    handBuiltModal: {
+        'components/views/CharacterPanel.vue': 1,
+        'components/views/MemoryPanel.vue': 1,
+        'components/views/PresetExportModal.vue': 1,
+        'components/views/PresetsPanel.vue': 1,
+        'components/views/WorldInfoPanel.vue': 1,
+        'components/worldinfo/ActiveToolEditorModal.vue': 1,
+        'components/worldinfo/AutoImageGenModal.vue': 1,
+        'components/worldinfo/CharacterEditorModal.vue': 1,
+        'components/worldinfo/CharacterExportModal.vue': 1,
+        'components/worldinfo/ChatImportConfirmModal.vue': 1,
+        'components/worldinfo/ExportSelectModal.vue': 1,
+        'components/worldinfo/ImportPreviewModal.vue': 1,
+        'components/worldinfo/NoMemoryNeededModal.vue': 1
+    }
 };
 
 // The one file allowed to assemble the segmented switch itself.
@@ -125,8 +141,16 @@ const isField = node => ['input', 'textarea', 'select'].includes(node.tag) || /\
 // A hand-drawn control (custom checkbox, radio…) owns its ring like an input
 // owns its border — it is not a divider inside the block.
 const isControl = node => isField(node) || node.props.some(p => p.type === ATTRIBUTE && p.name === 'role');
+// A hand-built modal backdrop: a fixed full-screen overlay that centers a
+// panel. New modals go through ModalShell; ModalDialog and ConfirmDialog are
+// the sanctioned resident hosts.
+const isModalBackdrop = node => {
+    const classes = classesOf(node);
+    return /\bfixed\b/.test(classes) && /\binset-0\b/.test(classes) && /\bjustify-center\b/.test(classes) && /\bbg-(black|gray-900)\//.test(classes);
+};
+const SHELL_OWNERS = new Set(['components/ui/ModalShell.vue', 'components/common/ModalDialog.vue', 'components/common/ConfirmDialog.vue']);
 
-const sites = { viewBox: {}, unnamedIconButtons: {}, handBuiltSegmented: {}, borderedInsideGroup: {}, nativeDialogs: {} };
+const sites = { viewBox: {}, unnamedIconButtons: {}, handBuiltSegmented: {}, borderedInsideGroup: {}, nativeDialogs: {}, handBuiltModal: {} };
 const parseErrors = [];
 const record = (rule, file, line) => {
     (sites[rule][file] ||= []).push(line);
@@ -154,9 +178,14 @@ for (const file of await collectFiles(SRC_ROOT, ['.vue'])) {
         if (/\bsegmented-switch__indicator\b/.test(classesOf(node)) && rel(file) !== SEGMENTED_CONTROL) {
             record('handBuiltSegmented', rel(file), line);
         }
-        if (node.tag === 'button' && !textOf(node) && !isNamed(node) && [...descendants(node)].some(child => child.tag === 'svg')) {
+        // A bare <button> with only an svg inside, or an icon-only RphButton.
+        const iconOnlyButton = node.tag === 'button'
+            ? !textOf(node) && [...descendants(node)].some(child => child.tag === 'svg')
+            : /^rph-button$/i.test(node.tag) && node.props.some(p => p.type === ATTRIBUTE && p.name === 'icon-only' && p.value?.content !== 'false');
+        if (iconOnlyButton && !isNamed(node)) {
             record('unnamedIconButtons', rel(file), line);
         }
+        if (isModalBackdrop(node) && !SHELL_OWNERS.has(rel(file))) record('handBuiltModal', rel(file), line);
         if (isGroup(node)) {
             for (const child of descendants(node, inner => isGroup(inner) || isCard(inner))) {
                 if (!isControl(child) && VISIBLE_BORDER.test(classesOf(child))) record('borderedInsideGroup', rel(file), offset + child.loc.start.line);
@@ -210,4 +239,8 @@ test('R4 no visible border inside a settings group', () => {
 
 test('R5 no native alert / confirm / prompt', () => {
     assertRatchet('nativeDialogs', 'R5 native dialog call');
+});
+
+test('R6 modals are not hand-built', () => {
+    assertRatchet('handBuiltModal', 'R6 hand-built modal backdrop');
 });

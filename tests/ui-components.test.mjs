@@ -7,6 +7,8 @@ import test from 'node:test';
 import { mount, loadComponent } from './helpers/sfc-mount.mjs';
 
 const SegmentedControl = loadComponent('src/components/ui/SegmentedControl.vue');
+const RphButton = loadComponent('src/components/ui/RphButton.vue');
+const ModalShell = loadComponent('src/components/ui/ModalShell.vue');
 
 const PERSON = [{ value: 'second', label: '第二人称' }, { value: 'third', label: '第三人称' }];
 const RANGE = [{ value: '7d', label: '近 7 天' }, { value: '30d', label: '近 30 天' }, { value: 'all', label: '全部' }];
@@ -88,4 +90,100 @@ test('SegmentedControl option slot replaces the default label markup', () => {
     assert.ok(wrapper.findAll('.custom')[0].text().endsWith('✓'), 'the slot receives the active flag');
     assert.ok(!wrapper.findAll('.custom')[1].text().endsWith('✓'));
     wrapper.unmount();
+});
+
+// ---------- RphButton: one recipe per action level ----------
+
+const has = (wrapper, token) => wrapper.classes().includes(token);
+const outlined = wrapper => wrapper.classes().some(name => /^border(-|$)/.test(name) && !/transparent|^border-0$/.test(name));
+
+test('RphButton maps each action level to its recipe and never outlines', () => {
+    const expectations = {
+        primary: ['bg-primary-600', 'text-white'],
+        secondary: ['bg-gray-100', 'text-gray-700'],
+        ghost: ['text-gray-600'],
+        danger: ['bg-red-600', 'text-white'],
+        'danger-ghost': ['text-red-600']
+    };
+    for (const [variant, tokens] of Object.entries(expectations)) {
+        const wrapper = mount(RphButton, { props: { variant }, slots: { default: '操作' } });
+        for (const token of tokens) assert.ok(has(wrapper, token), `${variant} carries ${token}`);
+        assert.ok(has(wrapper, 'font-bold'), `${variant} is bold`);
+        assert.equal(outlined(wrapper), false, `${variant} is filled or ghost, never outlined`);
+        assert.equal(wrapper.text(), '操作');
+        wrapper.unmount();
+    }
+    const fallback = mount(RphButton, { slots: { default: '取消' } });
+    assert.ok(has(fallback, 'bg-gray-100'), 'secondary is the default level');
+    fallback.unmount();
+});
+
+test('RphButton sizes: 40/32px labelled, fixed square when icon-only, with a hit area', () => {
+    const md = mount(RphButton);
+    assert.ok(has(md, 'min-h-[40px]') && has(md, 'text-sm') && has(md, 'rounded-xl'));
+    md.unmount();
+    const sm = mount(RphButton, { props: { size: 'sm' } });
+    assert.ok(has(sm, 'min-h-[32px]') && has(sm, 'text-xs') && has(sm, 'rounded-lg'));
+    sm.unmount();
+    const icon = mount(RphButton, { props: { iconOnly: true }, attrs: { 'aria-label': '关闭' } });
+    assert.ok(has(icon, 'w-10') && has(icon, 'h-10') && has(icon, 'hit-expand'), 'icon-only is a 40px square with hit expansion');
+    assert.equal(icon.attributes('aria-label'), '关闭', 'the accessible name falls through');
+    icon.unmount();
+});
+
+test('RphButton passes type and disabled through and emits click with the event', async () => {
+    const wrapper = mount(RphButton, { props: { type: 'submit', disabled: true }, slots: { default: '保存' } });
+    assert.equal(wrapper.attributes('type'), 'submit');
+    assert.ok(wrapper.attributes('disabled') !== undefined, 'disabled renders the native attribute');
+    await wrapper.trigger('click');
+    // test-utils does not dispatch to a disabled element, matching a browser;
+    // nothing reaches the listener until the button is enabled again.
+    assert.equal(wrapper.emitted('click'), undefined, 'no click while disabled');
+    await wrapper.setProps({ disabled: false });
+    await wrapper.trigger('click');
+    assert.equal(wrapper.emitted('click').length, 1);
+    wrapper.unmount();
+});
+
+test('RphButton renders its icon slot ahead of the label', () => {
+    const wrapper = mount(RphButton, { slots: { icon: '<svg data-icon></svg>', default: '保存' } });
+    assert.equal(wrapper.element.firstElementChild.hasAttribute('data-icon'), true);
+    wrapper.unmount();
+});
+
+// ---------- ModalShell: the shared editor-modal chrome ----------
+
+test('ModalShell renders the titled dialog and a named close button', async () => {
+    const wrapper = mount(ModalShell, { props: { title: '编辑预设', subtitle: '注入内容' }, slots: { default: '<p class="body">表单</p>' } });
+    const dialog = wrapper.find('[role="dialog"]');
+    assert.equal(dialog.attributes('aria-modal'), 'true');
+    assert.equal(dialog.attributes('aria-label'), '编辑预设');
+    assert.ok(wrapper.text().includes('编辑预设') && wrapper.text().includes('注入内容'));
+    assert.ok(wrapper.find('.body').exists(), 'default slot is the body');
+    const close = wrapper.find('button.modal-close-button');
+    assert.equal(close.attributes('aria-label'), '关闭', 'the icon-only close button is named');
+    await close.trigger('click');
+    assert.deepEqual(wrapper.emitted('close'), [[]]);
+    wrapper.unmount();
+});
+
+test('ModalShell draws a footer only when the footer slot is given', () => {
+    const bare = mount(ModalShell, { props: { title: '告知' }, slots: { default: '内容' } });
+    assert.equal(bare.find('.justify-end').exists(), false, 'no footer without a footer slot');
+    bare.unmount();
+    const withFooter = mount(ModalShell, { props: { title: '告知' }, slots: { default: '内容', footer: '<button>知道了</button>' } });
+    assert.ok(withFooter.find('.justify-end').text().includes('知道了'));
+    withFooter.unmount();
+});
+
+test('ModalShell maps size and body classes and draws the icon tile on demand', () => {
+    const plain = mount(ModalShell, { props: { title: 'T', bodyClass: 'space-y-6' }, slots: { default: 'x' } });
+    assert.ok(plain.find('[role="dialog"]').classes().includes('max-w-lg'), 'md is the default width');
+    assert.ok(plain.find('.custom-scrollbar').classes().includes('space-y-6'), 'bodyClass lands on the scrolling body');
+    assert.equal(plain.find('.bg-primary-50').exists(), false, 'no icon tile without an icon slot');
+    plain.unmount();
+    const wide = mount(ModalShell, { props: { title: 'T', size: 'wide' }, slots: { default: 'x', icon: '<svg data-icon></svg>' } });
+    assert.ok(wide.find('[role="dialog"]').classes().includes('max-w-4xl'));
+    assert.ok(wide.find('.bg-primary-50 [data-icon]').exists(), 'the icon slot sits inside the standard tile');
+    wide.unmount();
 });

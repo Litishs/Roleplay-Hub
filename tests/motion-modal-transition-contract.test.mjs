@@ -49,6 +49,9 @@ test('modal roots dropped the entrance-only animate-fade-in and panels carry the
         const wrapStart = src.indexOf('<transition name="rph-modal">');
         const wrapEnd = src.indexOf('</transition>', wrapStart);
         const block = src.slice(wrapStart, wrapEnd);
+        // 2027-01-01: a modal built on the design-system ModalShell delegates
+        // its backdrop root and panel to the shell — checked once, below.
+        if (block.includes('<ModalShell')) continue;
         // Only the BACKDROP ROOT must have lost animate-fade-in — inner
         // content (editor tabs etc.) may legitimately keep it.
         const rootClass = block.match(/<div v-if="[^"]+"\s*\n?\s*class="([^"]*)"/)?.[1] || '';
@@ -57,6 +60,9 @@ test('modal roots dropped the entrance-only animate-fade-in and panels carry the
         assert.ok(block.includes('rph-modal-panel'),
             `${file} panel must carry the rph-modal-panel class`);
     }
+    const shell = await read('src/components/ui/ModalShell.vue');
+    assert.ok(shell.includes('rph-modal-panel'), 'ModalShell panel must carry the rph-modal-panel class');
+    assert.ok(!shell.includes('animate-fade-in'), 'ModalShell must not rely on entrance-only animate-fade-in');
 });
 
 test('styles.css drives the shared transition (root fade, panel pop, exit guard)', async () => {
