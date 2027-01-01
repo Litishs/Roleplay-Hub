@@ -323,18 +323,8 @@
                                                 <span class="settings-help-popover-content">余额来自各供应商的查询接口（DeepSeek / Moonshot / OpenRouter / SiliconFlow / STA1N 中转站），缓存超过 30 分钟不参与判断。默认关闭：余额更新有延迟，拦截可能误伤。</span>
                                             </div>
                                         </div>
-                                        <div class="segmented-switch segmented-switch--three" role="group" aria-label="余额保护模式">
-                                            <div class="segmented-switch__indicator" :class="{
-                                                'is-position-2': settings.balanceGuardMode === 'warn',
-                                                'is-position-3': settings.balanceGuardMode === 'block'
-                                            }"></div>
-                                            <button v-for="option in balanceGuardModeOptions" :key="option.value"
-                                                type="button" @click="settings.balanceGuardMode = option.value"
-                                                class="segmented-switch__option"
-                                                :class="{ 'is-active': settings.balanceGuardMode === option.value }">
-                                                {{ option.label }}
-                                            </button>
-                                        </div>
+                                        <SegmentedControl v-model="settings.balanceGuardMode" :options="balanceGuardModeOptions"
+                                            aria-label="余额保护模式" />
                                     </div>
                                     <div v-if="settings.balanceGuardMode !== 'off'"
                                         class="bg-gray-50/60 p-4 rounded-xl transition-all duration-200">
@@ -523,6 +513,7 @@ import { CHAT_PARAMS_CARD_DEFAULTS, IMAGE_GEN_CARD_DEFAULTS, BALANCE_GUARD_CARD_
 import { formatBalance, evaluateBalanceGuard, isBalanceStale } from "../../modules/provider-balance.mjs";
 import { registerPageOverlay } from "../../modules/page-overlay.mjs";
 import ApiProviderPane from "../api/ApiProviderPane.vue";
+import SegmentedControl from "../ui/SegmentedControl.vue";
 // 2026-08-28 Phase 1.6: shared components are declared locally now that the
 // app-level global registration workaround has been removed. Anything used by
 // the collapsible sub-panels must be registered here (local registration is
@@ -562,7 +553,7 @@ const normalizeRequestTimeout = (key, settings) => {
 };
 
 export default {
-  components: { SettingsPageHeader, CustomSelect, SecretInput, ApiProviderPane },
+  components: { SettingsPageHeader, CustomSelect, SecretInput, ApiProviderPane, SegmentedControl },
     setup() {
         const ctx = inject("appContext");
         // 2026-12-26 (model pool): the provider list / detail pane is a

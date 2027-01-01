@@ -15,17 +15,8 @@
 
         <!-- Sliding segmented control (maintainer ruling 2026-12-29: no
              pill-chip filters — the thumb switch used across the app). -->
-        <div class="segmented-switch segmented-switch--three segmented-switch--compact mb-2" role="group" aria-label="筛选">
-            <div class="segmented-switch__indicator" :class="{
-                'is-position-2': filter === filterOptions[1].id,
-                'is-position-3': filter === filterOptions[2].id
-            }"></div>
-            <button v-for="option in filterOptions" :key="option.id" type="button"
-                class="segmented-switch__option"
-                :class="{ 'is-active': filter === option.id }"
-                :aria-pressed="filter === option.id"
-                @click="setFilter(option.id)">{{ option.label }}</button>
-        </div>
+        <SegmentedControl :options="filterOptions" value-key="id" size="compact" class="mb-2" aria-label="筛选"
+            :model-value="filter" @update:model-value="setFilter" />
 
         <div class="rounded-xl border border-gray-200 bg-white overflow-hidden">
             <div v-for="row in visibleRows" :key="row.uuid"
@@ -64,9 +55,11 @@
 <script>
 import { computed, ref } from "vue";
 import { formatBytes, IDLE_CHAT_DAYS } from "../../modules/storage-stats.mjs";
+import SegmentedControl from "../ui/SegmentedControl.vue";
 
 export default {
     name: "StorageDetailList",
+    components: { SegmentedControl },
     props: {
         kind: { type: String, required: true }, // 'chats' | 'cards'
         rows: { type: Array, required: true },

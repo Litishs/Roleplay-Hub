@@ -85,8 +85,10 @@ test('紧凑用户设置保留人设管理和全部编辑能力', () => {
     assert.match(presetManager, /@click="deleteProfile\(activeProfileId\)"/);
     assert.match(presetManager, /@change="handleUserAvatarUpload"/);
     assert.match(presetManager, /v-model="user\.name"/);
-    assert.match(presetManager, /@click="togglePerson\('second'\)"/);
-    assert.match(presetManager, /@click="togglePerson\('third'\)"/);
+    // 2027-01-01: the person switch is the design-system SegmentedControl —
+    // both choices still reach togglePerson, through update:model-value.
+    assert.match(presetManager, /@update:model-value="togglePerson"/);
+    assert.match(presetManager, /\{ value: "second", label: "第二人称" \}, \{ value: "third", label: "第三人称" \}/);
     assert.match(presetManager, /v-model="user\.description"/);
 });
 

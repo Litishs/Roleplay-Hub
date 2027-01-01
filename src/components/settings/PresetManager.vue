@@ -101,17 +101,12 @@
             </label>
             <div class="settings-field">
                 <span class="settings-field-label">叙事视角</span>
-                <div class="segmented-switch">
-                    <div class="segmented-switch__indicator" :class="{ 'is-right': !isSecondPerson }"></div>
-                    <button type="button" @click="togglePerson('second')"
-                        class="segmented-switch__option" :class="{ 'is-active': isSecondPerson }">
-                        <span>第二人称</span><span class="text-xs font-normal opacity-80">（你）</span>
-                    </button>
-                    <button type="button" @click="togglePerson('third')"
-                        class="segmented-switch__option" :class="{ 'is-active': !isSecondPerson }">
-                        <span>第三人称</span><span class="text-xs font-normal opacity-80">（{{ user.name || '他/她' }}）</span>
-                    </button>
-                </div>
+                <SegmentedControl :model-value="isSecondPerson ? 'second' : 'third'" :options="PERSON_OPTIONS"
+                    aria-label="叙事视角" @update:model-value="togglePerson">
+                    <template #option="{ option }">
+                        <span>{{ option.label }}</span><span class="text-xs font-normal opacity-80">（{{ option.value === 'second' ? '你' : (user.name || '他/她') }}）</span>
+                    </template>
+                </SegmentedControl>
             </div>
         </div>
         <label class="settings-field">
@@ -124,10 +119,16 @@
 
 <script>
 import { inject } from "vue";
+import SegmentedControl from "../ui/SegmentedControl.vue";
+
+// Narration person: you (second) or the named user persona (third).
+const PERSON_OPTIONS = [{ value: "second", label: "第二人称" }, { value: "third", label: "第三人称" }];
+
 export default {
+    components: { SegmentedControl },
     setup() {
         const ctx = inject("appContext");
-        return ctx || {};
+        return { ...(ctx || {}), PERSON_OPTIONS };
     }
 };
 </script>

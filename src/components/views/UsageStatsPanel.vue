@@ -26,19 +26,8 @@
                      share .usage-card so light/dark values come from the
                      surface tokens. -->
                 <div class="usage-page">
-                    <div class="segmented-switch segmented-switch--compact segmented-switch--four usage-time-switch" role="group" aria-label="时间范围筛选">
-                        <div class="segmented-switch__indicator" :class="{
-                            'is-position-2': tokenUsageTimeFilter === '7d',
-                            'is-position-3': tokenUsageTimeFilter === '30d',
-                            'is-position-4': tokenUsageTimeFilter === 'all'
-                        }"></div>
-                        <button v-for="option in tokenUsageTimeFilterOptions" :key="option.value" type="button"
-                            @click="tokenUsageTimeFilter = option.value"
-                            class="segmented-switch__option"
-                            :class="{ 'is-active': tokenUsageTimeFilter === option.value }">
-                            {{ option.label }}
-                        </button>
-                    </div>
+                    <SegmentedControl v-model="tokenUsageTimeFilter" :options="tokenUsageTimeFilterOptions" size="compact"
+                        class="usage-time-switch" aria-label="时间范围筛选" />
 
                     <p class="usage-note">统计当前时间筛选范围内的 API 请求（共 {{ filteredTokenUsageHistory.length }} 条）；接口未返回用量的请求按 0 计，缓存读取已包含在输入内。</p>
 
@@ -111,15 +100,8 @@
                                 <h3 class="usage-card-title">用量趋势</h3>
                                 <p class="usage-card-desc">按时间分桶，输入与输出堆叠显示</p>
                             </div>
-                            <div class="segmented-switch segmented-switch--compact segmented-switch--slim usage-chart-metric" role="group" aria-label="图表指标">
-                                <div class="segmented-switch__indicator" :class="{ 'is-right': usageChartMetric === 'requests' }"></div>
-                                <button type="button" class="segmented-switch__option"
-                                    :class="{ 'is-active': usageChartMetric === 'tokens' }"
-                                    @click="usageChartMetric = 'tokens'">Token</button>
-                                <button type="button" class="segmented-switch__option"
-                                    :class="{ 'is-active': usageChartMetric === 'requests' }"
-                                    @click="usageChartMetric = 'requests'">请求</button>
-                            </div>
+                            <SegmentedControl v-model="usageChartMetric" :options="CHART_METRIC_OPTIONS" size="compact"
+                                class="segmented-switch--slim usage-chart-metric" aria-label="图表指标" />
                         </div>
                         <div v-if="usageChartBuckets.length > 0 && usageChartScale.max > 0" class="usage-chart">
                             <div class="usage-chart-yaxis" aria-hidden="true">
@@ -262,6 +244,7 @@
 <script>
 import { computed, inject, ref, toValue } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
+import SegmentedControl from "../ui/SegmentedControl.vue";
 import { formatTokenAggregate, formatTokenCount, getTokenUsageCategory } from "../../modules/utils.mjs";
 import {
     buildTokenUsageBuckets,
@@ -275,9 +258,11 @@ import {
 // The model breakdown shows four models before collapsing the tail into 其他.
 const MODEL_LIMIT = 4;
 const CATEGORY_TONES = { chat: 0, memory: 3, variables: 1 };
+// What the trend chart counts per bucket: tokens or requests.
+const CHART_METRIC_OPTIONS = [{ value: "tokens", label: "Token" }, { value: "requests", label: "请求" }];
 
 export default {
-  components: { SettingsPageHeader },
+  components: { SettingsPageHeader, SegmentedControl },
   setup() {
     const ctx = inject("appContext");
     const usageChartMetric = ref("tokens");
@@ -377,6 +362,7 @@ export default {
       formatTokenAggregate,
       formatTokenCount,
       usageChartMetric,
+      CHART_METRIC_OPTIONS,
       usageSummary,
       usageCategoryCounts,
       usageChartBuckets,

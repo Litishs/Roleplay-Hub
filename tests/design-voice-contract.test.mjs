@@ -52,15 +52,7 @@ const BASELINE = {
         'components/worldinfo/RegexEditorModal.vue': 1,
         'components/worldinfo/UiTemplateEditorModal.vue': 1
     },
-    handBuiltSegmented: {
-        'components/common/ModalDialog.vue': 1,
-        'components/settings/PresetManager.vue': 1,
-        'components/views/ApiConfigPage.vue': 1,
-        'components/views/StorageDetailList.vue': 1,
-        'components/views/UiTemplatePanel.vue': 1,
-        'components/views/UsageStatsPanel.vue': 2,
-        'components/worldinfo/UiTemplateEditorModal.vue': 1
-    },
+    handBuiltSegmented: {},
     borderedInsideGroup: {
         'components/views/PresetsPanel.vue': 1,
         'components/views/SettingsPanel.vue': 3

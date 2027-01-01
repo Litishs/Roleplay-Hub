@@ -487,20 +487,9 @@
                     </div>
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-2">旁白叙事视角</label>
-                        <div class="segmented-switch">
-                            <div class="segmented-switch__indicator"
-                                :class="{ 'is-right': tempUserSetup.person === 'third' }"></div>
-                            <button @click="tempUserSetup.person = 'second'"
-                                class="segmented-switch__option"
-                                :class="{ 'is-active': tempUserSetup.person === 'second' }">
-                                第二人称 (你)
-                            </button>
-                            <button @click="tempUserSetup.person = 'third'"
-                                class="segmented-switch__option"
-                                :class="{ 'is-active': tempUserSetup.person === 'third' }">
-                                第三人称 ({{ tempUserSetup.name || '您的称呼' }})
-                            </button>
-                        </div>
+                        <SegmentedControl v-model="tempUserSetup.person" :options="PERSON_OPTIONS" aria-label="旁白叙事视角">
+                            <template #option="{ option }">{{ option.label }}{{ option.value === 'second' ? ' (你)' : ` (${tempUserSetup.name || '您的称呼'})` }}</template>
+                        </SegmentedControl>
                         <p class="mt-1.5 text-[11px] text-gray-400 px-1"></p>
                     </div>
                     <div>
@@ -525,7 +514,13 @@
 
 <script>
 import { inject, computed, ref, watch } from "vue";
+import SegmentedControl from "../ui/SegmentedControl.vue";
+
+// Narration person for the first-run setup: you (second) or the typed name (third).
+const PERSON_OPTIONS = [{ value: "second", label: "第二人称" }, { value: "third", label: "第三人称" }];
+
 export default {
+  components: { SegmentedControl },
   setup() {
     const ctx = inject("appContext") || {};
 
@@ -568,6 +563,7 @@ export default {
 
     return {
       ...ctx,
+      PERSON_OPTIONS,
       isModelSelected,
       closeModelSelector,
       wiSummaryOpen,

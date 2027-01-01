@@ -91,20 +91,8 @@
                         </div>
                         <div v-if="settings.uiTemplateEnabled"
                             class="mb-3 animate-fade-in">
-                            <div class="segmented-switch segmented-switch--compact w-full">
-                                <div class="segmented-switch__indicator"
-                                    :class="{ 'is-right': !settings.uiTemplateMainModelAnalysis }"></div>
-                                <button type="button" @click="settings.uiTemplateMainModelAnalysis = true"
-                                    class="segmented-switch__option"
-                                    :class="{ 'is-active': settings.uiTemplateMainModelAnalysis }">
-                                    主模型
-                                </button>
-                                <button type="button" @click="settings.uiTemplateMainModelAnalysis = false"
-                                    class="segmented-switch__option"
-                                    :class="{ 'is-active': !settings.uiTemplateMainModelAnalysis }">
-                                    副模型
-                                </button>
-                            </div>
+                            <SegmentedControl v-model="settings.uiTemplateMainModelAnalysis" :options="ANALYSIS_OPTIONS"
+                                size="compact" class="w-full" aria-label="分析模型" />
                         </div>
                         <div v-if="settings.uiTemplateEnabled && !settings.uiTemplateMainModelAnalysis"
                             class="flex items-center justify-between mb-3 animate-fade-in">
@@ -280,13 +268,18 @@
 <script>
 import { inject } from "vue";
 import SettingsPageHeader from "../common/SettingsPageHeader.vue";
+import SegmentedControl from "../ui/SegmentedControl.vue";
 // 2026-08-28 Phase 1.6: shared components are declared locally now that the
 // app-level global registration workaround has been removed.
+
+// Which model analyses the template: boolean values, one thumb.
+const ANALYSIS_OPTIONS = [{ value: true, label: "主模型" }, { value: false, label: "副模型" }];
+
 export default {
-  components: { SettingsPageHeader },
+  components: { SettingsPageHeader, SegmentedControl },
   setup() {
     const ctx = inject("appContext");
-    return ctx || {};
+    return { ...ctx, ANALYSIS_OPTIONS };
   }
 };
 </script>

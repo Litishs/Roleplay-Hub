@@ -541,9 +541,10 @@ test('the 用量统计 page is a dashboard: time switch, KPI strip, trend chart,
   // with proportional bars. The request-type switch is hidden for now. Cards
   // come from one .usage-card recipe fed by the theme tokens, so dark mode
   // follows automatically.
-  assert.match(page, /class="segmented-switch segmented-switch--compact segmented-switch--four usage-time-switch"/, 'the shared segmented switch drives the time range');
-  assert.match(page, /v-for="option in tokenUsageTimeFilterOptions"/, 'the switch options read the shared time filter table');
-  assert.match(page, /@click="tokenUsageTimeFilter = option\.value"/, 'the switch writes the time filter');
+  // 2027-01-01: the switch is the design-system SegmentedControl. The page
+  // only feeds it the shared time filter table and takes the choice back —
+  // the four-count thumb position is the component's job (ui-components).
+  assert.match(page, /<SegmentedControl v-model="tokenUsageTimeFilter" :options="tokenUsageTimeFilterOptions" size="compact"\s+class="usage-time-switch" aria-label="时间范围筛选" \/>/, 'the shared SegmentedControl drives the time range from the shared filter table');
   assert.ok(!page.includes('usage-type-switch'), 'the request-type switch is gone from the page');
   assert.ok(!page.includes('主对话</button>') && !page.includes('变量分析</button>'), 'the hidden type options are not rendered');
   assert.match(page, /<section class="usage-card usage-kpi-card"/, 'the summary lives in a KPI card');

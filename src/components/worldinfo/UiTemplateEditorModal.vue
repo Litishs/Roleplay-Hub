@@ -30,20 +30,7 @@
                 </div>
 
                 <div class="flex-1 overflow-y-auto custom-scrollbar p-6 bg-gray-50/30 space-y-6">
-                    <div class="segmented-switch segmented-switch--slim">
-                        <div class="segmented-switch__indicator"
-                            :class="{ 'is-right': editingUiTemplate.tab !== 'history' }"></div>
-                        <button @click="editingUiTemplate.tab = 'history'"
-                            class="segmented-switch__option"
-                            :class="{ 'is-active': editingUiTemplate.tab === 'history' }">
-                            <span>变更记录</span>
-                        </button>
-                        <button @click="editingUiTemplate.tab = 'edit'"
-                            class="segmented-switch__option"
-                            :class="{ 'is-active': editingUiTemplate.tab === 'edit' }">
-                            <span>编辑内容</span>
-                        </button>
-                    </div>
+                    <SegmentedControl v-model="editingUiTemplate.tab" :options="TAB_OPTIONS" size="slim" aria-label="编辑器标签" />
 
                     <div v-if="editingUiTemplate.tab === 'history'" class="space-y-4">
                         <div class="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm flex items-center justify-between gap-4">
@@ -191,18 +178,23 @@
 import { inject, ref } from "vue";
 import { RPHubCustomSelect as CustomSelect } from "../../modules/ui-select.mjs";
 import { UiTemplateFrame } from "../../modules/ui-template-frame.mjs";
+import SegmentedControl from "../ui/SegmentedControl.vue";
 // Split from WorldInfoPanel.vue (2026-11-28, audit #9): this modal belongs
 // to its own domain; all state and handlers still come from the shared
 // app context, so behavior is unchanged.
+
+// The editor's two panes: change log or the template body.
+const TAB_OPTIONS = [{ value: "history", label: "变更记录" }, { value: "edit", label: "编辑内容" }];
+
 export default {
   name: "UiTemplateEditorModal",
-  components: { CustomSelect, UiTemplateFrame },
+  components: { CustomSelect, UiTemplateFrame, SegmentedControl },
   setup() {
     const ctx = inject("appContext");
     // Motion plan P3: the HTML template pane folds through the
     // settings-collapse grid instead of the native <details> pop.
     const htmlTemplateOpen = ref(false);
-    return { ...(ctx || {}), htmlTemplateOpen };
+    return { ...(ctx || {}), htmlTemplateOpen, TAB_OPTIONS };
   }
 };
 </script>
