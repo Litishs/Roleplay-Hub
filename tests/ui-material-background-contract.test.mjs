@@ -142,7 +142,9 @@ test('the settings row opens the picker before committing to a custom image', as
     assert.match(panel, /@click="clearPageBackground\(\)"/);
 
     const app = await read('src/modules/app.mjs');
-    assert.match(app, /const clearPageBackground = async \(\) => \{[\s\S]{0,400}await removeCustomBackground\(\);/, 'clearing deletes the file');
+    // 2027-01-01 (design-voice ruling D4): removing deletes the file, so it
+    // now asks first — the clear still ends in removeCustomBackground.
+    assert.match(app, /const clearPageBackground = \(\) => confirmAction\([\s\S]{0,400}await removeCustomBackground\(\);/, 'clearing asks first, then deletes the file');
     // A missing file (restored settings without the image) degrades to off.
     assert.match(app, /if \(!url\) \{\s*settings\.pageBackground = 'off';/, 'a missing file falls back to off');
 });

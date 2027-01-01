@@ -1141,13 +1141,13 @@ const __app = createApp({
                 showToast(error?.message || '底图保存失败', 'error');
             }
         };
-        const clearPageBackground = async () => {
+        const clearPageBackground = () => confirmAction('确定移除自定义底图吗？图片文件会被删除，需要时可重新选择。', async () => {
             settings.pageBackground = 'off';
             pageBackgroundUrl.value = '';
             pageBackgroundIsPreset.value = false;
             syncPageBackgroundAttribute();
             await removeCustomBackground();
-        };
+        });
 
         const {
             showApiProviderSelector, customApiProviderOptions, builtinProviderOptions,
