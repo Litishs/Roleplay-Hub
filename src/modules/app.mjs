@@ -1195,6 +1195,17 @@ const __app = createApp({
             }
         });
 
+        // The novel workshop reads the same pool rows off SYNC_SETTINGS.
+        const syncPoolToNovel = () => {
+            const iframe = document.querySelector('iframe[src*="novel/index.html"]');
+            if (iframe && iframe.contentWindow) {
+                iframe.contentWindow.postMessage({ type: 'SYNC_SETTINGS', modelPool: buildWorkshopPool(settings, { getProviderDisplayName, describeProvider }) }, '*');
+            }
+        };
+        window.addEventListener('message', (event) => {
+            if (event.data && event.data.type === 'NOVEL_READY') syncPoolToNovel();
+        });
+
         // Novel workshop storage bridge (novel/index.html): the embedded page
         // round-trips its library and API settings through postMessage into the
         // host SQLite kv store. Only the novel iframe may call it and only the
@@ -1901,6 +1912,7 @@ const __app = createApp({
 
         const onNovelLoad = () => {
             isNovelLoading.value = false;
+            syncPoolToNovel();
         };
 
         // Keep the conversation entry fresh when the open chat changes shape

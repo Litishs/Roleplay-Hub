@@ -116,3 +116,70 @@ test('novel_settings rides the secret channel (storage-repository gate)', async 
     const repo = await read(new URL('../src/modules/storage-repository.mjs', import.meta.url));
     assert.match(repo, /isSecretBearingKey = key => [^\n]*novel_settings/, 'secret-bearing gate must include novel_settings');
 });
+
+// Issue #17 follow-up (2027-01-02): embedded in the app, the page used to keep
+// its own provider list and key inputs, so what「API 连接与服务」set up never
+// reached it ("暂无可用供应商"). The host now posts the model pool as
+// SYNC_SETTINGS.modelPool, the same rows the character workshop reads.
+test('host posts the model pool to the novel iframe on ready and on load', async () => {
+    const app = await read(APP);
+    assert.match(
+        app,
+        /const syncPoolToNovel = \(\) => \{\s+const iframe = document\.querySelector\('iframe\[src\*="novel\/index\.html"\]'\);\s+if \(iframe && iframe\.contentWindow\) \{\s+iframe\.contentWindow\.postMessage\(\{ type: 'SYNC_SETTINGS', modelPool: buildWorkshopPool\(settings, \{ getProviderDisplayName, describeProvider \}\) \}, '\*'\);/,
+        'the novel sync carries the resolved pool rows'
+    );
+    assert.ok(app.includes("if (event.data && event.data.type === 'NOVEL_READY') syncPoolToNovel();"), 'the page asks for the pool when it is up');
+    assert.match(app, /const onNovelLoad = \(\) => \{\s+isNovelLoading\.value = false;\s+syncPoolToNovel\(\);\s+\};/, 'the iframe load re-syncs the pool');
+});
+
+test('novel page takes providers and models from the host pool, and keeps its own config for standalone', async () => {
+    const page = await read(NOVEL_PAGE);
+    // Incoming rows: normalized, then the provider list is rebuilt around them.
+    assert.match(page, /hostPool\.value = normalizeHostPool\(data\.modelPool\);\s+apiProviders\.value = buildProviders\(\);/, 'a sync replaces the pool and rebuilds the providers');
+    assert.ok(page.includes("window.parent.postMessage({ type: 'NOVEL_READY' }, '*')"), 'the page announces itself to the host');
+    assert.match(page, /const isPoolProvider = provider => Boolean\(provider && provider\.fromHost\);/, 'pool providers are told apart from the page\'s own');
+    // Providers: one per provider with pool entries, carrying the host endpoint + key;
+    // the page's own definitions only show when configured here.
+    assert.match(page, /apiKey: provider\.fromHost\s+\? rowOf\(provider\.id\)\.apiKey \|\| ''/, 'a pool provider carries the host key');
+    assert.match(page, /\.filter\(provider => provider\.fromHost\s+\/\/[^\n]*\n\s+\/\/[^\n]*\n\s+\/\/[^\n]*\n\s+\|\| provider\.apiKey\s+\|\| \(\(provider\.id === 'custom' \|\| provider\.id === 'custom2'\) && provider\.apiUrl\)\s+\|\| \(!hostPool\.value\.length && provider\.id !== 'custom' && provider\.id !== 'custom2'\)\);/, 'own entries without a key or custom URL hide once a pool is in reach');
+    // Models: the pool entries of the provider, never /models, for pool providers.
+    assert.match(page, /availableModels\.value = provider\.fromHost \? poolModelsFor\(provider\.id\) : \[\];/, 'selecting a pool provider lists its pool entries');
+    assert.match(page, /const fetchModels = async \(\) => \{\s+if \(isPoolProvider\(selectedApiProvider\.value\)\) \{\s+availableModels\.value = poolModelsFor\(selectedApiProvider\.value\.id\);\s+return;\s+\}/, 'refreshing a pool provider does not call /models');
+    // Defaults: nothing usable chosen → the chat model's provider and model.
+    assert.match(page, /const lead = hostPool\.value\.find\(row => row\.chat\) \|\| hostPool\.value\[0\];/, 'the chat model leads the defaults');
+    assert.match(page, /availableModels\.value = provider\?\.fromHost \? poolModelsFor\(providerId\) : \[\];\s+applyPoolDefaults\(\);/, 'loading a book refills pool models and applies the defaults');
+    // Keys: a pool provider's endpoint and key are never copied into novel_settings.
+    assert.match(page, /if \(isPoolProvider\(selectedApiProvider\.value\)\) \{\s+persistable\.apiUrl = '';\s+persistable\.apiKey = '';\s+\}/, 'host credentials stay in the host');
+    // UI: the key / URL inputs step aside for pool providers.
+    assert.match(page, /<div v-if="isPoolProvider\(selectedApiProvider\)" class="text-xs text-stone-500 leading-relaxed">\s+供应商与 Key 由主应用「API 连接与服务」统一管理/, 'pool providers explain where they are managed');
+    assert.match(page, /<template v-else>\s+<div v-if="isCustomProvider\(selectedApiProvider\)">/, 'own providers keep the URL and key inputs');
+    assert.ok(page.includes('isCustomProvider, isPoolProvider, apiKeyDraft, customUrlDraft,'), 'the template can ask whether a provider is pool-backed');
+});
+
+test('novel page pool helpers: rows are reshaped and models grouped per provider', async () => {
+    const page = await read(NOVEL_PAGE);
+    const start = page.indexOf('const poolModelsFor = ');
+    const end = page.indexOf('// With nothing usable chosen');
+    assert.ok(start !== -1 && end !== -1 && start < end, 'the helper block is where the test expects it');
+    const helpers = new Function('hostPool', `${page.slice(start, end)}\nreturn { poolModelsFor, normalizeHostPool };`);
+    const api = helpers({ value: [] });
+    assert.deepEqual(api.normalizeHostPool([
+        { id: 'deepseek-chat', providerId: 'deepseek', label: '', providerName: 'DeepSeek', chat: 'yes' },
+        { id: '', providerId: 'deepseek' },
+        { id: 'glm-5' },
+        null, 'junk'
+    ]), [
+        { id: 'deepseek-chat', label: 'deepseek-chat', providerId: 'deepseek', providerName: 'DeepSeek', apiUrl: '', apiKey: '', chat: false }
+    ], 'rows without id or provider are dropped; the rest take known string fields');
+    assert.deepEqual(api.normalizeHostPool(undefined), []);
+    assert.deepEqual(api.normalizeHostPool({ id: 'x' }), []);
+
+    const withPool = helpers({ value: [
+        { id: 'deepseek-reasoner', providerId: 'deepseek', label: '推理' },
+        { id: 'deepseek-chat', providerId: 'deepseek', label: 'deepseek-chat' },
+        { id: 'glm-5', providerId: 'sta1n', label: 'glm-5' }
+    ] });
+    assert.deepEqual(withPool.poolModelsFor('deepseek'), [{ id: 'deepseek-chat', label: 'deepseek-chat' }, { id: 'deepseek-reasoner', label: '推理' }], 'sorted by id');
+    assert.deepEqual(withPool.poolModelsFor('sta1n'), [{ id: 'glm-5', label: 'glm-5' }]);
+    assert.deepEqual(withPool.poolModelsFor('ghost'), []);
+});

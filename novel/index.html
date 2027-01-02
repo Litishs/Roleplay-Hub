@@ -1069,16 +1069,21 @@
                                 </transition>
                             </div>
                             <div v-if="selectedApiProvider" class="space-y-2">
-                                <div v-if="isCustomProvider(selectedApiProvider)">
-                                    <label class="block text-[11px] font-bold text-stone-400 mb-1">API 地址（OpenAI 兼容 /v1）</label>
-                                    <input v-model="customUrlDraft" @change="applyCustomUrl" placeholder="https://example.com/v1"
-                                        class="w-full h-10 border border-stone-200 rounded-lg px-3 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-stone-200 focus:border-stone-400 font-mono">
+                                <div v-if="isPoolProvider(selectedApiProvider)" class="text-xs text-stone-500 leading-relaxed">
+                                    供应商与 Key 由主应用「API 连接与服务」统一管理；下面的模型列表就是模型池里该供应商的模型。
                                 </div>
-                                <div>
-                                    <label class="block text-[11px] font-bold text-stone-400 mb-1">API Key</label>
-                                    <input v-model="apiKeyDraft" @change="applyApiKey" type="password" autocomplete="off" placeholder="输入 API Key（保存于主应用保密存储）"
-                                        class="w-full h-10 border border-stone-200 rounded-lg px-3 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-stone-200 focus:border-stone-400 font-mono">
-                                </div>
+                                <template v-else>
+                                    <div v-if="isCustomProvider(selectedApiProvider)">
+                                        <label class="block text-[11px] font-bold text-stone-400 mb-1">API 地址（OpenAI 兼容 /v1）</label>
+                                        <input v-model="customUrlDraft" @change="applyCustomUrl" placeholder="https://example.com/v1"
+                                            class="w-full h-10 border border-stone-200 rounded-lg px-3 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-stone-200 focus:border-stone-400 font-mono">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-bold text-stone-400 mb-1">API Key</label>
+                                        <input v-model="apiKeyDraft" @change="applyApiKey" type="password" autocomplete="off" placeholder="输入 API Key（保存于主应用保密存储）"
+                                            class="w-full h-10 border border-stone-200 rounded-lg px-3 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-stone-200 focus:border-stone-400 font-mono">
+                                    </div>
+                                </template>
                             </div>
                         </div>
 
@@ -2330,25 +2335,109 @@
                     await novelStorageBridgeRequest('NOVEL_STORAGE_SET', key, value);
                 };
 
+                // --- Host model pool (issue #17 follow-up, 2027-01-02) ---
+                // Embedded in the app, the host sends its model pool as
+                // SYNC_SETTINGS.modelPool: every enabled entry with its provider's
+                // endpoint and key. The provider list then holds the providers that
+                // have pool entries, and each lists those entries as its models —
+                // what「API 连接与服务」set up is what this page uses, with no
+                // /models call and no second copy of the key. The page's own
+                // provider definitions and key inputs stay for standalone use and
+                // for keys entered here before the pool existed (plan B).
+                const hostPool = ref([]);
+                const isPoolProvider = provider => Boolean(provider && provider.fromHost);
+                const poolModelsFor = providerId => hostPool.value
+                    .filter(row => row.providerId === providerId)
+                    .map(row => ({ id: row.id, label: row.label }))
+                    .sort((a, b) => a.id.localeCompare(b.id));
+                const normalizeHostPool = list => (Array.isArray(list) ? list : [])
+                    .filter(row => row && typeof row === 'object'
+                        && String(row.id || '').trim() && String(row.providerId || '').trim())
+                    .map(row => ({
+                        id: String(row.id),
+                        label: String(row.label || '').trim() || String(row.id),
+                        providerId: String(row.providerId),
+                        providerName: String(row.providerName || ''),
+                        apiUrl: String(row.apiUrl || ''),
+                        apiKey: String(row.apiKey || ''),
+                        chat: row.chat === true
+                    }));
+                // With nothing usable chosen, open on the chat model: its provider
+                // becomes the active one, and the writer model when none is set.
+                const applyPoolDefaults = () => {
+                    const lead = hostPool.value.find(row => row.chat) || hostPool.value[0];
+                    if (!lead) return;
+                    const provider = apiProviders.value.find(item => item.id === lead.providerId);
+                    if (!provider) return;
+                    const current = apiProviders.value.find(item => item.id === settings.value.providerId);
+                    if (!current || !(current.apiKey || current.apiUrl)) selectApiProvider(provider, false);
+                    if (settings.value.providerId === provider.id && !String(settings.value.model || '').trim()) {
+                        settings.value.model = lead.id;
+                    }
+                };
+                window.addEventListener('message', event => {
+                    const data = event.data;
+                    if (!data || data.type !== 'SYNC_SETTINGS') return;
+                    hostPool.value = normalizeHostPool(data.modelPool);
+                    apiProviders.value = buildProviders();
+                    if (!hostPool.value.length) return;
+                    // A pool provider in use takes the refreshed rows; a provider
+                    // configured here is left alone.
+                    const kept = apiProviders.value.find(provider => provider.id === settings.value.providerId && provider.fromHost);
+                    if (kept) selectApiProvider(kept, false);
+                    applyPoolDefaults();
+                });
+                if (window.parent && window.parent !== window) {
+                    window.parent.postMessage({ type: 'NOVEL_READY' }, '*');
+                }
+
                 // --- API settings (plan B: managed in this page) -----------------
-                const buildProviders = () => [
-                    ...RPHUB_PROVIDER_DEFINITIONS,
-                    { id: 'custom', name: '自定义', apiUrl: settings.value.customApiUrl || '', icon: '' },
-                    { id: 'custom2', name: '自定义 2', apiUrl: settings.value.customApiUrl2 || '', icon: '' }
-                ].map(provider => ({
-                    ...provider,
-                    apiKey: (settings.value.apiProviderKeys && settings.value.apiProviderKeys[provider.id])
-                        || (settings.value.providerId === provider.id ? settings.value.apiKey : '')
-                        || ''
-                })).filter(provider => provider.id !== 'custom' && provider.id !== 'custom2'
-                    || provider.apiUrl || provider.apiKey);
+                const buildProviders = () => {
+                    // Pool providers first, one per provider with entries, in pool
+                    // order; the page's own definitions follow, minus the ids the
+                    // pool already covers.
+                    const rowOf = providerId => hostPool.value.find(row => row.providerId === providerId) || {};
+                    const pooled = [...new Set(hostPool.value.map(row => row.providerId))].map(providerId => ({
+                        id: providerId,
+                        name: rowOf(providerId).providerName || providerId,
+                        apiUrl: rowOf(providerId).apiUrl || '',
+                        icon: '',
+                        fromHost: true
+                    }));
+                    const own = [
+                        ...RPHUB_PROVIDER_DEFINITIONS.filter(provider => !pooled.some(item => item.id === provider.id)),
+                        { id: 'custom', name: '自定义', apiUrl: settings.value.customApiUrl || '', icon: '' },
+                        { id: 'custom2', name: '自定义 2', apiUrl: settings.value.customApiUrl2 || '', icon: '' }
+                    ];
+                    return [...pooled, ...own].map(provider => ({
+                        ...provider,
+                        apiKey: provider.fromHost
+                            ? rowOf(provider.id).apiKey || ''
+                            : (settings.value.apiProviderKeys && settings.value.apiProviderKeys[provider.id])
+                                || (settings.value.providerId === provider.id ? settings.value.apiKey : '')
+                                || ''
+                    })).filter(provider => provider.fromHost
+                        // With a pool in reach, the page's own entries only show
+                        // when something was configured for them here: a key, or
+                        // a URL on a custom slot.
+                        || provider.apiKey
+                        || ((provider.id === 'custom' || provider.id === 'custom2') && provider.apiUrl)
+                        || (!hostPool.value.length && provider.id !== 'custom' && provider.id !== 'custom2'));
+                };
 
                 // Persist API settings to the host's secret channel. Never called
                 // for the library data (books) and never written to IndexedDB.
                 const saveNovelSettings = async () => {
                     if (!isEmbeddedInHost()) return;
                     try {
-                        await novelStorageSet(NOVEL_SETTINGS_STORAGE_KEY, JSON.parse(JSON.stringify(settings.value)));
+                        const persistable = JSON.parse(JSON.stringify(settings.value));
+                        // A pool provider's endpoint and key belong to the host and
+                        // come back with the next sync; they are never copied here.
+                        if (isPoolProvider(selectedApiProvider.value)) {
+                            persistable.apiUrl = '';
+                            persistable.apiKey = '';
+                        }
+                        await novelStorageSet(NOVEL_SETTINGS_STORAGE_KEY, persistable);
                     } catch (error) {
                         console.error('小说设置保存失败:', error);
                     }
@@ -2364,10 +2453,16 @@
                         console.error('小说设置读取失败:', error);
                     }
                     apiProviders.value = buildProviders();
-                    const activeProvider = apiProviders.value.find(provider => provider.id === settings.value.providerId)
+                    // The recorded provider counts while it is usable; otherwise
+                    // the chat model's provider, else the first one with a key.
+                    const recorded = apiProviders.value.find(provider => provider.id === settings.value.providerId);
+                    const chatRow = hostPool.value.find(row => row.chat);
+                    const activeProvider = (recorded && (recorded.apiKey || recorded.apiUrl) ? recorded : null)
+                        || (chatRow && apiProviders.value.find(provider => provider.id === chatRow.providerId))
                         || apiProviders.value.find(provider => provider.apiKey)
                         || null;
                     if (activeProvider) selectApiProvider(activeProvider, false);
+                    applyPoolDefaults();
                 };
 
                 const selectApiProvider = (provider, shouldSave = true) => {
@@ -2375,13 +2470,18 @@
                     settings.value.providerId = provider.id;
                     settings.value.apiUrl = provider.apiUrl || '';
                     settings.value.apiKey = provider.apiKey || '';
-                    availableModels.value = [];
+                    // A pool provider lists its pool entries; nothing to fetch.
+                    availableModels.value = provider.fromHost ? poolModelsFor(provider.id) : [];
                     if (shouldSave) saveNovelSettings();
                 };
 
                 const selectModel = (id) => { settings.value[currentModelTarget.value] = id; saveData(); };
 
                 const fetchModels = async () => {
+                    if (isPoolProvider(selectedApiProvider.value)) {
+                        availableModels.value = poolModelsFor(selectedApiProvider.value.id);
+                        return;
+                    }
                     if (!settings.value.apiUrl || !settings.value.apiKey) {
                         showToast('请先在设置中选择供应商并填写 API Key', 'error');
                         return;
@@ -2515,7 +2615,8 @@
                         reviewModel: book.localSettings?.reviewModel || '',
                         commentModel: book.localSettings?.commentModel || ''
                     };
-                    availableModels.value = [];
+                    availableModels.value = provider?.fromHost ? poolModelsFor(providerId) : [];
+                    applyPoolDefaults();
                     
                     wordCountTarget.value = book.wordCountTarget || 2500;
                     return true;
@@ -2870,8 +2971,8 @@ ${charPrompt}
                     showSettings, isGenerating, isLoadingModels, mobileSidebarOpen, isMobile, showImportExportModal,
                     showReviewModal, isReviewing, hasReviewed, reviews, reviewStatus, currentReviewTab, reviewTabs,
                     novel, structuredCharacters, chapters, settings, streamContent, nextChapterPrompt,
-                    apiProviders, selectedApiProvider, isReloadingSettings, showApiProviderSelect, reloadSettingsAndModels, selectApiProviderAndModels,
-                    isCustomProvider, apiKeyDraft, customUrlDraft, applyApiKey, applyCustomUrl,
+                    apiProviders, hostPool, selectedApiProvider, isReloadingSettings, showApiProviderSelect, reloadSettingsAndModels, selectApiProviderAndModels,
+                    isCustomProvider, isPoolProvider, apiKeyDraft, customUrlDraft, applyApiKey, applyCustomUrl,
                     currentModelTarget, modelTargets,
                     generateCount, modelSearch, filteredModels, availableModels, wordCountTarget,
                     showConfirmModal, confirmModalConfig, executeConfirm, cancelConfirm, toast, showToast,
