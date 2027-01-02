@@ -211,12 +211,17 @@ test("system back button dismisses overlays before navigating or minimizing", as
   // Editors and pickers must all be registered (audit A2 inventory).
   for (const flag of ["showConfirmModal", "showStoryBranchNameEditor", "showStoryBranchModal", "showContextViewerModal",
     "showModelSelector", "showExportModal", "showImportPreview", "showChatImportDialog",
-    "showCharacterEditor", "showActiveToolEditor", "editingPreset", "editingUiTemplate",
-    "editingRegex", "editingWorldInfo", "showNoMemoryNeededModal", "showChatModelSelector",
+    "showCharacterEditor", "showActiveToolEditor", "showPresetEditor", "showUiTemplateEditor",
+    "showRegexEditor", "showWorldInfoEditor", "showNoMemoryNeededModal", "showChatModelSelector",
     "showInstructionPanel", "showDescriptionPanel"]) {
     assert.ok(app.includes(`[() => ${flag}`) || new RegExp(`\\[\\(\\) => !?${flag.replace("editing", "editing")}`).test(app),
       `back overlay stack must cover ${flag}`);
   }
+  // The four entry editors are shown by their show flags, not by an editing
+  // id (a new entry has none yet): probing the id let Back leave the page
+  // under a fresh editor (device pass 2027-01-02).
+  assert.doesNotMatch(app, /\[\(\) => editing(?:Preset|UiTemplate|Regex|WorldInfo)\.id !== undefined/,
+    "editor probes must not key off the editing id");
 });
 
 test("list panels have empty states and the model selector splits loading from empty", async () => {

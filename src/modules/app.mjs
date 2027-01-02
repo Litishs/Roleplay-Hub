@@ -7663,10 +7663,14 @@ const __app = createApp({
                     [() => showChatImportDialog.value, () => cancelChatImport()],
                     [() => showCharacterEditor.value, () => { showCharacterEditor.value = false; }],
                     [() => showActiveToolEditor.value, () => { showActiveToolEditor.value = false; editingActiveTool.id = undefined; editingActiveTool.data = {}; }],
-                    [() => editingPreset.id !== undefined, () => { editingPreset.id = undefined; editingPreset.data = {}; }],
-                    [() => editingUiTemplate.id !== undefined, () => { editingUiTemplate.id = undefined; editingUiTemplate.data = {}; }],
-                    [() => editingRegex.id !== undefined, () => { editingRegex.id = undefined; editingRegex.data = {}; }],
-                    [() => editingWorldInfo.id !== undefined, () => { editingWorldInfo.id = undefined; editingWorldInfo.data = {}; }],
+                    // The four entry editors open on their own show flags (a new
+                    // entry has no id yet). Probing the editing id let Back leave
+                    // the page under a fresh editor, and only blanked an existing
+                    // one (device pass 2027-01-02).
+                    [() => showPresetEditor.value, () => { showPresetEditor.value = false; }],
+                    [() => showUiTemplateEditor.value, () => { showUiTemplateEditor.value = false; }],
+                    [() => showRegexEditor.value, () => { showRegexEditor.value = false; }],
+                    [() => showWorldInfoEditor.value, () => { showWorldInfoEditor.value = false; }],
                     [() => showNoMemoryNeededModal.value, () => { showNoMemoryNeededModal.value = false; }],
                     [() => showChatModelSelector.value, () => { showChatModelSelector.value = false; }],
                     [() => showInstructionPanel.value, () => { showInstructionPanel.value = false; }],
