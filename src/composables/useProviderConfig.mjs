@@ -142,6 +142,18 @@ export function useProviderConfig({ settings, DEFAULT_API_PROVIDER_ID, memorySys
         if (id === 'custom2') return '自定义2';
         return String(id || '');
     };
+    // Where a provider's requests go and with which key, by id — the same
+    // resolution the chat / memory / vision getters below each run. Null for
+    // an id the app does not know. Consumers that list models across
+    // providers (the workshop sync) read it per entry.
+    const describeProvider = (providerId) => {
+        const id = String(providerId || '').trim();
+        if (!id || (!getApiProviderById(id) && !isCustomApiProviderId(id))) return null;
+        const apiUrl = isCustomApiProviderId(id)
+            ? readCustomProviderUrl(id)
+            : getApiProviderById(id).apiUrl;
+        return { providerId: id, apiUrl, apiKey: settings.apiProviderKeys?.[id] || '' };
+    };
     // --- 聊天供应商（与设置页浏览供应商解耦；选模型时自动绑定） ---
     const getChatProvider = () => {
         const requestedId = String(settings.chatProviderId || '').trim();
@@ -436,6 +448,7 @@ export function useProviderConfig({ settings, DEFAULT_API_PROVIDER_ID, memorySys
         syncCurrentApiKeyToProvider,
         normalizeApiProviderSettings,
         getProviderDisplayName,
+        describeProvider,
         getChatProvider,
         getChatProviderEndpoint,
         getMemoryProvider,

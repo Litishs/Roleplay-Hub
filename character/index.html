@@ -392,14 +392,13 @@
 
                 <div
                     class="flex items-center gap-2 md:gap-4 shrink-0 transition-all scale-95 md:scale-100 origin-center md:origin-left">
-                    <!-- 模型切换下拉栏 -->
-                    <!-- 模型切换下拉栏 -->
+                    <!-- 模型切换下拉栏：主界面的模型池（SYNC_SETTINGS.modelPool），一行一个启用中的模型 -->
                     <details class="dropdown dropdown-end md:dropdown-start">
                         <summary
                             class="relative bg-base-200/50 hover:bg-base-200 py-1 px-4 rounded-xl flex items-center justify-between w-64 md:w-[24rem] h-[2.35rem] border border-base-200/60 backdrop-blur-md shadow-inner transition-colors list-none cursor-pointer focus:outline-none">
                             <span
                                 class="text-xs md:text-sm font-mono font-semibold truncate text-base-content w-full text-left">{{
-                                options.customModels[activeModelType] || '未设置模型' }}</span>
+                                activePoolModel ? activePoolModel.label : '未设置模型' }}</span>
                             <svg class="w-4 h-4 ml-2 opacity-50 shrink-0" fill="none" stroke="currentColor"
                                 viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -409,33 +408,20 @@
 
                         <ul
                             class="dropdown-content z-[100] menu p-2 shadow-xl bg-base-100 rounded-2xl w-64 md:w-96 mt-2 border border-base-200/50">
-                            <li>
+                            <li v-for="model in modelPool" :key="`${model.providerId}/${model.id}`">
                                 <a onclick="this.closest('details').removeAttribute('open')"
-                                    @click="setActiveModel('quality')"
-                                    :class="{'bg-base-200/80 font-bold': activeModelType === 'quality'}"
+                                    @click="selectPoolModel(model)"
+                                    :class="{'bg-base-200/80 font-bold': isPoolModelActive(model)}"
                                     class="py-3 px-4">
-                                    <span class="font-mono text-xs w-full truncate">{{ options.customModels.quality || '未设置' }}</span>
+                                    <span class="font-mono text-xs truncate min-w-0">{{ model.label }}</span>
+                                    <span class="text-xs opacity-60 whitespace-nowrap">{{ model.providerName }}</span>
                                 </a>
                             </li>
-                            <li>
-                                <a onclick="this.closest('details').removeAttribute('open')"
-                                    @click="setActiveModel('balanced')"
-                                    :class="{'bg-base-200/80 font-bold': activeModelType === 'balanced'}"
-                                    class="py-3 px-4">
-                                    <span class="font-mono text-xs w-full truncate">{{ options.customModels.balanced || '未设置' }}</span>
-                                </a>
-                            </li>
-                            <li>
-                                <a onclick="this.closest('details').removeAttribute('open')"
-                                    @click="setActiveModel('fast')"
-                                    :class="{'bg-base-200/80 font-bold': activeModelType === 'fast'}" class="py-3 px-4">
-                                    <span class="font-mono text-xs w-full truncate">{{ options.customModels.fast || '未设置' }}</span>
-                                </a>
+                            <li v-if="!modelPool.length" class="disabled">
+                                <span class="py-3 px-4 text-xs opacity-70">模型池是空的，请先在主界面「API 连接与服务」里添加模型</span>
                             </li>
                         </ul>
                     </details>
-
-
                 </div>
             </div>
             <!-- Settings button restored -->
@@ -1828,23 +1814,43 @@
                 const generationProgress = ref(0);
                 const generationStatus = ref('准备中...');
 
-                // Active Model Type
-                const activeModelType = ref('balanced'); // 'quality', 'balanced', 'fast'
-
-                const setActiveModel = (type) => {
-                    activeModelType.value = type;
-                    api.model = options.customModels[type];
+                // Model picker: the host's model pool as SYNC_SETTINGS carries it
+                // (issue #17 — the pool replaced the quality / balanced / fast
+                // slots on 2026-12-26, and this page could no longer read them).
+                // One row per enabled entry, each with its provider's endpoint
+                // and key, so a request goes where the chosen model lives
+                // instead of to the provider the settings page is browsing.
+                // The page opens on the chat model and keeps the choice across
+                // re-syncs for as long as the entry is still listed.
+                const modelPool = ref([]);
+                const activePoolModel = ref(null);
+                const samePoolModel = (a, b) => Boolean(a && b) && a.providerId === b.providerId && a.id === b.id;
+                const isPoolModelActive = (model) => samePoolModel(model, activePoolModel.value);
+                const normalizePool = (list) => (Array.isArray(list) ? list : [])
+                    .filter(model => model && typeof model === 'object'
+                        && String(model.id || '').trim() && String(model.providerId || '').trim())
+                    .map(model => ({
+                        id: String(model.id),
+                        providerId: String(model.providerId),
+                        label: String(model.label || '').trim() || String(model.id),
+                        providerName: String(model.providerName || ''),
+                        apiUrl: String(model.apiUrl || ''),
+                        apiKey: String(model.apiKey || ''),
+                        chat: model.chat === true
+                    }));
+                const pickPoolModel = (pool, current) => pool.find(model => samePoolModel(model, current))
+                    || pool.find(model => model.chat)
+                    || pool[0]
+                    || null;
+                const applyPoolModel = (model) => {
+                    activePoolModel.value = model ? { ...model } : null;
+                    api.model = model ? model.id : '';
+                    api.url = model ? model.apiUrl : '';
+                    api.key = model ? model.apiKey : '';
                     api.stream = true;
-                    // Force inform sync if needed (though watch handles it)
                 };
-
-                const getActiveModelTypeFromMainSettings = (mainSettings) => {
-                    const selectedModel = String(mainSettings?.model || '');
-                    if (!selectedModel) return null;
-                    if (selectedModel === mainSettings.fastModel) return 'fast';
-                    if (selectedModel === mainSettings.balancedModel) return 'balanced';
-                    if (selectedModel === mainSettings.qualityModel) return 'quality';
-                    return null;
+                const selectPoolModel = (model) => {
+                    if (modelPool.value.some(item => samePoolModel(item, model))) applyPoolModel(model);
                 };
 
                 const fontFamilyCssMap = {
@@ -1869,10 +1875,6 @@
 
                             applyFontFamily(mainSettings.fontFamily);
 
-                            // Sync API
-                            api.url = mainSettings.apiUrl || '';
-                            api.key = mainSettings.apiKey || '';
-
                             // Sync Image Gen
                             // Always sync key even if empty to ensure reset
                             options.imageGenKey = mainSettings.imageGenKey;
@@ -1886,15 +1888,14 @@
                                 options.avatarStyle = 'lolita25d';
                             }
 
-                            // Sync Models
-                            options.customModels.quality = mainSettings.qualityModel || '';
-                            options.customModels.balanced = mainSettings.balancedModel || '';
-                            options.customModels.fast = mainSettings.fastModel || '';
-                            const syncedModelType = getActiveModelTypeFromMainSettings(mainSettings);
-                            if (syncedModelType) activeModelType.value = syncedModelType;
-
-                            // Update current active api.model
-                            api.model = options.customModels[activeModelType.value] || mainSettings.model || '';
+                            // Sync Models: every pool row carries its own
+                            // endpoint and key (see modelPool above). The
+                            // legacy apiUrl / apiKey on mainSettings follow the
+                            // provider the settings page is browsing, which is
+                            // not necessarily where the chosen model lives, so
+                            // the request config is driven by the row alone.
+                            modelPool.value = normalizePool(event.data.modelPool);
+                            applyPoolModel(pickPoolModel(modelPool.value, activePoolModel.value));
                         }
                     });
 
@@ -1911,16 +1912,10 @@
                 const defaultOptions = {
                     generateExtra: true, // Default to true as requested
                     avatarStyle: 'default',
-                    imageGenKey: '',
-                    customModels: {
-                        quality: '',
-                        balanced: '',
-                        fast: ''
-                    }
+                    imageGenKey: ''
                 };
                 const options = reactive({
-                    ...defaultOptions,
-                    customModels: { ...defaultOptions.customModels }
+                    ...defaultOptions
                 });
                 if (typeof options.resetOnLoad === 'undefined') options.resetOnLoad = false;
 
@@ -1930,7 +1925,7 @@
                 options.generateExtra = true;
 
                 watch(options, (newVal) => {
-                    const { customModels, imageGenKey, ...persistentOptions } = newVal;
+                    const { imageGenKey, ...persistentOptions } = newVal;
                     workshopStorage?.set('rp_hub_workshop_options', persistentOptions).catch(error => console.error('Workshop options save failed:', error));
                 }, { deep: true });
                 const api = reactive({
@@ -1940,13 +1935,16 @@
                     stream: true
                 });
                 const getApiBaseUrl = () => {
+                    // Same rule as the host's getChatProviderEndpoint: a base
+                    // URL already ending in a version segment (/v1, /v4 …) is
+                    // used as is — pool rows may come from any provider.
                     const baseUrl = api.url.replace(/\/+$/, '');
-                    return baseUrl.endsWith('/v1') ? baseUrl : `${baseUrl}/v1`;
+                    return /\/v\d+$/i.test(baseUrl) ? baseUrl : `${baseUrl}/v1`;
                 };
                 const requestWorkshopCompletion = (messages, { stream, temperature }) => {
-                    if (!String(api.url || '').trim()) throw new Error('请先填写当前 API 预设的地址');
-                    if (!String(api.key || '').trim()) throw new Error('请先填写当前 API 预设的 Key');
-                    if (!String(api.model || '').trim()) throw new Error('请先在主界面选择模型');
+                    if (!String(api.model || '').trim()) throw new Error('模型池是空的，请先在主界面「API 连接与服务」里添加模型');
+                    if (!String(api.url || '').trim()) throw new Error('该模型所属的供应商还没有填写 API 地址');
+                    if (!String(api.key || '').trim()) throw new Error('该模型所属的供应商还没有填写 Key');
                     const apiUrl = getApiBaseUrl();
                     console.log('%c[Workshop AI Request]', 'color: #3b82f6; font-weight: bold;', { url: apiUrl, model: api.model });
                     return fetch(`${apiUrl}/chat/completions`, {
@@ -4297,8 +4295,10 @@ JSON 字段（世界书/正则脚本）必须输出为合法的 JSON 数组，**
                     prompt,
                     api,
                     options,
-                    activeModelType,
-                    setActiveModel,
+                    modelPool,
+                    activePoolModel,
+                    isPoolModelActive,
+                    selectPoolModel,
                     characters,
                     currentCharacterIndex,
                     currentCharacter,

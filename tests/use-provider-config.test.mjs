@@ -255,6 +255,30 @@ test('getMemoryProvider follows the memory binding, not the chat binding', () =>
     } finally { /* nothing */ }
 });
 
+test('describeProvider resolves a provider endpoint by id, or null for an unknown id', () => {
+    const t = build({
+        settingsOverrides: {
+            apiProviderId: 'deepseek',
+            apiProviderKeys: { deepseek: 'sk-ds', custom_dyn_1: 'sk-cx' },
+            customApiProviders: [{ id: 'custom_dyn_1', name: '中转', apiUrl: 'https://mine.example.com/v1' }]
+        }
+    });
+    try {
+        assert.deepEqual(t.api.describeProvider('deepseek'), { providerId: 'deepseek', apiUrl: DEEPSEEK_URL, apiKey: 'sk-ds' });
+        assert.deepEqual(t.api.describeProvider('custom_dyn_1'), { providerId: 'custom_dyn_1', apiUrl: 'https://mine.example.com/v1', apiKey: 'sk-cx' },
+            'custom entries carry their own URL');
+        // The chat binding never leaks into it: this is a lookup by id only.
+        t.settings.chatProviderId = 'custom_dyn_1';
+        assert.equal(t.api.describeProvider('deepseek').apiUrl, DEEPSEEK_URL);
+        // Unknown, blank and malformed ids resolve to nothing.
+        assert.equal(t.api.describeProvider('ghost'), null);
+        assert.equal(t.api.describeProvider(''), null);
+        assert.equal(t.api.describeProvider(undefined), null);
+        // A built-in without a key is still a provider, with an empty key.
+        assert.equal(t.api.describeProvider('sta1n').apiKey, '');
+    } finally { /* nothing */ }
+});
+
 // -------------------------------------------------------------------- endpoints
 test('getVisionProvider follows the vision binding and falls back for legacy data', () => {
     const t = build({

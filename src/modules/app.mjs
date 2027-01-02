@@ -200,6 +200,7 @@ import { normalizeWorldInfoEntry as normalizeWorldInfoEntryModule, parseWorldInf
 import { normalizeRegexScript, systemRegexNames } from './regex-normalize.mjs';
 import { serializeChatMessage as serializeChatMessageModule } from './chat-serialize.mjs';
 import { formatBalance } from './provider-balance.mjs';
+import { buildWorkshopPool } from './workshop-sync.mjs';
 import {
     ACTIVE_TOOL_AGGRESSIVENESS_ACTIVE,
     ACTIVE_TOOL_AGGRESSIVENESS_ADAPTIVE,
@@ -1161,7 +1162,7 @@ const __app = createApp({
         // wrapper and memorySystemState.
         const providerConfig = useProviderConfig({ settings, DEFAULT_API_PROVIDER_ID, memorySystemState, apiConfigState, showToast: (...args) => showToast(...args) });
         const {
-            syncApiKeyInput, pasteApiKeyFromClipboard, normalizeApiProviderSettings, getProviderDisplayName,
+            syncApiKeyInput, pasteApiKeyFromClipboard, normalizeApiProviderSettings, getProviderDisplayName, describeProvider,
             getChatProvider, getChatProviderEndpoint, getMemoryProvider, getMemoryApiEndpoint,
             getVisionProvider, getVisionApiEndpoint,
             memoryProviderLabel, memoryProviderSelectOptions, selectedApiProvider, isCustomApiProvider,
@@ -1175,7 +1176,10 @@ const __app = createApp({
                 try {
                     const syncData = {
                         type: 'SYNC_SETTINGS',
-                        settings: JSON.parse(JSON.stringify(settings))
+                        settings: JSON.parse(JSON.stringify(settings)),
+                        // The workshop's model picker lists the pool, each row
+                        // with its own provider endpoint (issue #17).
+                        modelPool: buildWorkshopPool(settings, { getProviderDisplayName, describeProvider })
                     };
                     iframe.contentWindow.postMessage(syncData, '*');
                 } catch (e) {

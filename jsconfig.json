@@ -58,6 +58,7 @@
         "src/modules/page-overlay.mjs",
         "src/modules/composer-popovers.mjs",
         "src/modules/storage-stats.mjs",
-        "src/modules/recycle-bin-model.mjs"
+        "src/modules/recycle-bin-model.mjs",
+        "src/modules/workshop-sync.mjs"
     ]
 }

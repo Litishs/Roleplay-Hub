@@ -46,7 +46,8 @@ const PINNED_ISLAND = [
     'src/modules/page-overlay.mjs',
     'src/modules/composer-popovers.mjs',
     'src/modules/storage-stats.mjs',
-    'src/modules/recycle-bin-model.mjs'
+    'src/modules/recycle-bin-model.mjs',
+    'src/modules/workshop-sync.mjs'
 ];
 const PINNED_DECLARATIONS = ['src/types/globals.d.ts'];
 
